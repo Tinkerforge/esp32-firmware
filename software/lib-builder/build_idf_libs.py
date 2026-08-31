@@ -40,7 +40,7 @@ try:
 
             subprocess.check_call([curl_path, '-sS', '--etag-compare', etag_path, '--etag-save', etag_path, '-o', bundle_path, 'https://curl.se/ca/cacert.pem'], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr, env=env)
 
-        subprocess.call(['bash', '-c', '. esp-idf/export.sh && ./build.sh -s -t esp32'], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr, env=env)
+        subprocess.check_call(['bash', '-c', '. esp-idf/export.sh && ./build.sh -s -t esp32'], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr, env=env)
 
 finally:
     shutil.move(os.path.join(root, "configs", "defconfig.esp32vanilla"), os.path.join(root, "configs", "defconfig.esp32"))
