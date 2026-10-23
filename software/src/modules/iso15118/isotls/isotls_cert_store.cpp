@@ -18,17 +18,19 @@
  */
 
 #include "../isotls.h"
-#include "options.h"
-#if OPTIONS_ISO15118_DEV_CERTS_ENABLED()
-#include "../dev_certs.h"
-#endif
+
+#include <string.h>
+#include <memory>
 
 #include "event_log_prefix.h"
 #include "../generated/module_dependencies.h"
 #include "tools/malloc.h"
 
-#include <string.h>
-#include <memory>
+#include "options.h"
+
+#if OPTIONS_ISO15118_DEV_CERTS_ENABLED()
+#include "../dev_certs.h"
+#endif
 
 namespace {
 

@@ -400,23 +400,31 @@ index 7901992e20..db778ba17a 100644
          (sig_params1.len != 0 &&
           memcmp(sig_params1.p, sig_params2.p, sig_params1.len) != 0)) {
 diff --git library/x509_crt.c library/x509_crt.c
-index f15aa99d5d..c7c9b57ac4 100644
+index 32c36272c4..1a20bd882f 100644
 --- library/x509_crt.c
 +++ library/x509_crt.c
-@@ -171,8 +171,12 @@ const mbedtls_x509_crt_profile mbedtls_x509_crt_profile_none =
-  * Return 0 if md_alg is acceptable for this profile, -1 otherwise
-  */
- static int x509_profile_check_md_alg(const mbedtls_x509_crt_profile *profile,
-+                                     mbedtls_pk_type_t pk_alg,
-                                      mbedtls_md_type_t md_alg)
- {
+@@ -186,6 +186,20 @@ int mbedtls_x509_profile_check_md_alg(const mbedtls_x509_crt_profile *profile,
+     return -1;
+ }
+ 
++/*
++ * Ed448 signatures do not use a separate message digest.
++ */
++static int x509_profile_check_sig_md_alg(const mbedtls_x509_crt_profile *profile,
++                                         mbedtls_pk_type_t pk_alg,
++                                         mbedtls_md_type_t md_alg)
++{
 +    if (pk_alg == MBEDTLS_PK_ED448) {
 +        return md_alg == MBEDTLS_MD_NONE ? 0 : -1;
 +    }
-     if (md_alg == MBEDTLS_MD_NONE) {
-         return -1;
-     }
-@@ -239,6 +243,10 @@ static int x509_profile_check_key(const mbedtls_x509_crt_profile *profile,
++
++    return mbedtls_x509_profile_check_md_alg(profile, md_alg);
++}
++
+ int mbedtls_x509_profile_check_pk_alg(const mbedtls_x509_crt_profile *profile,
+                                       mbedtls_pk_type_t pk_alg)
+ {
+@@ -237,6 +251,10 @@ static int x509_profile_check_key(const mbedtls_x509_crt_profile *profile,
      }
  #endif /* MBEDTLS_PK_HAVE_ECC_KEYS */
  
@@ -427,16 +435,16 @@ index f15aa99d5d..c7c9b57ac4 100644
      return -1;
  }
  
-@@ -2044,7 +2052,7 @@ static int x509_crt_verifycrl(mbedtls_x509_crt *crt, mbedtls_x509_crt *ca,
+@@ -2053,7 +2071,7 @@ static int x509_crt_verifycrl(mbedtls_x509_crt *crt, mbedtls_x509_crt *ca,
          /*
           * Check if CRL is correctly signed by the trusted CA
           */
--        if (x509_profile_check_md_alg(profile, crl_list->sig_md) != 0) {
-+        if (x509_profile_check_md_alg(profile, crl_list->sig_pk, crl_list->sig_md) != 0) {
+-        if (mbedtls_x509_profile_check_md_alg(profile, crl_list->sig_md) != 0) {
++        if (x509_profile_check_sig_md_alg(profile, crl_list->sig_pk, crl_list->sig_md) != 0) {
              flags |= MBEDTLS_X509_BADCRL_BAD_MD;
          }
  
-@@ -2053,6 +2061,9 @@ static int x509_crt_verifycrl(mbedtls_x509_crt *crt, mbedtls_x509_crt *ca,
+@@ -2062,6 +2080,9 @@ static int x509_crt_verifycrl(mbedtls_x509_crt *crt, mbedtls_x509_crt *ca,
          }
  
  #if defined(MBEDTLS_USE_PSA_CRYPTO)
@@ -446,7 +454,7 @@ index f15aa99d5d..c7c9b57ac4 100644
          psa_algorithm = mbedtls_md_psa_alg_from_type(crl_list->sig_md);
          if (psa_hash_compute(psa_algorithm,
                               crl_list->tbs.p,
-@@ -2064,7 +2075,11 @@ static int x509_crt_verifycrl(mbedtls_x509_crt *crt, mbedtls_x509_crt *ca,
+@@ -2073,7 +2094,11 @@ static int x509_crt_verifycrl(mbedtls_x509_crt *crt, mbedtls_x509_crt *ca,
              flags |= MBEDTLS_X509_BADCRL_NOT_TRUSTED;
              break;
          }
@@ -458,7 +466,7 @@ index f15aa99d5d..c7c9b57ac4 100644
          md_info = mbedtls_md_info_from_type(crl_list->sig_md);
          hash_length = mbedtls_md_get_size(md_info);
          if (mbedtls_md(md_info,
-@@ -2075,6 +2090,7 @@ static int x509_crt_verifycrl(mbedtls_x509_crt *crt, mbedtls_x509_crt *ca,
+@@ -2084,6 +2109,7 @@ static int x509_crt_verifycrl(mbedtls_x509_crt *crt, mbedtls_x509_crt *ca,
              flags |= MBEDTLS_X509_BADCRL_NOT_TRUSTED;
              break;
          }
@@ -466,7 +474,7 @@ index f15aa99d5d..c7c9b57ac4 100644
  #endif /* MBEDTLS_USE_PSA_CRYPTO */
  
          if (x509_profile_check_key(profile, &ca->pk) != 0) {
-@@ -2082,7 +2098,9 @@ static int x509_crt_verifycrl(mbedtls_x509_crt *crt, mbedtls_x509_crt *ca,
+@@ -2091,7 +2117,9 @@ static int x509_crt_verifycrl(mbedtls_x509_crt *crt, mbedtls_x509_crt *ca,
          }
  
          if (mbedtls_pk_verify_ext(crl_list->sig_pk, crl_list->sig_opts, &ca->pk,
@@ -477,7 +485,7 @@ index f15aa99d5d..c7c9b57ac4 100644
                                    crl_list->sig.p, crl_list->sig.len) != 0) {
              flags |= MBEDTLS_X509_BADCRL_NOT_TRUSTED;
              break;
-@@ -2127,6 +2145,19 @@ static int x509_crt_check_signature(const mbedtls_x509_crt *child,
+@@ -2136,6 +2164,19 @@ int x509_crt_check_signature(const mbedtls_x509_crt *child,
  {
      size_t hash_len;
      unsigned char hash[MBEDTLS_MD_MAX_SIZE];
@@ -497,7 +505,7 @@ index f15aa99d5d..c7c9b57ac4 100644
  #if !defined(MBEDTLS_USE_PSA_CRYPTO)
      const mbedtls_md_info_t *md_info;
      md_info = mbedtls_md_info_from_type(child->sig_md);
-@@ -2151,11 +2182,6 @@ static int x509_crt_check_signature(const mbedtls_x509_crt *child,
+@@ -2160,11 +2201,6 @@ int x509_crt_check_signature(const mbedtls_x509_crt *child,
      }
  
  #endif /* MBEDTLS_USE_PSA_CRYPTO */
@@ -509,12 +517,12 @@ index f15aa99d5d..c7c9b57ac4 100644
  #if defined(MBEDTLS_ECDSA_C) && defined(MBEDTLS_ECP_RESTARTABLE)
      if (rs_ctx != NULL && child->sig_pk == MBEDTLS_PK_ECDSA) {
          return mbedtls_pk_verify_restartable(&parent->pk,
-@@ -2579,7 +2605,7 @@ static int x509_crt_verify_chain(
+@@ -2594,7 +2630,7 @@ static int x509_crt_verify_chain(
          }
  
          /* Check signature algorithm: MD & PK algs */
--        if (x509_profile_check_md_alg(profile, child->sig_md) != 0) {
-+        if (x509_profile_check_md_alg(profile, child->sig_pk, child->sig_md) != 0) {
+-        if (mbedtls_x509_profile_check_md_alg(profile, child->sig_md) != 0) {
++        if (x509_profile_check_sig_md_alg(profile, child->sig_pk, child->sig_md) != 0) {
              *flags |= MBEDTLS_X509_BADCERT_BAD_MD;
          }
  
