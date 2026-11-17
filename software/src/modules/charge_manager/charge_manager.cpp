@@ -511,7 +511,7 @@ static bool update_authentication(
         memset(target.auth_info, 0, sizeof(target.auth_info));
     } else {
         // The newest auth info is at index 0. So it is enough to compare the first entry to see if anything changed.
-        auth_info_changed = target.auth_info[0] != v5->auth_info[0];
+        auth_info_changed = target.auth_info[0].is_other_or_older_than(v5->auth_info[0]);
         if (auth_info_changed) {
 
 #if MODULE_NFC_AVAILABLE() && MODULE_AUTOMATION_AVAILABLE()
