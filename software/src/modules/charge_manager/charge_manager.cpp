@@ -496,6 +496,8 @@ static bool on_auth_success(uint8_t new_user_id,
     return true;
 }
 
+static constexpr const uint16_t AUTH_STALE_THRES_S = 2;
+
 static bool update_authentication(
     uint8_t client_id,
     cm_state_v1 *v1,
@@ -522,7 +524,7 @@ static bool update_authentication(
             if ((v1->esp32_uid != esp32_common.get_uid_num()) &&
                 ((newest.auth_method == CMAuthType::NFC) || (newest.auth_method == CMAuthType::InjectedNFC)) &&
                 (newest.last_seen_s != 0) &&
-                (newest.last_seen_s < 2)) {
+                (newest.last_seen_s < AUTH_STALE_THRES_S)) {
                 nfc.remote_tag_seen(newest.nfc.tag_type, newest.nfc.tag_id, newest.nfc.tag_id_len, static_cast<int8_t>(client_id));
             }
 #endif
@@ -568,7 +570,7 @@ static bool update_authentication(
     micros_t latest_auth_fail = 0_us;
     for (int i = ARRAY_SIZE(v5->auth_info) - 1; i >= 0; --i) {
         const cm_auth_info &info = v5->auth_info[i];
-        if (info.last_seen_s != 0 && info.last_seen_s < 2) {
+        if (info.last_seen_s != 0 && info.last_seen_s < AUTH_STALE_THRES_S) {
             int16_t tag_auth = NOT_AUTHORIZED;
 #if MODULE_CHARGE_AUTHORIZATION_AVAILABLE()
             tag_auth = charge_authorization.find_user(info);
