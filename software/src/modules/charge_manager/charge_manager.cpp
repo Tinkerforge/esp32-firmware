@@ -521,11 +521,6 @@ static bool update_authentication(
         memcpy(target.auth_info, v5->auth_info, sizeof(target.auth_info));
     }
 
-    micros_t deadtime = 30_s;
-#if MODULE_NFC_AVAILABLE()
-    deadtime = nfc.get_deadtime_post_start();
-#endif
-
     // If central auth is disabled, always authorize
     if (!cfg->enable_central_management) {
         target.authenticated_user_id = AUTHD_ANONYMOUSLY;
@@ -533,6 +528,10 @@ static bool update_authentication(
         return auth_info_changed;
     }
 
+    micros_t deadtime = 30_s;
+#if MODULE_NFC_AVAILABLE()
+    deadtime = nfc.get_deadtime_post_start();
+#endif
     // De-authorize on plug out
     if (v1->charger_state == 0 && target.charger_state != 0) {
         target.authenticated_user_id = NOT_AUTHORIZED;
