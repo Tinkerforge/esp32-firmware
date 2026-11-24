@@ -343,15 +343,13 @@ void ChargeManager::pre_setup()
 static bool is_packet_stale(
     uint8_t client_id,
     cm_state_v1 *v1,
-    ChargerState *charger_state,
+    ChargerState &target,
     ChargerAllocationState *charger_allocation_state,
     const char * const *hosts,
     const std::function<const char *(uint8_t)> &get_charger_name
     )
 {
     auto now = now_us();
-    // TODO: bounds check
-    auto &target = charger_state[client_id];
     auto &target_alloc = charger_allocation_state[client_id];
 
     // Don't update if the uptimes are the same.
@@ -385,18 +383,15 @@ static constexpr int16_t UNKNOWN_NFC_TAG = -2;
 static constexpr int16_t AUTHD_ANONYMOUSLY = 0;
 
 static void update_charge_tracking(
-    uint8_t client_id,
     cm_state_v1 *v1,
     const CurrentAllocatorConfig *cfg,
-    ChargerState *charger_state)
+    ChargerState &target)
 {
 #if MODULE_CHARGE_TRACKER_AVAILABLE()
     if (!cfg->enable_central_management)
         return;
 
     auto now = now_us();
-    // TODO: bounds check
-    auto &target = charger_state[client_id];
 
     // Populate first and last tracked charge when we first see this charger
     if (target.last_update == 0_us) {
@@ -473,11 +468,8 @@ static void update_charge_tracking(
 #endif
 }
 
-static bool on_auth_success(uint8_t new_user_id,
-    uint8_t client_id,
-    ChargerState *charger_state)
+static bool on_auth_success(uint8_t new_user_id, ChargerState &target)
 {
-    auto &target = charger_state[client_id];
     if (target.authenticated_user_id == NOT_AUTHORIZED || target.authenticated_user_id == UNKNOWN_NFC_TAG) {
         // Authorize
         target.authenticated_user_id = new_user_id;
@@ -503,11 +495,8 @@ static bool update_authentication(
     cm_state_v1 *v1,
     cm_state_v5 *v5,
     const CurrentAllocatorConfig *cfg,
-    ChargerState *charger_state)
+    ChargerState &target)
 {
-    // TODO: bounds check
-    auto &target = charger_state[client_id];
-
     bool auth_info_changed = false;
     if (v5 == nullptr) {
         memset(target.auth_info, 0, sizeof(target.auth_info));
@@ -568,8 +557,8 @@ static bool update_authentication(
         return auth_info_changed;
 
     micros_t latest_auth_fail = 0_us;
-    for (int i = ARRAY_SIZE(v5->auth_info) - 1; i >= 0; --i) {
-        const cm_auth_info &info = v5->auth_info[i];
+    for (int i = ARRAY_SIZE(target.auth_info) - 1; i >= 0; --i) {
+        const cm_auth_info &info = target.auth_info[i];
         if (info.last_seen_s != 0 && info.last_seen_s < AUTH_STALE_THRES_S) {
             int16_t tag_auth = NOT_AUTHORIZED;
 #if MODULE_CHARGE_AUTHORIZATION_AVAILABLE()
@@ -577,7 +566,7 @@ static bool update_authentication(
             if (tag_auth == -1)
                 tag_auth = UNKNOWN_NFC_TAG;
 #endif
-            if (tag_auth >= AUTHD_ANONYMOUSLY && on_auth_success((uint8_t) tag_auth, client_id, charger_state)) {
+            if (tag_auth >= AUTHD_ANONYMOUSLY && on_auth_success((uint8_t) tag_auth, target)) {
                 target.last_auth_success_timestamp = now_us() - seconds_t{info.last_seen_s};
                 break; // A successful auth wins immediately.
             } else if (tag_auth == UNKNOWN_NFC_TAG) {
@@ -593,7 +582,7 @@ static bool update_authentication(
     return auth_info_changed;
 }
 
-static void update_uid(uint8_t client_id, cm_state_v1 *v1, Config *config, ChargerState *charger_state) {
+static void update_uid(uint8_t client_id, cm_state_v1 *v1, Config *config, ChargerState &target) {
     if (client_id >= config->get("chargers")->count())
         return;
 
@@ -605,19 +594,23 @@ static void update_uid(uint8_t client_id, cm_state_v1 *v1, Config *config, Charg
         const String &name = config->get("chargers")->get(client_id)->get("name")->asString();
         charge_manager.rename_charger(v1->esp32_uid, name);
     }
-    auto &target = charger_state[client_id];
+
     target.uid = v1->esp32_uid;
 }
 
-static void update_charge_mode(uint8_t client_id, cm_state_v1 *v1, cm_state_v4 *v4, ChargerState *charger_state) {
+static void update_charge_mode(uint8_t client_id, cm_state_v1 *v1, cm_state_v4 *v4, ChargerState &target) {
     // If requested_charge_mode is default, no charge mode change is requested.
     if (v4 != nullptr && v4->requested_charge_mode != (uint8_t)ConfigChargeMode::Default)
-        charger_state[client_id].charge_mode = charge_manager.config_cm_to_cm((ConfigChargeMode)v4->requested_charge_mode);
+        target.charge_mode = charge_manager.config_cm_to_cm((ConfigChargeMode)v4->requested_charge_mode);
 
     // If the car is unplugged, change back to the default charge mode once.
-    if (v1->charger_state == 0 && charger_state[client_id].charger_state != 0) {
-        charger_state[client_id].charge_mode = charge_manager.config_cm_to_cm(ConfigChargeMode::Default);
+    if (v1->charger_state == 0 && target.charger_state != 0) {
+        target.charge_mode = charge_manager.config_cm_to_cm(ConfigChargeMode::Default);
     }
+}
+
+static void update_soc(cm_state_v6 *v6, ChargerState &target) {
+    target.ev_soc = (v6 != nullptr) ? v6->ev_soc : CM_STATE_V6_EV_SOC_UNKNOWN;
 }
 
 bool ChargeManager::send_client_packet(uint8_t i) {
@@ -687,22 +680,27 @@ void ChargeManager::start_manager_task()
     auto get_charger_name_fn = [this](uint8_t i){ return this->get_charger_name(i);};
 
     cm_networking.register_manager(this->hosts.get(), charger_count, [this, get_charger_name_fn](uint8_t client_id, cm_state_v1 *v1, cm_state_v2 *v2, cm_state_v3 *v3, cm_state_v4 *v4, cm_state_v5 *v5, cm_state_v6 *v6) mutable {
+            if (client_id >= this->charger_count)
+                return;
+
+            auto &target = this->charger_state[client_id];
+
             if (is_packet_stale(
                     client_id,
                     v1,
-                    this->charger_state,
+                    target,
                     this->charger_allocation_state,
                     this->hosts.get(),
                     get_charger_name_fn))
                 return;
 
-            update_uid(client_id, v1, &this->config, this->charger_state);
+            update_uid(client_id, v1, &this->config, target);
 
-            update_charge_mode(client_id, v1, v4, this->charger_state);
+            update_charge_mode(client_id, v1, v4, target);
 
-            this->charger_state[client_id].ev_soc = (v6 != nullptr) ? v6->ev_soc : CM_STATE_V6_EV_SOC_UNKNOWN;
+            update_soc(v6, target);
 
-            this->auth_info_changed |= update_authentication(client_id, v1, v5, this->ca_config, this->charger_state);
+            this->auth_info_changed |= update_authentication(client_id, v1, v5, this->ca_config, target);
             this->auth_info_chargers_seen |= uint64_t{1} << client_id;
 
             // this has the problem that in case one charger is not reachable, the auth_changed flag will never be reset.
@@ -717,7 +715,7 @@ void ChargeManager::start_manager_task()
                 this->auth_info_chargers_seen = 0;
             }
 
-            update_charge_tracking(client_id, v1, this->ca_config, this->charger_state);
+            update_charge_tracking(v1, this->ca_config, target);
 
             update_from_client_packet(
                     client_id,
@@ -725,7 +723,7 @@ void ChargeManager::start_manager_task()
                     v2,
                     v3,
                     this->ca_config,
-                    this->charger_state,
+                    target,
                     this->charger_allocation_state,
                     this->hosts.get(),
                     get_charger_name_fn

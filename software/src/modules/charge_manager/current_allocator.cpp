@@ -81,15 +81,13 @@ void update_from_client_packet(
     cm_state_v2 *v2,
     cm_state_v3 *v3,
     const CurrentAllocatorConfig *cfg,
-    ChargerState *charger_state,
+    ChargerState &target,
     ChargerAllocationState *charger_allocation_state,
     const char * const *hosts,
     const std::function<const char *(uint8_t)> &get_charger_name
     )
 {
     auto now = now_us();
-    // TODO: bounds check
-    auto &target = charger_state[client_id];
     auto &target_alloc = charger_allocation_state[client_id];
 
     target.uptime = v1->evse_uptime;
