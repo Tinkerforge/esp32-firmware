@@ -147,7 +147,7 @@ class WARP2TestBox(TestBox):
         else:
             self.D.set_selected_value(3, fault)
 
-    def is_diode_fauled(self):
+    def is_diode_faulted(self):
         return self.D.get_value()[3]
 
     def get_gpio_index(self, gpio: TestBox.GPIO):

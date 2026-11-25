@@ -71,7 +71,7 @@ class WARP3TestBox(TestBox):
         else:
             self.A.set_selected_value(0, fault)
 
-    def is_diode_fauled(self):
+    def is_diode_faulted(self):
         return self.A.get_value()[0]
 
 

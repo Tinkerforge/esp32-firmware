@@ -185,12 +185,12 @@ def test_diode_fault_injection(tc: TestContext):
     tc.assert_eq(0, tc.api('evse/state/error_state'))
 
     b.set_diode_faulted(True)
-    tc.assert_(b.is_diode_fauled())
+    tc.assert_(b.is_diode_faulted())
 
     tc.wait_for(lambda: tc.assert_eq(5, tc.api('evse/state/error_state')))
 
     b.set_diode_faulted(False)
-    tc.assert_false(b.is_diode_fauled())
+    tc.assert_false(b.is_diode_faulted())
 
     b.set_cp('A')
 
