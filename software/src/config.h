@@ -1246,8 +1246,6 @@ public:
     void set_permit_null_updates(bool permit_null_updates);
     bool get_permit_null_updates();
 
-    void update_from_copy(Config *copy);
-
     String update_from_file(File &&file);
 
     // Intentionally take a non-const char * here:
