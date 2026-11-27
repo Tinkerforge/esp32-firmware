@@ -41,24 +41,30 @@ void ChargeAuthorization::pre_setup()
         {"mac", Config::Str("", 0, 17)}
     })};
 
+    last_seen_auth_prototype = Config::Object({
+        {"seen_at", Config::Uptime()},
+        {"auth_info", Config::Union<CMAuthType>(
+            *Config::Null(),
+            CMAuthType::None,
+            auth_prototypes,
+            ARRAY_SIZE(auth_prototypes)
+        )}
+    });
 
-    last_seen_authentications = Config::Tuple(
+    last_seen_authentications = Config::Array(
+        {},
+        &last_seen_auth_prototype,
         LAST_AUTH_LIST_LENGTH,
-        Config::Object({
-            {"seen_at", Config::Uptime()},
-            {"auth_info", Config::Union<CMAuthType>(
-                *Config::Null(),
-                CMAuthType::None,
-                auth_prototypes,
-                ARRAY_SIZE(auth_prototypes)
-            )}
-        })
+        LAST_AUTH_LIST_LENGTH
     );
 }
 
 void ChargeAuthorization::setup()
 {
     initialized = true;
+
+    for (size_t i = 0; i < LAST_AUTH_LIST_LENGTH; ++i)
+        last_seen_authentications.add();
 }
 
 void ChargeAuthorization::notify_auth(int16_t user_id, millis_t seen_at, CMAuthType auth_type, int action, const Config::ConfVariant &auth_info)
@@ -119,6 +125,19 @@ void ChargeAuthorization::notify_auth(int16_t user_id, millis_t seen_at, CMAuthT
     // TODO: Maybe let notify_new_auth return blink_handled so that central user auth wins against local?
     evse_common.notify_new_auth();
 #endif
+}
+
+void ChargeAuthorization::notify_deauth(CMAuthType auth_type)
+{
+    for (size_t i = 0; i < last_seen_authentications.count(); ++i) {
+        auto auth = last_seen_authentications.get(i);
+        auto un = auth->get("auth_info");
+
+        if (un->getTag<CMAuthType>() == auth_type) {
+            last_seen_authentications.remove(i);
+            last_seen_authentications.add();
+        }
+    }
 }
 
 void ChargeAuthorization::register_urls()

@@ -40,10 +40,18 @@ public:
 
     void notify_auth(int16_t user_id, millis_t seen_at, CMAuthType auth_type, int action /*currently users.h TRIGGER_CHARGE_* should be an enum*/, const Config::ConfVariant &auth_info);
 
+    // Only use for "level-triggered" authentications such as connecting/disconnecting an identifiable EV, or turning a key lock.
+    // Don't call this for "edge-triggered" authentications such as NFC tokens:
+    // A user stays authenticated when the token is removed from the reader, but not when the car is unplugged or the key is removed from a lock.
+    // This assumes that only one authentication of each level-triggered CMAuthType can be active: **All** authentications of the given type are removed.
+    void notify_deauth(CMAuthType auth_type);
+
     ConfigRoot last_seen_authentications;
 
 private:
     ConfUnionPrototype<CMAuthType> auth_prototypes[6];
+
+    Config last_seen_auth_prototype;
 };
 
 #include "generated/module_available_end.h"

@@ -338,6 +338,11 @@ void Ev::on_ev_connected(const uint8_t mac[EV_MAC_ADDRESS_LENGTH], bool injected
 #if MODULE_CHARGE_AUTHORIZATION_AVAILABLE()
     auth_info.get("mac")->updateString(mac_fmt);
 
+    // Remove any injected EVs before announcing new EV.
+    // EVs that were not injected (but physically connected),
+    // are already removed in on_ev_disconnected.
+    charge_authorization.notify_deauth(CMAuthType::InjectedEV);
+
     charge_authorization.notify_auth(
         get_user_id(mac), // matched profile's user, 0 (anonymous) if unassigned, or -1 if not a configured EV
         seen_at,
@@ -365,6 +370,11 @@ void Ev::on_ev_disconnected()
     // Clear meter values
 #if MODULE_METERS_ISO15118_AVAILABLE()
     meters_iso15118.clear_values();
+#endif
+
+#if MODULE_CHARGE_AUTHORIZATION_AVAILABLE()
+    charge_authorization.notify_deauth(CMAuthType::EV);
+    charge_authorization.notify_deauth(CMAuthType::InjectedEV);
 #endif
 }
 #endif
