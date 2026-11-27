@@ -57,15 +57,14 @@ public:
     bool haveActiveClient();
 
     struct FirstPacketCb {
-        const char *path;
-        size_t path_len;
-        size_t max_length;
-        std::function<void(StringWriter *sb)> cb;
+        std::function<bool(StringWriter *sb, bool first_call)> cb;
     };
     CoolArray<FirstPacketCb, 4> init_packet_cbs;
 
-    void addFirstPacketCb(const char * const path, size_t path_len, size_t max_length, std::function<void(StringWriter *sb)> &&cb);
+    void addFirstPacketCb(size_t max_path_len, size_t max_payload_len, std::function<bool(StringWriter *sb, bool first_call)> &&cb);
 
+    bool format_pre_payload(StringWriter *sw, const char * path, size_t path_len, size_t payload_max_len);
+    void format_post_payload(StringWriter *sw);
 
     WebSockets web_sockets;
 
