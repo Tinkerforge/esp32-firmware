@@ -468,6 +468,7 @@ void WebSockets::checkActiveClients()
     // Call close outside of lock to prevent up to 1s blocking because of SO_LINGER.
     // Outside of the HTTP-Thread the fds are only read, which is OK while the dead fd closes.
     for (size_t i = 0; i < dead_count; ++i) {
+        logger.tracefln(server.get_trace_buffer_index(), "ping/pong timeout fd %i", dead_fds[i]);
         this->keepAliveCloseDead_HTTPThread(dead_fds[i]);
     }
 }
