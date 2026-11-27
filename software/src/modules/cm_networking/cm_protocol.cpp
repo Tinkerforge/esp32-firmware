@@ -740,33 +740,23 @@ bool CMNetworking::send_client_update(uint32_t esp32_uid,
         auto &ai = state_pkt.v5.auth_info[i];
         memset(&ai, 0, sizeof(ai));
 
-        auto last_seen = now_us() - entry->get("seen_at")->asUptime();
+        auto seen_at = entry->get("seen_at")->asUptime();
         // seen_at == 0 is interpreted as "no tag seen"
-        if (entry->get("seen_at")->asUptime() == 0_us) {
+        if (seen_at == 0_ms) {
             continue;
         }
 
         const CMAuthType auth_method = entry->get("auth_info")->getTag<CMAuthType>();
 
-        if (last_seen >= 1_h) {
-            bool expired = true;
-#if MODULE_EV_AVAILABLE() && MODULE_EVSE_COMMON_AVAILABLE()
-            // An EV authentication stays relevant for as long as the EV is connected.
-            if (((auth_method == CMAuthType::EV) || (auth_method == CMAuthType::InjectedEV)) &&
-                ev.is_ev_connected(entry->get("auth_info")->get()->get("mac")->asString())) {
-                expired = false;
-            }
-#endif
-            if (expired) {
-                continue;
-            }
+        if (auth_method < CMAuthType::NFC || auth_method > CMAuthType::InjectedEV) {
+            continue;
         }
+        ai.auth_method = auth_method;
+        // If last_seen_s is 0, set it to 1, 0 is interpreted as "no auth seen".
+        // If last_seen_s is > 65535 prevent overflow. This is the marker for "seen a long time ago"
+        ai.set_last_seen(std::clamp((now_us() - seen_at).to<seconds_t>(), 1_s, 65535_s).as<uint16_t>());
 
         if (auth_method == CMAuthType::NFC || auth_method == CMAuthType::InjectedNFC) {
-            ai.auth_method = auth_method;
-            ai.last_seen_s = last_seen.to<seconds_t>().as<uint16_t>();
-            if (ai.last_seen_s == 0)
-                ai.last_seen_s = 1;
             ai.nfc.tag_type = static_cast<uint8_t>(entry->get("auth_info")->get()->get("tag_type")->asUint());
 
             // Parse colon-separated hex string (e.g. "AA:BB:CC") back to bytes
@@ -781,14 +771,6 @@ bool CMNetworking::send_client_update(uint32_t esp32_uid,
             }
             ai.nfc.tag_id_len = id_len;
         } else if (auth_method == CMAuthType::EV || auth_method == CMAuthType::InjectedEV) {
-            ai.auth_method = auth_method;
-            // EV entries can be older than an hour (see above), so clamp instead
-            // of truncating to avoid wrapping into "just seen" values.
-            ai.last_seen_s = last_seen >= 65535_s ? 65535 : last_seen.to<seconds_t>().as<uint16_t>();
-            if (ai.last_seen_s == 0) {
-                ai.last_seen_s = 1;
-            }
-
             const String &mac_str = entry->get("auth_info")->get()->get("mac")->asString();
             const char *str = mac_str.c_str();
             const size_t str_len = mac_str.length();
