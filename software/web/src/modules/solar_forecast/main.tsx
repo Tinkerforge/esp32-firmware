@@ -71,14 +71,14 @@ export function SolarForecastNavbar() {
     return <NavbarItem name="solar_forecast" module="solar_forecast" title={__("solar_forecast.navbar.solar_forecast")} symbol={<Sunrise />}/>;
 }
 
-type PlaneConfig = (API.getType['planes/0/plane_config'])
+type PlaneConfig = (API.getType['solar_forecast/planes/0/config'])
 type SolarForecastConfig = API.getType["solar_forecast/config"];
 
 interface SolarForecastState {
     state: API.getType["solar_forecast/state"];
-    plane_states: {[plane_index: number]: Readonly<API.getType['planes/0/plane_state']>};
+    plane_states: {[plane_index: number]: Readonly<API.getType['solar_forecast/planes/0/state']>};
     plane_configs: {[plane_index: number]: PlaneConfig};
-    plane_forecasts: {[plane_index: number]: API.getType['planes/0/plane_forecast']};
+    plane_forecasts: {[plane_index: number]: API.getType['solar_forecast/planes/0/forecast']};
     plane_config_tmp: PlaneConfig;
     config_enable: boolean;
 }

@@ -1,5 +1,5 @@
-//APIPath:planes/{{{plane_id}}}/
-export interface plane_config___{{{plane_id}}} {
+//APIPath:solar_forecast/planes/{{{plane_id}}}/
+export interface config___{{{plane_id}}} {
     enable: boolean;
     name: string;
     lat: number;
@@ -9,14 +9,14 @@ export interface plane_config___{{{plane_id}}} {
     wp: number;
 }
 
-export interface plane_state___{{{plane_id}}} {
+export interface state___{{{plane_id}}} {
     last_sync: number;
     last_check: number;
     next_check: number;
     place: string;
 }
 
-export interface plane_forecast___{{{plane_id}}} {
+export interface forecast___{{{plane_id}}} {
     first_date: number;
     resolution: number;
     forecast: number[];
