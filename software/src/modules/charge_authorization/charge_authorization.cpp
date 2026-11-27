@@ -61,18 +61,14 @@ void ChargeAuthorization::setup()
     initialized = true;
 }
 
-void ChargeAuthorization::notify_auth(int16_t user_id, millis_t last_seen, CMAuthType auth_type, int action, const Config::ConfVariant &auth_info)
+void ChargeAuthorization::notify_auth(int16_t user_id, millis_t seen_at, CMAuthType auth_type, int action, const Config::ConfVariant &auth_info)
 {
-    auto seen_at = now_us() - last_seen;
-
     size_t insert_at = 0;
 
     for (size_t i = 0; i < LAST_AUTH_LIST_LENGTH; ++i) {
-        Config *auth = static_cast<Config *>(last_seen_authentications.get(i));
         // Empty slots have a seen_at timestamp of 0.
-        // This is always less than now_us() - last_seen except if a tag was seen before the ESP started.
-        // It's fine to ignore it in this case.
-        if (auth->get("seen_at")->asUptime() >= seen_at)
+        // This is always less than now_us()
+        if (last_seen_authentications.get(i)->get("seen_at")->asUptime() >= seen_at)
             continue;
 
         insert_at = i;
@@ -85,7 +81,7 @@ void ChargeAuthorization::notify_auth(int16_t user_id, millis_t last_seen, CMAut
         *dst = *src;
     }
 
-    Config *dst = static_cast<Config *>(last_seen_authentications.get(insert_at));
+    auto dst = last_seen_authentications.get(insert_at);
     dst->get("seen_at")->updateUptime(seen_at);
     dst->get("auth_info")->changeUnionVariant(auth_type);
     static_cast<Config *>(dst->get("auth_info")->get())->value = auth_info;

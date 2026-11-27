@@ -291,8 +291,11 @@ void Ev::on_ev_connected(const uint8_t mac[EV_MAC_ADDRESS_LENGTH], bool injected
     active_ev_index = -1;
     clear_session();
 
+    // just connected
+    millis_t seen_at = now_us().to<millis_t>();
+
     // Track this MAC in the seen_macs list
-    add_seen_mac_address(mac);
+    add_seen_mac_address(mac, seen_at);
 
     // Find matching profile from config
     Config *evs = static_cast<Config *>(config.get("evs"));
@@ -337,7 +340,7 @@ void Ev::on_ev_connected(const uint8_t mac[EV_MAC_ADDRESS_LENGTH], bool injected
 
     charge_authorization.notify_auth(
         get_user_id(mac), // matched profile's user, 0 (anonymous) if unassigned, or -1 if not a configured EV
-        0_ms, // just connected
+        seen_at,
         injected ? CMAuthType::InjectedEV : CMAuthType::EV,
         1, // TRIGGER_CHARGE_START
         auth_info.value);
@@ -566,18 +569,16 @@ void Ev::clear_session()
     session = EVSession();
 }
 
-void Ev::add_seen_mac_address(const uint8_t mac[EV_MAC_ADDRESS_LENGTH])
+void Ev::add_seen_mac_address(const uint8_t mac[EV_MAC_ADDRESS_LENGTH], millis_t seen_at)
 {
     char mac_str[EV_MAC_STRING_LENGTH+1];
     format_mac_string(mac, mac_str, sizeof(mac_str));
-
-    const micros_t now = now_us();
 
     // Check if MAC already exists
     for (size_t i = 0; i < seen_macs.count(); i++) {
         if (seen_macs.get(i)->get("mac")->asString() == mac_str) {
             // MAC exists, update timestamp
-            seen_macs.get(i)->get("seen_at")->updateUptime(now);
+            seen_macs.get(i)->get("seen_at")->updateUptime(seen_at);
             return;
         }
     }
@@ -603,6 +604,6 @@ void Ev::add_seen_mac_address(const uint8_t mac[EV_MAC_ADDRESS_LENGTH])
     }
 
     seen_macs.get(target_idx)->get("mac")->updateString(mac_str);
-    seen_macs.get(target_idx)->get("seen_at")->updateUptime(now);
+    seen_macs.get(target_idx)->get("seen_at")->updateUptime(seen_at);
 }
 #endif

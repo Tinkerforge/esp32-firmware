@@ -79,7 +79,7 @@ public:
     void set_soc(float soc); // Overwrites current and initial soc
     void update_estimated_soc();
     void session_updated(EVDataSource source); // Called after writing session fields.
-    void add_seen_mac_address(const uint8_t mac[EV_MAC_ADDRESS_LENGTH]);
+    void add_seen_mac_address(const uint8_t mac[EV_MAC_ADDRESS_LENGTH], millis_t seen_at);
 
     void set_remote_charge_parameters(uint16_t capacity_dkwh, uint8_t efficiency_pct);
     bool is_ev_connected(const String &mac_str);
