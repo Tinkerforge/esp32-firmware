@@ -81,11 +81,13 @@ bool WebSocketsClient::sendOwnedNoFreeBlocking_HTTPThread(char *payload, size_t 
     return ws->send_ws_item_direct(fd, &ws_pkt);
 }
 
+/* Currently unused.
 void WebSocketsClient::close_async()
 {
     logger.tracefln(server.get_trace_buffer_index(), "WSC %p close async fd %i", this, fd);
     ws->keepAliveCloseDead_async(fd);
 }
+*/
 
 void WebSocketsClient::close_HTTPThread()
 {
