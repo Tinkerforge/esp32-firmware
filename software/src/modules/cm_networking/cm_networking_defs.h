@@ -304,7 +304,9 @@ static_assert(CM_STATE_V4_LENGTH == 4, "Unexpected CM_STATE_V4_LENGTH");
 struct cm_auth_info {
     uint8_t _padding; // in use for cm_state_v4 requested_charge_mode
     CMAuthType auth_method;
+protected:
     uint16_t last_seen_s;
+public:
 
     // Tagged by auth_method
     union {
@@ -319,11 +321,11 @@ struct cm_auth_info {
     };
 
     bool is_other_or_older_than(cm_auth_info &other) {
-        if (this->auth_method != other.auth_method) {
-            return true;
-        }
+        return is_older_than(other) || is_other(other);
+    }
 
-        if (this->last_seen_s > other.last_seen_s) {
+    bool is_other(cm_auth_info &other) {
+        if (this->auth_method != other.auth_method) {
             return true;
         }
 
@@ -334,6 +336,18 @@ struct cm_auth_info {
         }
 
         return false;
+    }
+
+    bool is_older_than(cm_auth_info &other) {
+        return this->last_seen_s > other.last_seen_s;
+    }
+
+    void set_last_seen(uint16_t last_seen) {
+        this->last_seen_s = last_seen;
+    }
+
+    uint16_t get_relative_last_seen_s() {
+        return this->last_seen_s;
     }
 };
 

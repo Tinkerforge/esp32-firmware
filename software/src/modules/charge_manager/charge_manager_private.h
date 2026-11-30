@@ -177,7 +177,13 @@ struct ChargerState {
     micros_t last_auth_fail_timestamp;
 
     // Last NFC tags seen on this charger (from cm_state_v5)
-    cm_auth_info auth_info[3];
+    struct AuthInfo : public cm_auth_info {
+        millis_t seen_at;
+
+        AuthInfo() : cm_auth_info(), seen_at(0_ms) {}
+        AuthInfo(cm_auth_info info) : cm_auth_info(info), seen_at(0_ms) {}
+    };
+    AuthInfo auth_info[3];
 
     // Last EV SoC reported by this charger (from cm_state_v6).
     uint8_t ev_soc;
