@@ -488,6 +488,8 @@ static bool on_auth_success(uint8_t new_user_id, ChargerState &target)
 }
 
 static constexpr const millis_t AUTH_STALE_THRES = 2_s;
+static constexpr const micros_t CABLE_TIMEOUT = 30_s; // Keep authd for up to this value even if no cable is plugged in yet.
+static constexpr const micros_t DEFAULT_DEADTIME_POST_START = 30_s; // Ignore auths for this time after successfully authed. Prevents immediate deauth when presenting the same tag twice.
 
 static bool update_authentication(
     uint8_t client_id,
@@ -561,10 +563,11 @@ static bool update_authentication(
         return auth_info_changed;
     }
 
-    micros_t deadtime = 30_s;
+    micros_t deadtime = DEFAULT_DEADTIME_POST_START;
 #if MODULE_NFC_AVAILABLE()
     deadtime = nfc.get_deadtime_post_start();
 #endif
+
     // De-authorize on plug out
     if (v1->charger_state == 0 && target.charger_state != 0) {
         target.authenticated_user_id = NOT_AUTHORIZED;
@@ -575,7 +578,7 @@ static bool update_authentication(
     }
 
     // De-authorize when the last auth expires and there is still no car connected
-    if (target.last_auth_success_timestamp != 0_us && deadline_elapsed(target.last_auth_success_timestamp + 30_s) && v1->charger_state == 0) {
+    if (target.last_auth_success_timestamp != 0_us && deadline_elapsed(target.last_auth_success_timestamp + CABLE_TIMEOUT) && v1->charger_state == 0) {
         target.authenticated_user_id = NOT_AUTHORIZED;
         target.user_current = 0;
     }
