@@ -581,6 +581,9 @@ static bool update_authentication(
     if (target.last_auth_success_timestamp != 0_us && deadline_elapsed(target.last_auth_success_timestamp + CABLE_TIMEOUT) && v1->charger_state == 0) {
         target.authenticated_user_id = NOT_AUTHORIZED;
         target.user_current = 0;
+
+        // Allow re-auth immediately
+        target.last_auth_success_timestamp = -deadtime;
     }
 
     // If we are still in the auth deadtime, ignore new auths.
