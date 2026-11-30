@@ -7,6 +7,8 @@ import { CurrentDecision } from "./generated/current_decision.union";
 import { CASState } from "./generated/cas_state.enum";
 import { CASError } from "./generated/cas_error.enum";
 
+import { ChargeAuth } from "../charge_authorization/api";
+
 type ChargerState = {
     /** state */
     s: CASState,
@@ -55,8 +57,6 @@ export type state = {
     l_spread: number[],
     l_max_pv: number,
     alloc: number[],
-    /** Set to true by the firmware when any managed charger's auth_info has changed since the last state update. Frontend code should only fetch /charge_manager/auth_info when this flag is true. */
-    auth_changed: boolean
 }
 
 interface ChargerConfig {

@@ -1,0 +1,2 @@
+//APIPath:charge_manager/chargers/{{{charger_id}}}/
+export type auth_info___{{{charger_id}}} = ChargeAuth[];

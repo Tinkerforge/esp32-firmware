@@ -23,7 +23,9 @@
 import * as util from "../../ts/util";
 import * as API from "../../ts/api";
 import { h, Component, ComponentChild, Fragment, toChildArray } from "preact";
+import { computed } from '@preact/signals';
 import { useState } from "preact/hooks";
+import { peek } from 'deepsignal';
 import { translate_unchecked, __ } from "../../ts/translation";
 import { FormRow } from "../../ts/components/form_row";
 import { InputFloat } from "../../ts/components/input_float";
@@ -37,8 +39,8 @@ import { EcoChart } from "modules/eco/main";
 //#if MODULE_EV_AVAILABLE
 import { get_ev_name } from "modules/ev/main";
 import { CMAuthType } from "modules/cm_networking/generated/cm_auth_type.enum";
-import { ChargeAuth } from "modules/charge_authorization/api";
 //#endif
+import { ChargeAuth } from "modules/charge_authorization/api";
 import { Button, Collapse } from "react-bootstrap";
 
 import { ConfigChargeMode } from "modules/cm_networking/generated/config_charge_mode.enum";
@@ -107,14 +109,49 @@ export function get_allowed_charge_modes(params: {with_default: boolean, pv_enab
     return allowed_modes;
 }
 
+type AuthInfo = ChargeAuth & {seen_at_str: string, charger_name: string}
+
+export const auth_info = computed<AuthInfo[]>(() => {
+    const cfg = API.get("charge_manager/config");
+    const len = cfg.chargers.length;
+    const boot_up = new Date().valueOf() - peek(API.get("info/keep_alive"), "uptime");
+
+    let result = [] as AuthInfo[];
+    let result_json_cache: string[] = [];
+
+    for (let i = 0; i < len; ++i) {
+        const charger_name = cfg.chargers[i]?.name ?? "?";
+        const auths = API.get_unchecked(`charge_manager/chargers/${i}/auth_info`) as ChargeAuth[];
+
+        for (let auth of auths) {
+            if (auth.seen_at == 0)
+                continue;
+
+            const seen_at_str = util.timestamp_sec_to_date((boot_up + auth.seen_at) / 1000);
+
+            const info_json = JSON.stringify(auth.auth_info);
+            let idx = result_json_cache.indexOf(info_json);
+
+            if (idx == -1) {
+                result.push({...auth,
+                             charger_name: charger_name,
+                             seen_at_str: seen_at_str });
+                result_json_cache.push(info_json);
+            } else if (auth.seen_at > result[idx].seen_at) {
+                result[idx] = {...auth,
+                             charger_name: charger_name,
+                             seen_at_str: seen_at_str };
+            }
+        }
+    }
+
+    return result;
+});
+
 interface ChargeManagerStatusState {
     state: API.getType['charge_manager/state']
     available_current: API.getType['charge_manager/available_current']
     config: API.getType['charge_manager/config']
-    uptime: number
-    // Name of the configured EV profile matching the EV MAC
-    // last reported by that charger, or null if unknown.
-    ev_names?: (string | null)[]
 }
 
 function with_timespan(fn: (timespan: string) => string, timestamp: number) {
@@ -728,12 +765,6 @@ export class ChargeManagerStatus extends Component<{}, ChargeManagerStatusState>
 
         util.addApiEventListener('charge_manager/state', () => {
             this.setState({state: API.get('charge_manager/state')})
-
-//#if MODULE_EV_AVAILABLE
-            if (API.get('charge_manager/state').auth_changed || !this.ev_names_requested)
-            // Auth changed -> refresh names.
-                this.refresh_ev_names();
-//#endif
         });
 
         util.addApiEventListener('charge_manager/available_current', () => {
@@ -743,44 +774,7 @@ export class ChargeManagerStatus extends Component<{}, ChargeManagerStatusState>
         util.addApiEventListener('charge_manager/config', () => {
             this.setState({config: API.get('charge_manager/config')})
         });
-
-        util.addApiEventListener('info/keep_alive', () => {
-            this.setState({uptime: API.get('info/keep_alive').uptime})
-        });
-
-//#if MODULE_EV_AVAILABLE
-        util.addApiEventListener('ev/config', () => {
-            // EV profiles (names/MACs) changed -> refresh names.
-            if (this.ev_names_requested)
-                this.refresh_ev_names();
-        });
-//#endif
     }
-
-//#if MODULE_EV_AVAILABLE
-    ev_names_requested = false;
-
-    // Fetch the auth info of all managed chargers and resolve the EV MACs
-    // reported by them (newest entry first) to configured EV profile names.
-    refresh_ev_names = () => {
-        this.ev_names_requested = true;
-
-        util.download("/charge_manager/auth_info", false).then(x => x.text()).then(text => {
-            const auths: ChargeAuth[][] = JSON.parse(text);
-
-            this.setState({ev_names: auths.map(charger_auths => {
-                for (const auth of charger_auths) {
-                    const [auth_type, auth_details] = auth.auth_info;
-                    if (auth_type == CMAuthType.EV || auth_type == CMAuthType.InjectedEV)
-                        return get_ev_name(auth_details.mac);
-                }
-                return null;
-            })});
-        }).catch(e => {
-            console.error("Failed to fetch charge_manager/auth_info:", e);
-        });
-    };
-//#endif
 
     render(props: {}, state: Readonly<ChargeManagerStatusState>) {
         if (!render_allowed())
@@ -800,8 +794,16 @@ export class ChargeManagerStatus extends Component<{}, ChargeManagerStatusState>
         const central_auth_enabled = state.config.enable_central_management;
 //#endif
 
-        let cards = state.state.chargers.map((c, i) =>
-            <CMStatusCharger
+        let cards = state.state.chargers.map((c, i) => {
+            let ev_name = null;
+
+//#if MODULE_EV_AVAILABLE
+            const ev_auth = (API.get_unchecked(`charge_manager/chargers/${i}/auth_info`) as ChargeAuth[]).find(x => x.auth_info[0] == CMAuthType.EV || x.auth_info[0] == CMAuthType.InjectedEV)
+            if (ev_auth !== undefined)
+                ev_name = get_ev_name((ev_auth.auth_info[1] as any).mac)
+//#endif
+
+            return <CMStatusCharger
                 show_eco_chart={eco_enabled && charge_modes[i] >= ConfigChargeMode.Eco && charge_modes[i] <= ConfigChargeMode.EcoMinPV}
                 uptime={uptime}
                 charge_manager_state={state.state.state}
@@ -811,14 +813,13 @@ export class ChargeManagerStatus extends Component<{}, ChargeManagerStatusState>
                 charge_mode={charge_modes[i]}
                 charger_state={c}
                 charger_config={state.config.chargers[i]}
-//#if MODULE_EV_AVAILABLE
-                ev_name={state.ev_names?.[i]}
-//#endif
+                ev_name={ev_name}
 //#ifn OPTIONS_PRODUCT_ID_IS_WARP
                 users={users}
                 central_auth_enabled={central_auth_enabled}
 //#endif
-            />);
+            />
+        });
 
         let controls_only_self = false && (state.config.chargers.length == 1
                        && (state.config.chargers[0].host == '127.0.0.1' || state.config.chargers[0].host == 'localhost'));
