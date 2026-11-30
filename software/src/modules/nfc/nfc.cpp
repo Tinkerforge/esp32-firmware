@@ -100,6 +100,12 @@ void NFC::pre_setup()
         {"last_seen", Config::Uint32(0)}
     }));
 
+    seen_tags_at_state = Config::Tuple(TAG_LIST_LENGTH, Config::Object({
+        {"tag_type",  Config::Uint8(0)},
+        {"tag_id",    Config::Str("", 0, NFC_TAG_ID_STRING_LENGTH)},
+        {"seen_at", Config::Uptime()}
+    }));
+
     config_authorized_tags_prototype = Config::Object({
         {"user_id", Config::Uint8(0)},
         {"tag_type", Config::Uint8(0, 6)},
@@ -335,6 +341,8 @@ void NFC::setup()
 void NFC::register_urls()
 {
     api.addState("nfc/seen_tags", &seen_tags_state, {}, {"tag_id"});
+    api.addState("nfc/seen_tags_at", &seen_tags_at_state, {}, {"tag_id"});
+
     api.addPersistentConfig("nfc/config", &config, {}, {"tag_id"});
 
 #if MODULE_EVSE_COMMON_AVAILABLE()
@@ -504,6 +512,7 @@ void NFC::tag_seen(const tag_t *new_tag, int injection_action)
 
     if (found_in_position == 0) {
         seen_tags_state.get(0)->get("last_seen")->updateUint(1);
+        seen_tags_at_state.get(0)->get("seen_at")->updateUptime(seen_at);
     } else {
         const size_t tags_to_sync = tags_to_move + 1;
         CoolString id_string;
@@ -525,6 +534,11 @@ void NFC::tag_seen(const tag_t *new_tag, int injection_action)
             tag_state->get("tag_id"   )->updateString(id_string);
             tag_state->get("tag_type" )->updateUint(tag->tag.type);
             tag_state->get("last_seen")->updateUint(tag->last_seen);
+
+            tag_state = static_cast<Config *>(seen_tags_at_state.get(i));
+            tag_state->get("tag_id"   )->updateString(id_string);
+            tag_state->get("tag_type" )->updateUint(tag->tag.type);
+            tag_state->get("seen_at")->updateUptime(tag->last_seen_at_ms);
         }
     }
 

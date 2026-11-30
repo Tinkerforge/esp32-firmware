@@ -93,6 +93,7 @@ public:
 
 private:
     ConfigRoot seen_tags_state;
+    ConfigRoot seen_tags_at_state;
 
     Config config_authorized_tags_prototype;
     ConfigRoot config;
