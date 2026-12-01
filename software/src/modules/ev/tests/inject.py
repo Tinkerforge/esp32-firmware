@@ -16,7 +16,7 @@ def random_mac() -> str:
 
 
 def test_inject_random_mac(tc: TestContext):
-    if not 'evse_common' in tc.api('info/modules'):
+    if 'evse_common' not in tc.api('info/modules'):
         tc.skip("EVSE common module not found. This is probably not a charger.")
 
     """Inject a random MAC via ev/inject_ev and verify it appears in state and seen_macs."""
