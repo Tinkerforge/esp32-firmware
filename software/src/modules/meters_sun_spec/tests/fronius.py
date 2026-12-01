@@ -38,7 +38,18 @@ def main():
     parser = ArgumentParser()
     parser.add_argument('-d', '--debug', action='store_true')
     parser.add_argument('-p', '--port', type=int, default=5020)
-    parser.add_argument('model', choices=['gen24-int', 'gen24plus-int', 'verto-int', 'vertoplus-int'])
+    parser.add_argument('model', choices=[
+        'gen24-int',
+        'gen24-float',
+        'gen24plus-int',
+        'gen24plus-float',
+        'verto3-int',
+        'verto3-float',
+        'verto3plus-int',
+        'verto3plus-float',
+        'verto4-int',
+        'verto4-float',
+    ])
 
     args = parser.parse_args()
 
@@ -50,7 +61,7 @@ def main():
     data = ModbusSparseDataBlock()
 
     data.setValues(
-        40000 + 1,
+        40001,  # number
         [
             0x5375,
             0x6E53,  # Sun Spec ID
@@ -59,13 +70,13 @@ def main():
 
     if args.model == 'gen24-int':
         data.setValues(
-            40002 + 1,
+            40003,  # number
             [
                 1,                              # ID
                 65,                             # L
                 *string('Fronius', 16),         # Mn
                 *string('Symo GEN24 8.0', 16),  # Md
-                *string('', 8),                 # Opt
+                *string('Integer', 8),          # Opt
                 *string('1.8.10-0', 8),         # Vr
                 *string('1234', 16),            # SN
                 1,                              # DA
@@ -73,7 +84,7 @@ def main():
         )
 
         data.setValues(
-            40069 + 1,
+            40070,  # number
             [
                 103,  # ID
                 50,   # L
@@ -81,7 +92,7 @@ def main():
         )
 
         data.setValues(
-            40121 + 1,
+            40122,  # number
             [
                 120,  # ID
                 26,   # L
@@ -89,7 +100,7 @@ def main():
         )
 
         data.setValues(
-            40149 + 1,
+            40150,  # number
             [
                 121,  # ID
                 30,   # L
@@ -97,7 +108,7 @@ def main():
         )
 
         data.setValues(
-            40181 + 1,
+            40182,  # number
             [
                 122,  # ID
                 44,   # L
@@ -105,7 +116,7 @@ def main():
         )
 
         data.setValues(
-            40227 + 1,
+            40228,  # number
             [
                 123,  # ID
                 24,   # L
@@ -113,7 +124,7 @@ def main():
         )
 
         data.setValues(
-            40253 + 1,
+            40254,  # number
             [
                 160,                   # ID
                 48,                    # L
@@ -148,37 +159,37 @@ def main():
         )
 
         data.setValues(
-            40303 + 1,
+            40304,  # number
             [
                 0xFFFF,  # ID
                 0,       # L
             ],
         )
-    elif args.model == 'gen24plus-int':
+    elif args.model == 'gen24-float':
         data.setValues(
-            40002 + 1,
+            40003,  # number
             [
-                1,                               # ID
-                65,                              # L
-                *string('Fronius', 16),          # Mn
-                *string('Symo GEN24 10.0', 16),  # Md
-                *string('', 8),                  # Opt
-                *string('1.8.10-0', 8),          # Vr
-                *string('1234-Plus', 16),        # SN
-                1,                               # DA
+                1,                              # ID
+                65,                             # L
+                *string('Fronius', 16),         # Mn
+                *string('Symo GEN24 8.0', 16),  # Md
+                *string('Float', 8),            # Opt
+                *string('1.8.10-0', 8),         # Vr
+                *string('1234', 16),            # SN
+                1,                              # DA
             ],
         )
 
         data.setValues(
-            40069 + 1,
+            40070,  # number
             [
-                103,  # ID
-                50,   # L
+                113,  # ID
+                60,   # L
             ],
         )
 
         data.setValues(
-            40121 + 1,
+            40132,  # number
             [
                 120,  # ID
                 26,   # L
@@ -186,7 +197,7 @@ def main():
         )
 
         data.setValues(
-            40149 + 1,
+            40160,  # number
             [
                 121,  # ID
                 30,   # L
@@ -194,7 +205,7 @@ def main():
         )
 
         data.setValues(
-            40181 + 1,
+            40192,  # number
             [
                 122,  # ID
                 44,   # L
@@ -202,7 +213,7 @@ def main():
         )
 
         data.setValues(
-            40227 + 1,
+            40238,  # number
             [
                 123,  # ID
                 24,   # L
@@ -210,7 +221,104 @@ def main():
         )
 
         data.setValues(
-            40253 + 1,
+            40264,  # number
+            [
+                160,                   # ID
+                48,                    # L
+                0,                     # DCA_SF
+                0,                     # DCV_SF
+                0,                     # DCW_SF
+                0,                     # DCWH_SF
+                *uint32be(0),          # Evt
+                2,                     # N
+                0,                     # TmsPer
+                1,                     # module/1/ID
+                *string('MPPT 1', 8),  # module/1/IDStr
+                5,                     # module/1/DCA
+                200,                   # module/1/DCV
+                1000,                  # module/1/DCW
+                *uint32be(987654321),  # module/1/DCWH
+                *uint32be(0),          # module/1/Tms
+                0x8000,                # module/1/Tmp
+                0,                     # module/1/DCSt
+                *uint32be(0),          # module/1/DCEvt
+                2,                     # module/2/ID
+                *string('MPPT 2', 8),  # module/2/IDStr
+                7,                     # module/2/DCA
+                100,                   # module/2/DCV
+                700,                   # module/2/DCW
+                *uint32be(123456789),  # module/2/DCWH
+                *uint32be(0),          # module/2/Tms
+                0x8000,                # module/2/Tmp
+                0,                     # module/2/DCSt
+                *uint32be(0),          # module/2/DCEvt
+            ],
+        )
+
+        data.setValues(
+            40314,  # number
+            [
+                0xFFFF,  # ID
+                0,       # L
+            ],
+        )
+    elif args.model == 'gen24plus-int':
+        data.setValues(
+            40003,  # number
+            [
+                1,                               # ID
+                65,                              # L
+                *string('Fronius', 16),          # Mn
+                *string('Symo GEN24 10.0', 16),  # Md
+                *string('Integer', 8),           # Opt
+                *string('1.8.10-0', 8),          # Vr
+                *string('1234-Plus', 16),        # SN
+                1,                               # DA
+            ],
+        )
+
+        data.setValues(
+            40070,  # number
+            [
+                103,  # ID
+                50,   # L
+            ],
+        )
+
+        data.setValues(
+            40122,  # number
+            [
+                120,  # ID
+                26,   # L
+            ],
+        )
+
+        data.setValues(
+            40150,  # number
+            [
+                121,  # ID
+                30,   # L
+            ],
+        )
+
+        data.setValues(
+            40182,  # number
+            [
+                122,  # ID
+                44,   # L
+            ],
+        )
+
+        data.setValues(
+            40228,  # number
+            [
+                123,  # ID
+                24,   # L
+            ],
+        )
+
+        data.setValues(
+            40254,  # number
             [
                 160,                       # ID
                 88,                        # L
@@ -265,7 +373,7 @@ def main():
         )
 
         data.setValues(
-            40343 + 1,
+            40344,  # number
             [
                 124,        # ID
                 24,         # L
@@ -297,37 +405,37 @@ def main():
         )
 
         data.setValues(
-            40369 + 1,
+            40370,  # number
             [
                 0xFFFF,  # ID
                 0,       # L
             ],
         )
-    elif args.model == 'verto-int':
+    elif args.model == 'gen24plus-float':
         data.setValues(
-            40002 + 1,
+            40003,  # number
             [
-                1,                          # ID
-                65,                         # L
-                *string('Fronius', 16),     # Mn
-                *string('Verto 15.0', 16),  # Md
-                *string('', 8),             # Opt
-                *string('1.8.10-0', 8),     # Vr
-                *string('1234', 16),        # SN
-                1,                          # DA
+                1,                               # ID
+                65,                              # L
+                *string('Fronius', 16),          # Mn
+                *string('Symo GEN24 10.0', 16),  # Md
+                *string('Float', 8),             # Opt
+                *string('1.8.10-0', 8),          # Vr
+                *string('1234-Plus', 16),        # SN
+                1,                               # DA
             ],
         )
 
         data.setValues(
-            40069 + 1,
+            40070,  # number
             [
-                103,  # ID
-                50,   # L
+                113,  # ID
+                60,   # L
             ],
         )
 
         data.setValues(
-            40121 + 1,
+            40132,  # number
             [
                 120,  # ID
                 26,   # L
@@ -335,7 +443,7 @@ def main():
         )
 
         data.setValues(
-            40149 + 1,
+            40160,  # number
             [
                 121,  # ID
                 30,   # L
@@ -343,7 +451,7 @@ def main():
         )
 
         data.setValues(
-            40181 + 1,
+            40192,  # number
             [
                 122,  # ID
                 44,   # L
@@ -351,7 +459,7 @@ def main():
         )
 
         data.setValues(
-            40227 + 1,
+            40238,  # number
             [
                 123,  # ID
                 24,   # L
@@ -359,10 +467,159 @@ def main():
         )
 
         data.setValues(
-            40253 + 1,
+            40264,  # number
+            [
+                160,                       # ID
+                88,                        # L
+                0,                         # DCA_SF
+                0,                         # DCV_SF
+                0,                         # DCW_SF
+                0,                         # DCWH_SF
+                *uint32be(0),              # Evt
+                2,                         # N
+                0,                         # TmsPer
+                1,                         # module/1/ID
+                *string('MPPT 1', 8),      # module/1/IDStr
+                5,                         # module/1/DCA
+                200,                       # module/1/DCV
+                1000,                      # module/1/DCW
+                *uint32be(987654321),      # module/1/DCWH
+                *uint32be(0),              # module/1/Tms
+                0x8000,                    # module/1/Tmp
+                0,                         # module/1/DCSt
+                *uint32be(0),              # module/1/DCEvt
+                2,                         # module/2/ID
+                *string('MPPT 2', 8),      # module/2/IDStr
+                7,                         # module/2/DCA
+                100,                       # module/2/DCV
+                700,                       # module/2/DCW
+                *uint32be(123456789),      # module/2/DCWH
+                *uint32be(0),              # module/2/Tms
+                0x8000,                    # module/2/Tmp
+                0,                         # module/2/DCSt
+                *uint32be(0),              # module/2/DCEvt
+                3,                         # module/3/ID
+                *string('StCha 3', 8),     # module/3/IDStr
+                10,                        # module/3/DCA
+                300,                       # module/3/DCV
+                3000,                      # module/3/DCW
+                *uint32be(345678912),      # module/3/DCWH
+                *uint32be(0),              # module/3/Tms
+                0x8000,                    # module/3/Tmp
+                0,                         # module/3/DCSt
+                *uint32be(0),              # module/3/DCEvt
+                4,                         # module/4/ID
+                *string('StDisCha 4', 8),  # module/4/IDStr
+                0,                         # module/4/DCA
+                300,                       # module/4/DCV
+                0,                         # module/4/DCW
+                *uint32be(234567891),      # module/4/DCWH
+                *uint32be(0),              # module/4/Tms
+                0x8000,                    # module/4/Tmp
+                0,                         # module/4/DCSt
+                *uint32be(0),              # module/4/DCEvt
+            ],
+        )
+
+        data.setValues(
+            40354,  # number
+            [
+                124,        # ID
+                24,         # L
+                0,          # WChaMax
+                100,        # WChaGra
+                0,          # WDisChaGra
+                0,          # StorCtl_Mod [R/W]
+                0,          # VAChaMax [R/W]
+                0,          # MinRsvPct [R/W]
+                4223,       # ChaState
+                0xFFFF,     # StorAval
+                0xFFFF,     # InBatV
+                3,          # ChaSt
+                10000,      # OutWRte
+                10000,      # InWRte
+                0xFFFF,     # InOutWRte_WinTms
+                28800,      # InOutWRte_RvrtTms
+                0xFFFF,     # InOutWRte_RmpTms
+                0,          # ChaGriSet
+                0,          # WChaMax_SF
+                0,          # WChaDisChaGra_SF
+                0x8000,     # VAChaMax_SF
+                int16(-2),  # MinRsvPct_SF
+                int16(-2),  # ChaState_SF
+                0x8000,     # StorAval_SF
+                0x8000,     # InBatV_SF
+                int16(-2),  # InOutWRte_SF
+            ],
+        )
+
+        data.setValues(
+            40380,  # number
+            [
+                0xFFFF,  # ID
+                0,       # L
+            ],
+        )
+    elif args.model == 'verto3-int':
+        data.setValues(
+            40003,  # number
+            [
+                1,                          # ID
+                65,                         # L
+                *string('Fronius', 16),     # Mn
+                *string('Verto 15.0', 16),  # Md
+                *string('Integer', 8),      # Opt
+                *string('1.8.10-0', 8),     # Vr
+                *string('1234/3', 16),      # SN
+                1,                          # DA
+            ],
+        )
+
+        data.setValues(
+            40070,  # number
+            [
+                103,  # ID
+                50,   # L
+            ],
+        )
+
+        data.setValues(
+            40122,  # number
+            [
+                120,  # ID
+                26,   # L
+            ],
+        )
+
+        data.setValues(
+            40150,  # number
+            [
+                121,  # ID
+                30,   # L
+            ],
+        )
+
+        data.setValues(
+            40182,  # number
+            [
+                122,  # ID
+                44,   # L
+            ],
+        )
+
+        data.setValues(
+            40228,  # number
+            [
+                123,  # ID
+                24,   # L
+            ],
+        )
+
+        data.setValues(
+            40254,  # number
             [
                 160,                   # ID
-                48,                    # L
+                68,                    # L
                 0,                     # DCA_SF
                 0,                     # DCV_SF
                 0,                     # DCW_SF
@@ -404,37 +661,37 @@ def main():
         )
 
         data.setValues(
-            40303 + 1,
+            40324,  # number
             [
                 0xFFFF,  # ID
                 0,       # L
             ],
         )
-    elif args.model == 'vertoplus-int':
+    elif args.model == 'verto3-float':
         data.setValues(
-            40002 + 1,
+            40003,  # number
             [
                 1,                          # ID
                 65,                         # L
                 *string('Fronius', 16),     # Mn
-                *string('Verto 24.0', 16),  # Md
-                *string('', 8),             # Opt
+                *string('Verto 15.0', 16),  # Md
+                *string('Float', 8),        # Opt
                 *string('1.8.10-0', 8),     # Vr
-                *string('1234-Plus', 16),   # SN
+                *string('1234/3', 16),      # SN
                 1,                          # DA
             ],
         )
 
         data.setValues(
-            40069 + 1,
+            40070,  # number
             [
-                103,  # ID
-                50,   # L
+                113,  # ID
+                60,   # L
             ],
         )
 
         data.setValues(
-            40121 + 1,
+            40132,  # number
             [
                 120,  # ID
                 26,   # L
@@ -442,7 +699,7 @@ def main():
         )
 
         data.setValues(
-            40149 + 1,
+            40160,  # number
             [
                 121,  # ID
                 30,   # L
@@ -450,7 +707,7 @@ def main():
         )
 
         data.setValues(
-            40181 + 1,
+            40192,  # number
             [
                 122,  # ID
                 44,   # L
@@ -458,7 +715,7 @@ def main():
         )
 
         data.setValues(
-            40227 + 1,
+            40238,  # number
             [
                 123,  # ID
                 24,   # L
@@ -466,7 +723,114 @@ def main():
         )
 
         data.setValues(
-            40253 + 1,
+            40264,  # number
+            [
+                160,                   # ID
+                68,                    # L
+                0,                     # DCA_SF
+                0,                     # DCV_SF
+                0,                     # DCW_SF
+                0,                     # DCWH_SF
+                *uint32be(0),          # Evt
+                2,                     # N
+                0,                     # TmsPer
+                1,                     # module/1/ID
+                *string('MPPT 1', 8),  # module/1/IDStr
+                5,                     # module/1/DCA
+                200,                   # module/1/DCV
+                1000,                  # module/1/DCW
+                *uint32be(987654321),  # module/1/DCWH
+                *uint32be(0),          # module/1/Tms
+                0x8000,                # module/1/Tmp
+                0,                     # module/1/DCSt
+                *uint32be(0),          # module/1/DCEvt
+                2,                     # module/2/ID
+                *string('MPPT 2', 8),  # module/2/IDStr
+                7,                     # module/2/DCA
+                100,                   # module/2/DCV
+                700,                   # module/2/DCW
+                *uint32be(123456789),  # module/2/DCWH
+                *uint32be(0),          # module/2/Tms
+                0x8000,                # module/2/Tmp
+                0,                     # module/2/DCSt
+                *uint32be(0),          # module/2/DCEvt
+                3,                     # module/3/ID
+                *string('MPPT 3', 8),  # module/3/IDStr
+                9,                     # module/3/DCA
+                100,                   # module/3/DCV
+                900,                   # module/3/DCW
+                *uint32be(111111111),  # module/3/DCWH
+                *uint32be(0),          # module/3/Tms
+                0x8000,                # module/3/Tmp
+                0,                     # module/3/DCSt
+                *uint32be(0),          # module/3/DCEvt
+            ],
+        )
+
+        data.setValues(
+            40334,  # number
+            [
+                0xFFFF,  # ID
+                0,       # L
+            ],
+        )
+    elif args.model == 'verto3plus-int':
+        data.setValues(
+            40003,  # number
+            [
+                1,                           # ID
+                65,                          # L
+                *string('Fronius', 16),      # Mn
+                *string('Verto 24.0', 16),   # Md
+                *string('Integer', 8),       # Opt
+                *string('1.8.10-0', 8),      # Vr
+                *string('1234/3-Plus', 16),  # SN
+                1,                           # DA
+            ],
+        )
+
+        data.setValues(
+            40070,  # number
+            [
+                103,  # ID
+                50,   # L
+            ],
+        )
+
+        data.setValues(
+            40122,  # number
+            [
+                120,  # ID
+                26,   # L
+            ],
+        )
+
+        data.setValues(
+            40150,  # number
+            [
+                121,  # ID
+                30,   # L
+            ],
+        )
+
+        data.setValues(
+            40182,  # number
+            [
+                122,  # ID
+                44,   # L
+            ],
+        )
+
+        data.setValues(
+            40228,  # number
+            [
+                123,  # ID
+                24,   # L
+            ],
+        )
+
+        data.setValues(
+            40254,  # number
             [
                 160,                       # ID
                 108,                       # L
@@ -531,7 +895,7 @@ def main():
         )
 
         data.setValues(
-            40363 + 1,
+            40364,  # number
             [
                 124,        # ID
                 24,         # L
@@ -563,7 +927,400 @@ def main():
         )
 
         data.setValues(
-            40389 + 1,
+            40390,  # number
+            [
+                0xFFFF,  # ID
+                0,       # L
+            ],
+        )
+    elif args.model == 'verto3plus-float':
+        data.setValues(
+            40003,  # number
+            [
+                1,                           # ID
+                65,                          # L
+                *string('Fronius', 16),      # Mn
+                *string('Verto 24.0', 16),   # Md
+                *string('Float', 8),         # Opt
+                *string('1.8.10-0', 8),      # Vr
+                *string('1234/3-Plus', 16),  # SN
+                1,                           # DA
+            ],
+        )
+
+        data.setValues(
+            40070,  # number
+            [
+                113,  # ID
+                60,   # L
+            ],
+        )
+
+        data.setValues(
+            40132,  # number
+            [
+                120,  # ID
+                26,   # L
+            ],
+        )
+
+        data.setValues(
+            40160,  # number
+            [
+                121,  # ID
+                30,   # L
+            ],
+        )
+
+        data.setValues(
+            40192,  # number
+            [
+                122,  # ID
+                44,   # L
+            ],
+        )
+
+        data.setValues(
+            40238,  # number
+            [
+                123,  # ID
+                24,   # L
+            ],
+        )
+
+        data.setValues(
+            40264,  # number
+            [
+                160,                       # ID
+                108,                       # L
+                0,                         # DCA_SF
+                0,                         # DCV_SF
+                0,                         # DCW_SF
+                0,                         # DCWH_SF
+                *uint32be(0),              # Evt
+                2,                         # N
+                0,                         # TmsPer
+                1,                         # module/1/ID
+                *string('MPPT 1', 8),      # module/1/IDStr
+                5,                         # module/1/DCA
+                200,                       # module/1/DCV
+                1000,                      # module/1/DCW
+                *uint32be(987654321),      # module/1/DCWH
+                *uint32be(0),              # module/1/Tms
+                0x8000,                    # module/1/Tmp
+                0,                         # module/1/DCSt
+                *uint32be(0),              # module/1/DCEvt
+                2,                         # module/2/ID
+                *string('MPPT 2', 8),      # module/2/IDStr
+                7,                         # module/2/DCA
+                100,                       # module/2/DCV
+                700,                       # module/2/DCW
+                *uint32be(123456789),      # module/2/DCWH
+                *uint32be(0),              # module/2/Tms
+                0x8000,                    # module/2/Tmp
+                0,                         # module/2/DCSt
+                *uint32be(0),              # module/2/DCEvt
+                3,                         # module/3/ID
+                *string('MPPT 3', 8),      # module/3/IDStr
+                9,                         # module/3/DCA
+                100,                       # module/3/DCV
+                900,                       # module/3/DCW
+                *uint32be(111111111),      # module/3/DCWH
+                *uint32be(0),              # module/3/Tms
+                0x8000,                    # module/3/Tmp
+                0,                         # module/3/DCSt
+                *uint32be(0),              # module/3/DCEvt
+                4,                         # module/4/ID
+                *string('StCha 4', 8),     # module/4/IDStr
+                10,                        # module/4/DCA
+                300,                       # module/4/DCV
+                3000,                      # module/4/DCW
+                *uint32be(345678912),      # module/4/DCWH
+                *uint32be(0),              # module/4/Tms
+                0x8000,                    # module/4/Tmp
+                0,                         # module/4/DCSt
+                *uint32be(0),              # module/4/DCEvt
+                5,                         # module/5/ID
+                *string('StDisCha 5', 8),  # module/5/IDStr
+                0,                         # module/5/DCA
+                300,                       # module/5/DCV
+                0,                         # module/5/DCW
+                *uint32be(234567891),      # module/5/DCWH
+                *uint32be(0),              # module/5/Tms
+                0x8000,                    # module/5/Tmp
+                0,                         # module/5/DCSt
+                *uint32be(0),              # module/5/DCEvt
+            ],
+        )
+
+        data.setValues(
+            40374,  # number
+            [
+                124,        # ID
+                24,         # L
+                0,          # WChaMax
+                100,        # WChaGra
+                0,          # WDisChaGra
+                0,          # StorCtl_Mod [R/W]
+                0,          # VAChaMax [R/W]
+                0,          # MinRsvPct [R/W]
+                4223,       # ChaState
+                0xFFFF,     # StorAval
+                0xFFFF,     # InBatV
+                3,          # ChaSt
+                10000,      # OutWRte
+                10000,      # InWRte
+                0xFFFF,     # InOutWRte_WinTms
+                28800,      # InOutWRte_RvrtTms
+                0xFFFF,     # InOutWRte_RmpTms
+                0,          # ChaGriSet
+                0,          # WChaMax_SF
+                0,          # WChaDisChaGra_SF
+                0x8000,     # VAChaMax_SF
+                int16(-2),  # MinRsvPct_SF
+                int16(-2),  # ChaState_SF
+                0x8000,     # StorAval_SF
+                0x8000,     # InBatV_SF
+                int16(-2),  # InOutWRte_SF
+            ],
+        )
+
+        data.setValues(
+            40400,  # number
+            [
+                0xFFFF,  # ID
+                0,       # L
+            ],
+        )
+    elif args.model == 'verto4-int':
+        data.setValues(
+            40003,  # number
+            [
+                1,                          # ID
+                65,                         # L
+                *string('Fronius', 16),     # Mn
+                *string('Verto 33.0', 16),  # Md
+                *string('Integer', 8),      # Opt
+                *string('1.8.10-0', 8),     # Vr
+                *string('1234/4', 16),      # SN
+                1,                          # DA
+            ],
+        )
+
+        data.setValues(
+            40070,  # number
+            [
+                103,  # ID
+                50,   # L
+            ],
+        )
+
+        data.setValues(
+            40122,  # number
+            [
+                120,  # ID
+                26,   # L
+            ],
+        )
+
+        data.setValues(
+            40150,  # number
+            [
+                121,  # ID
+                30,   # L
+            ],
+        )
+
+        data.setValues(
+            40182,  # number
+            [
+                122,  # ID
+                44,   # L
+            ],
+        )
+
+        data.setValues(
+            40228,  # number
+            [
+                123,  # ID
+                24,   # L
+            ],
+        )
+
+        data.setValues(
+            40254,  # number
+            [
+                160,                   # ID
+                88,                    # L
+                0,                     # DCA_SF
+                0,                     # DCV_SF
+                0,                     # DCW_SF
+                0,                     # DCWH_SF
+                *uint32be(0),          # Evt
+                2,                     # N
+                0,                     # TmsPer
+                1,                     # module/1/ID
+                *string('MPPT 1', 8),  # module/1/IDStr
+                5,                     # module/1/DCA
+                200,                   # module/1/DCV
+                1000,                  # module/1/DCW
+                *uint32be(987654321),  # module/1/DCWH
+                *uint32be(0),          # module/1/Tms
+                0x8000,                # module/1/Tmp
+                0,                     # module/1/DCSt
+                *uint32be(0),          # module/1/DCEvt
+                2,                     # module/2/ID
+                *string('MPPT 2', 8),  # module/2/IDStr
+                7,                     # module/2/DCA
+                100,                   # module/2/DCV
+                700,                   # module/2/DCW
+                *uint32be(123456789),  # module/2/DCWH
+                *uint32be(0),          # module/2/Tms
+                0x8000,                # module/2/Tmp
+                0,                     # module/2/DCSt
+                *uint32be(0),          # module/2/DCEvt
+                3,                     # module/3/ID
+                *string('MPPT 3', 8),  # module/3/IDStr
+                9,                     # module/3/DCA
+                100,                   # module/3/DCV
+                900,                   # module/3/DCW
+                *uint32be(111111111),  # module/3/DCWH
+                *uint32be(0),          # module/3/Tms
+                0x8000,                # module/3/Tmp
+                0,                     # module/3/DCSt
+                *uint32be(0),          # module/3/DCEvt
+                4,                     # module/4/ID
+                *string('MPPT 4', 8),  # module/4/IDStr
+                9,                     # module/4/DCA
+                50,                    # module/4/DCV
+                450,                   # module/4/DCW
+                *uint32be(222222222),  # module/4/DCWH
+                *uint32be(0),          # module/4/Tms
+                0x8000,                # module/4/Tmp
+                0,                     # module/4/DCSt
+                *uint32be(0),          # module/4/DCEvt
+            ],
+        )
+
+        data.setValues(
+            40344,  # number
+            [
+                0xFFFF,  # ID
+                0,       # L
+            ],
+        )
+    elif args.model == 'verto4-float':
+        data.setValues(
+            40003,  # number
+            [
+                1,                          # ID
+                65,                         # L
+                *string('Fronius', 16),     # Mn
+                *string('Verto 33.0', 16),  # Md
+                *string('Float', 8),        # Opt
+                *string('1.8.10-0', 8),     # Vr
+                *string('1234/4', 16),      # SN
+                1,                          # DA
+            ],
+        )
+
+        data.setValues(
+            40070,  # number
+            [
+                113,  # ID
+                60,   # L
+            ],
+        )
+
+        data.setValues(
+            40132,  # number
+            [
+                120,  # ID
+                26,   # L
+            ],
+        )
+
+        data.setValues(
+            40160,  # number
+            [
+                121,  # ID
+                30,   # L
+            ],
+        )
+
+        data.setValues(
+            40192,  # number
+            [
+                122,  # ID
+                44,   # L
+            ],
+        )
+
+        data.setValues(
+            40238,  # number
+            [
+                123,  # ID
+                24,   # L
+            ],
+        )
+
+        data.setValues(
+            40264,  # number
+            [
+                160,                   # ID
+                88,                    # L
+                0,                     # DCA_SF
+                0,                     # DCV_SF
+                0,                     # DCW_SF
+                0,                     # DCWH_SF
+                *uint32be(0),          # Evt
+                2,                     # N
+                0,                     # TmsPer
+                1,                     # module/1/ID
+                *string('MPPT 1', 8),  # module/1/IDStr
+                5,                     # module/1/DCA
+                200,                   # module/1/DCV
+                1000,                  # module/1/DCW
+                *uint32be(987654321),  # module/1/DCWH
+                *uint32be(0),          # module/1/Tms
+                0x8000,                # module/1/Tmp
+                0,                     # module/1/DCSt
+                *uint32be(0),          # module/1/DCEvt
+                2,                     # module/2/ID
+                *string('MPPT 2', 8),  # module/2/IDStr
+                7,                     # module/2/DCA
+                100,                   # module/2/DCV
+                700,                   # module/2/DCW
+                *uint32be(123456789),  # module/2/DCWH
+                *uint32be(0),          # module/2/Tms
+                0x8000,                # module/2/Tmp
+                0,                     # module/2/DCSt
+                *uint32be(0),          # module/2/DCEvt
+                3,                     # module/3/ID
+                *string('MPPT 3', 8),  # module/3/IDStr
+                9,                     # module/3/DCA
+                100,                   # module/3/DCV
+                900,                   # module/3/DCW
+                *uint32be(111111111),  # module/3/DCWH
+                *uint32be(0),          # module/3/Tms
+                0x8000,                # module/3/Tmp
+                0,                     # module/3/DCSt
+                *uint32be(0),          # module/3/DCEvt
+                4,                     # module/4/ID
+                *string('MPPT 4', 8),  # module/4/IDStr
+                9,                     # module/4/DCA
+                50,                    # module/4/DCV
+                450,                   # module/4/DCW
+                *uint32be(222222222),  # module/4/DCWH
+                *uint32be(0),          # module/4/Tms
+                0x8000,                # module/4/Tmp
+                0,                     # module/4/DCSt
+                *uint32be(0),          # module/4/DCEvt
+            ],
+        )
+
+        data.setValues(
+            40354,  # number
             [
                 0xFFFF,  # ID
                 0,       # L
