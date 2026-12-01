@@ -1062,9 +1062,9 @@ class Stage3:
                 fatal_error(f'Electrical test failed: {json.dumps(report[key], indent=4)}')
 
             if try_count >= max_tries:
-                fatal_error('Electrical test was aborted too many times')
+                fatal_error('Electrical test was aborted by the Metrel electrical tester too many times')
 
-            print(yellow(f'WARNING: Electrical test was aborted, trying again in 10 seconds: {json.dumps(report[key], indent=4)}'))
+            print(yellow(f'WARNING: Electrical test was aborted by the Metrel electrical tester, trying again in 10 seconds: {json.dumps(report[key], indent=4)}'))
 
             self.change_cp_pe_state('A')
             time.sleep(RELAY_SETTLE_DURATION + EVSE_SETTLE_DURATION)
