@@ -12,6 +12,10 @@ class RegisterBlock:
         self.count = reg_count
         self.payload_converter = payload_converter
 
+    @property
+    def field_names(self):
+        return (name for _, name in self.payload_converter if name != '_')
+
     def _read(self, client: ModbusTcpClient, offset, count):
         read_fn = {
             'coil': client.read_coils,
@@ -20,6 +24,7 @@ class RegisterBlock:
             'input': client.read_input_registers,
         }[self.reg_type]
         read_bits = self.reg_type in ('coil', 'discrete')
+        # Modbus permits 2000 bits or 125 registers per read. Use 124 to keep 32-bit values paired.
         max_read = 2000 if read_bits else 124
 
         values = []
@@ -74,6 +79,7 @@ def u16():
 
 
 def u32():
+    # Both uint32 and float32 take two 16-bit registers.
     return 2, lambda values: unpack_registers('I', values)[0]
 
 
@@ -98,9 +104,12 @@ def bit():
 
 
 def str_(length):
+    # Two ASCII characters fit in one 16-bit register.
     return length // 2, pack_registers
 
 
+# A block specifies its start address and count in registers (or bits).
+# Field widths follow the wire layout; "_" covers offsets the suite doesn't decode.
 WARP_REGISTER_MAP = [
     RegisterBlock('input_regs', 'input', 0, 16, [
         (u32(), "table_version"),
@@ -120,7 +129,7 @@ WARP_REGISTER_MAP = [
         (u32(), "start_time_min"),
         (u32(), "charging_time_sec"),
         (u32(), "max_current"),
-        (u32_block(20), 'slots'),
+        (u32_block(20), 'slots'),  # The wire layout reserves up to 20 EVSE charging slots.
     ]),
 
     RegisterBlock('meter_input_regs', 'input', 2000, 10, [
@@ -132,7 +141,7 @@ WARP_REGISTER_MAP = [
     ]),
 
     RegisterBlock('meter_all_values_input_regs', 'input', 2100, 170, [
-        (f32_block(85), 'meter_values'),
+        (f32_block(85), 'meter_values'),  # The full legacy meter/all_values array.
     ]),
 
     RegisterBlock('nfc_input_regs', 'input', 4000, 14, [
