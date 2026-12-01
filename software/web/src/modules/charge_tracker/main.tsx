@@ -234,6 +234,28 @@ function download_charge_log(content: BlobPart, language: Language, start_date: 
     util.downloadToFile(content, `${file_type}-${name}-${period}.${extension}`, content_type);
 }
 
+//#if MODULE_REMOTE_ACCESS_AVAILABLE
+function NextChargeLogSend({timestamp_min}: {timestamp_min: number}) {
+    let waiting_for_disconnect = false;
+//#if MODULE_EVSE_COMMON_AVAILABLE
+    const iec_state = API.get("evse/state")?.iec61851_state;
+    // IEC 61851 states B through D indicate a connected vehicle.
+    if (timestamp_min !== 0 && iec_state >= 1 && iec_state <= 3) {
+        const now = API.get("rtc/time");
+        waiting_for_disconnect = !!now &&
+            Date.UTC(now.year, now.month - 1, now.day, now.hour, now.minute, now.second) > timestamp_min * 60000;
+    }
+//#endif
+    const value = timestamp_min === 0 ? __("charge_tracker.content.never")
+                : waiting_for_disconnect ? __("charge_tracker.content.send_after_disconnect")
+                : util.timestamp_min_to_date(timestamp_min);
+
+    return <FormRow label={__("charge_tracker.content.next_send")}>
+        <InputText value={value}/>
+    </FormRow>;
+}
+//#endif
+
 export class ChargeTracker extends ConfigComponent<'charge_tracker/config', {status_ref?: RefObject<ChargeTrackerStatus>}, ChargeTrackerState> {
     constructor() {
         super('charge_tracker/config',
@@ -718,9 +740,7 @@ export class ChargeTracker extends ConfigComponent<'charge_tracker/config', {sta
                         }
                     />
                 </FormRow>
-                <FormRow label={__("charge_tracker.content.next_send")}>
-                    <InputText value={state.next_upload_timestamp_min == 0 ? __("charge_tracker.content.never") : util.timestamp_min_to_date(state.next_upload_timestamp_min)}/>
-                </FormRow>
+                <NextChargeLogSend timestamp_min={state.next_upload_timestamp_min}/>
             </>
 
         const onDropdownClick = async (remote_access_user_uuid: string) => {

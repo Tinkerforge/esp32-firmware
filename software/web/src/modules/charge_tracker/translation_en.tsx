@@ -82,6 +82,7 @@ let x = {
             "charge_log_email_send_to_user": "Send via email to",
             "charge_log_send_add_message": /*SFN*/(have: number, max: number) => `${have} of ${max} users configured`/*NF*/,
             "next_send": "Next send",
+            "send_after_disconnect": "After the vehicle is disconnected",
             "never": "Never",
             "test_send": "Test Send",
             "sending": "Sending...",
