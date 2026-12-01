@@ -778,7 +778,7 @@ def test_warp_general_purpose_io(tc: TestContext):
 
 
 def verify_warp_gp_output(tc, client, testbox, output_api, high_impedance):
-    tc.assert_eq(not high_impedance, testbox.is_gpio_output_closed())
+    tc.assert_eq(high_impedance, testbox.is_gpio_output_closed())
     tc.assert_eq(int(high_impedance), tc.api(output_api + '/gp_output'))
     check_bits(tc, client.read_coils(WARP_GP_OUTPUT_COIL, count=1), [high_impedance])
 
