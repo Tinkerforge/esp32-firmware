@@ -444,6 +444,7 @@ static void update_charge_tracking(
                                        CMAuthType::None,
                                        Config::ConfVariant(),
                                        is_local_charger ? nullptr : uid_str);
+            target.charge_start_tracked = now;
         }
     }
 
@@ -458,11 +459,15 @@ static void update_charge_tracking(
         }
 
         if (charge_tracker.currentlyCharging(is_local_charger ? nullptr : uid_str)) {
+            auto charge_duration = target.charge_start_tracked != 0_us ? (now - target.charge_start_tracked) : 0_us;
+
             charge_tracker.endCharge(
-                (now - target.last_plug_in).to<seconds_t>().as<uint32_t>(),
+                charge_duration.to<seconds_t>().as<uint32_t>(),
                 v1->energy_abs,
                 is_local_charger ? nullptr : uid_str);
         }
+
+        target.charge_start_tracked = 0_us;
     }
 #endif
 }

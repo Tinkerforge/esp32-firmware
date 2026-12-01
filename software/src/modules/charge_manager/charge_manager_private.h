@@ -147,6 +147,7 @@ struct ChargerState {
     micros_t just_plugged_in_timestamp;
 
     // The last time a vehicle was plugged in or 0 if no car is currently plugged in.
+    // See also charge_start_tracked;
     micros_t last_plug_in;
 
     // The last time a vehicle was plugged out
@@ -160,6 +161,13 @@ struct ChargerState {
 
     // Incremented every iteration the connected vehicle was in state C.
     micros_t time_in_state_c;
+
+    // The last time a charge start was tracked for this charger.
+    // This is not the same as last_plug_in:
+    // A charge start is only tracked when central management is enabled
+    // and it is tracked when a user authenticates. This can be multiple hours after
+    // last_plug_in!
+    micros_t charge_start_tracked;
 
     uint8_t charge_mode;
 
