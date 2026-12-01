@@ -2042,11 +2042,7 @@ void ChargeTracker::register_urls()
             }
 
             // No upload in progress - check if we should start one.
-
-            // Only send when no charge is in progress. This avoids not sending a charge that started at the end of the last month.
-            if (this->currentlyCharging()) {
-                return;
-            }
+            task_scheduler.updateCurrentTaskDelay(4_h);
 
             timeval tv;
             bool is_synced = rtc.clock_synced(&tv);
@@ -2066,6 +2062,14 @@ void ChargeTracker::register_urls()
             if (!wants_send(tv.tv_sec / 60, earliest_send)) {
                 return;
             }
+
+            // Only send when no charge is in progress. This avoids not sending a charge that started at the end of the last month.
+            if (this->currentlyCharging()) {
+                task_scheduler.updateCurrentTaskDelay(10_s);
+                return;
+            }
+
+            task_scheduler.updateCurrentTaskDelay(4_h); // Reset to default delay in case we changed it to 10_s above.
 
             // Acquire generation lock
             auto lock = ChargeLogGenerationLockHelper::try_lock(GenerationState::RemoteSend);
@@ -2120,6 +2124,7 @@ void ChargeTracker::register_urls()
         // Delay so that all other start-up tasks can finish, because sending the protocols causes high load for quite some time.
         // Check only once every four hours, to avoid a stampede event at midnight on the 2nd of a month.
         // Protocols will thus be uploaded between midnight and 4:00 on the 2nd of a month.
+        // If an upload is due but charging is in progress, retry every 10 seconds.
         // While actively uploading, the interval is decreased to 1 second.
     }
 
