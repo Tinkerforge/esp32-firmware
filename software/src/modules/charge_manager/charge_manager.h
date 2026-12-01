@@ -19,9 +19,13 @@
 
 #pragma once
 
+#include <bitset>
+
 #include "module.h"
 #include "config.h"
 #include "generated/module_available.h"
+
+#include "modules/cm_networking/cm_networking_defs.h"
 
 #if MODULE_AUTOMATION_AVAILABLE()
 #include "modules/automation/automation_backend.h"
@@ -119,6 +123,11 @@ public:
     ConfigRoot config;
 
     bool fast_charger_in_c = false;
+
+    struct ChargeTrackerCache {
+        std::bitset<MAX_CONTROLLED_CHARGERS> valid{};
+        std::bitset<MAX_CONTROLLED_CHARGERS> currently_charging{};
+    };
 
 private:
     bool seen_all_chargers();
@@ -232,6 +241,8 @@ private:
     int16_t override_next_client_send = 0;
 
     micros_t last_allocator_run_override = 0_us;
+
+    ChargeTrackerCache charge_tracker_cache{};
 };
 
 #include "generated/module_available_end.h"

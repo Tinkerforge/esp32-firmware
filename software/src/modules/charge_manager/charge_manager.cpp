@@ -381,10 +381,50 @@ static constexpr int16_t NOT_AUTHORIZED = -1;
 static constexpr int16_t UNKNOWN_NFC_TAG = -2;
 static constexpr int16_t AUTHD_ANONYMOUSLY = 0;
 
+static bool get_uid_str(uint32_t uid, char uid_str[15])
+{
+    bool is_local_charger = false;
+    if (uid == esp32_common.get_uid_num()) {
+        is_local_charger = true;
+    } else {
+        tf_base58_encode(uid, uid_str);
+    }
+    return is_local_charger;
+}
+
+// charge_tracker.currentlyCharging is very expensive,
+// as it opens a file on the data partition to read its size.
+// Caching whether we've written a charge start or stop last
+// reduces the time spent in the task that processes managed
+// charger's packages by > 90 %.
+// Before this change, that task was by far the most expensive one.
+static bool currently_charging(uint8_t charger_idx, uint32_t uid, ChargeManager::ChargeTrackerCache &cache)
+{
+    if (cache.valid[charger_idx])
+        return cache.currently_charging[charger_idx];
+
+    char uid_str[15];
+    bool is_local_charger = get_uid_str(uid, uid_str);
+
+    bool charging = charge_tracker.currentlyCharging(is_local_charger ? nullptr : uid_str);
+
+    cache.currently_charging[charger_idx] = charging;
+    cache.valid[charger_idx] = true;
+    return charging;
+}
+
+static void set_currently_charging(bool charging, int8_t charger_idx, ChargeManager::ChargeTrackerCache &cache)
+{
+    cache.currently_charging[charger_idx] = charging;
+    cache.valid[charger_idx] = true;
+}
+
 static void update_charge_tracking(
     cm_state_v1 *v1,
     const CurrentAllocatorConfig *cfg,
-    ChargerState &target)
+    ChargerState &target,
+    uint8_t charger_idx,
+    ChargeManager::ChargeTrackerCache &cache)
 {
 #if MODULE_CHARGE_TRACKER_AVAILABLE()
     if (!cfg->enable_central_management)
@@ -395,16 +435,15 @@ static void update_charge_tracking(
     // Populate first and last tracked charge when we first see this charger
     if (target.last_update == 0_us) {
         char uid_str[15];
-        bool is_local_charger = false;
-        if (target.uid == esp32_common.get_uid_num()) {
-            is_local_charger = true;
-        } else {
-            tf_base58_encode(target.uid, uid_str);
-        }
+        bool is_local_charger = get_uid_str(target.uid, uid_str);
 
         ChargeStart cs;
 
-        if (charge_tracker.currentlyCharging(is_local_charger ? nullptr : uid_str, &cs)) {
+        // No need to use the cache here: This only happens once per charger and the cache does not store the ChargeStart's user id.
+        bool charging = charge_tracker.currentlyCharging(is_local_charger ? nullptr : uid_str, &cs);
+        set_currently_charging(charging, charger_idx, cache);
+
+        if (charging) {
             if (v1->charger_state != 0 && (target.authenticated_user_id < 0 || target.authenticated_user_id == cs.user_id)) {
                 // Car is still connected and we trust our charge tracking. Authenticate for tracked user.
                 target.authenticated_user_id = cs.user_id;
@@ -416,22 +455,17 @@ static void update_charge_tracking(
                     0, // We don't know when the car was disconnected -> unknown duration
                     v1->energy_abs,
                     is_local_charger ? nullptr : uid_str);
+                set_currently_charging(false, charger_idx, cache);
             }
         }
     }
 
     // If tracking, a vehicle is plugged in and we are authenticated, track a start if not done already.
     if (v1->charger_state != 0 && target.authenticated_user_id != NOT_AUTHORIZED && target.authenticated_user_id != UNKNOWN_NFC_TAG) {
-        char uid_str[15];
-        bool is_local_charger = false;
-        if (target.uid == esp32_common.get_uid_num()) {
-            is_local_charger = true;
-        } else {
-            tf_base58_encode(target.uid, uid_str);
-        }
+        if (!currently_charging(charger_idx, target.uid, cache)) {
+            char uid_str[15];
+            bool is_local_charger = get_uid_str(target.uid, uid_str);
 
-        // TODO: optimize this!
-        if (!charge_tracker.currentlyCharging(is_local_charger ? nullptr : uid_str)) {
             uint32_t charge_start = 0;
             timeval _timeval;
             if (rtc.clock_synced(&_timeval))
@@ -444,27 +478,24 @@ static void update_charge_tracking(
                                        CMAuthType::None,
                                        Config::ConfVariant(),
                                        is_local_charger ? nullptr : uid_str);
+            set_currently_charging(true, charger_idx, cache);
             target.charge_start_tracked = now;
         }
     }
 
     // If tracking and no vehicle is plugged in track a stop if not done already.
     if (v1->charger_state == 0) {
-        char uid_str[15];
-        bool is_local_charger = false;
-        if (target.uid == esp32_common.get_uid_num()) {
-            is_local_charger = true;
-        } else {
-            tf_base58_encode(target.uid, uid_str);
-        }
+        if (currently_charging(charger_idx, target.uid, cache)) {
+            char uid_str[15];
+            bool is_local_charger = get_uid_str(target.uid, uid_str);
 
-        if (charge_tracker.currentlyCharging(is_local_charger ? nullptr : uid_str)) {
             auto charge_duration = target.charge_start_tracked != 0_us ? (now - target.charge_start_tracked) : 0_us;
 
             charge_tracker.endCharge(
                 charge_duration.to<seconds_t>().as<uint32_t>(),
                 v1->energy_abs,
                 is_local_charger ? nullptr : uid_str);
+            set_currently_charging(false, charger_idx, cache);
         }
 
         target.charge_start_tracked = 0_us;
@@ -781,7 +812,7 @@ void ChargeManager::start_manager_task()
                 }
             }
 
-            update_charge_tracking(v1, this->ca_config, target);
+            update_charge_tracking(v1, this->ca_config, target, client_id, this->charge_tracker_cache);
 
             update_from_client_packet(
                     client_id,
