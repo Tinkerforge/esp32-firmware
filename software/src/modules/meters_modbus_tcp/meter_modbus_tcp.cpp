@@ -709,14 +709,14 @@ bool MeterModbusTCP::parse()
         switch (c16.u) {
         case 1: // module/1/ID: Input ID
             table = &fronius_gen24_plus_battery_integer_table;
-            fronius_gen24_plus.start_address_shift = 0;
-            logger.printfln_meter("Fronius GEN24 Plus inverter with integer MPPT model detected");
+            fronius_gen24_plus.integer_start_address_shift = 0;
+            logger.printfln_meter("Fronius GEN24 Plus inverter in SunSpec int+sf mode detected");
             break;
 
         case 160: // ID: SunSpec Model ID
             table = &fronius_gen24_plus_battery_float_table;
-            fronius_gen24_plus.start_address_shift = 10;
-            logger.printfln_meter("Fronius GEN24 Plus inverter with float MPPT model detected");
+            fronius_gen24_plus.integer_start_address_shift = 10;
+            logger.printfln_meter("Fronius GEN24 Plus inverter in SunSpec float mode detected");
             break;
 
         default:
@@ -839,14 +839,14 @@ bool MeterModbusTCP::parse()
         switch (c16.u) {
         case 1: // module/1/ID: Input ID
             table = &fronius_verto_plus_battery_integer_table;
-            fronius_verto_plus.start_address_shift = 0;
-            logger.printfln_meter("Fronius Verto Plus inverter with integer MPPT model detected");
+            fronius_verto_plus.integer_start_address_shift = 0;
+            logger.printfln_meter("Fronius Verto Plus inverter in SunSpec int+sf mode detected");
             break;
 
         case 160: // ID: SunSpec Model ID
             table = &fronius_verto_plus_battery_float_table;
-            fronius_verto_plus.start_address_shift = 10;
-            logger.printfln_meter("Fronius Verto Plus inverter with float MPPT model detected");
+            fronius_verto_plus.integer_start_address_shift = 10;
+            logger.printfln_meter("Fronius Verto Plus inverter in SunSpec float mode detected");
             break;
 
         default:
@@ -1192,82 +1192,88 @@ bool MeterModbusTCP::parse()
         }
     }
     else if (is_fronius_gen24_plus_battery_meter()) {
-        size_t start_address = spec->start_address - fronius_gen24_plus.start_address_shift;
+        size_t integer_start_address = spec->start_address - fronius_gen24_plus.integer_start_address_shift;
 
-        if (start_address == FroniusGEN24PlusBatteryIntegerAddress::DCA_SF) {
+        if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DCA_SF) {
             fronius_gen24_plus.dca_sf = static_cast<int16_t>(c16.u); // SunSpec: sunssf
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::DCV_SF) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DCV_SF) {
             fronius_gen24_plus.dcv_sf = static_cast<int16_t>(c16.u); // SunSpec: sunssf
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::DCW_SF) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DCW_SF) {
             fronius_gen24_plus.dcw_sf = static_cast<int16_t>(c16.u); // SunSpec: sunssf
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::DCWH_SF) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DCWH_SF) {
             fronius_gen24_plus.dcwh_sf = static_cast<int16_t>(c16.u); // SunSpec: sunssf
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCA) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCA) {
             fronius_gen24_plus.charge_dca = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCV) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCV) {
             fronius_gen24_plus.charge_dcv = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCW) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCW) {
             fronius_gen24_plus.charge_dcw = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCWH) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCWH) {
             // Is 0 in firmware versions <= 1.30 while discharging. As this is an acc32 map 0 to NaN. This will make the
             // meters framework ignore this value during discharging and keep the pervious value
             fronius_gen24_plus.charge_dcwh = c32.u == 0 ? NAN : value; // SunSpec: acc32
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCA) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCA) {
             fronius_gen24_plus.discharge_dca = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCV) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCV) {
             fronius_gen24_plus.discharge_dcv = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCW) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCW) {
             fronius_gen24_plus.discharge_dcw = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCWH) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCWH) {
             // Is 0 in firmware versions <= 1.30 while charging. As this is an acc32 map 0 to NaN. This will make the
             // meters framework ignore this value during charging and keep the pervious value
             fronius_gen24_plus.discharge_dcwh = c32.u == 0 ? NAN : value; // SunSpec: acc32
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::ChaState) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChaState) {
             fronius_gen24_plus.chastate = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::ChaState_SF) {
+        else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChaState_SF) {
             fronius_gen24_plus.chastate_sf = static_cast<int16_t>(c16.u); // SunSpec: sunssf
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryCurrent_Virtual) {
+        else if (spec->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryCurrent_Virtual
+              || spec->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryCurrent_Virtual) {
             float dca_scale_factor = get_sun_spec_scale_factor(fronius_gen24_plus.dca_sf);
             float charge_dca       = fronius_gen24_plus.charge_dca    * dca_scale_factor;
             float discharge_dca    = fronius_gen24_plus.discharge_dca * dca_scale_factor;
 
             value = charge_dca - discharge_dca; // One of the two value is always 0A
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryVoltage_Virtual) {
+        else if (spec->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryVoltage_Virtual
+              || spec->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryVoltage_Virtual) {
             float dcv_scale_factor = get_sun_spec_scale_factor(fronius_gen24_plus.dcv_sf);
             float charge_dcv       = fronius_gen24_plus.charge_dcv    * dcv_scale_factor;
             float discharge_dcv    = fronius_gen24_plus.discharge_dcv * dcv_scale_factor;
 
             value = std::max(charge_dcv, discharge_dcv); // In firmware versions <= 1.30 one of the two values is always 0V. In firmware versions >= 1.31 they are the same
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryPower_Virtual) {
+        else if (spec->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryPower_Virtual
+              || spec->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryPower_Virtual) {
             float dcw_scale_factor = get_sun_spec_scale_factor(fronius_gen24_plus.dcw_sf);
             float charge_dcw       = fronius_gen24_plus.charge_dcw    * dcw_scale_factor;
             float discharge_dcw    = fronius_gen24_plus.discharge_dcw * dcw_scale_factor;
 
             value = charge_dcw - discharge_dcw; // One of the two value is always 0W
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryStateOfCharge_Virtual) {
+        else if (spec->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryStateOfCharge_Virtual
+              || spec->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryStateOfCharge_Virtual) {
             value = fronius_gen24_plus.chastate * get_sun_spec_scale_factor(fronius_gen24_plus.chastate_sf);
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryChargeEnergy_Virtual) {
+        else if (spec->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryChargeEnergy_Virtual
+              || spec->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryChargeEnergy_Virtual) {
             value = fronius_gen24_plus.charge_dcwh * get_sun_spec_scale_factor(fronius_gen24_plus.dcwh_sf);
         }
-        else if (start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryDischargeEnergy_Virtual) {
+        else if (spec->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryDischargeEnergy_Virtual
+              || spec->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryDischargeEnergy_Virtual) {
             value = fronius_gen24_plus.discharge_dcwh * get_sun_spec_scale_factor(fronius_gen24_plus.dcwh_sf);
         }
     }
@@ -1943,82 +1949,88 @@ bool MeterModbusTCP::parse()
         }
     }
     else if (is_fronius_verto_plus_battery_meter()) {
-        size_t start_address = spec->start_address - fronius_verto_plus.start_address_shift;
+        size_t integer_start_address = spec->start_address - fronius_verto_plus.integer_start_address_shift;
 
-        if (start_address == FroniusVertoPlusBatteryIntegerAddress::DCA_SF) {
+        if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DCA_SF) {
             fronius_verto_plus.dca_sf = static_cast<int16_t>(c16.u); // SunSpec: sunssf
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::DCV_SF) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DCV_SF) {
             fronius_verto_plus.dcv_sf = static_cast<int16_t>(c16.u); // SunSpec: sunssf
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::DCW_SF) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DCW_SF) {
             fronius_verto_plus.dcw_sf = static_cast<int16_t>(c16.u); // SunSpec: sunssf
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::DCWH_SF) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DCWH_SF) {
             fronius_verto_plus.dcwh_sf = static_cast<int16_t>(c16.u); // SunSpec: sunssf
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCA) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCA) {
             fronius_verto_plus.charge_dca = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCV) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCV) {
             fronius_verto_plus.charge_dcv = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCW) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCW) {
             fronius_verto_plus.charge_dcw = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCWH) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCWH) {
             // Is 0 in firmware versions <= 1.30 while discharging. As this is an acc32 map 0 to NaN. This will make the
             // meters framework ignore this value during discharging and keep the pervious value
             fronius_verto_plus.charge_dcwh = c32.u == 0 ? NAN : value; // SunSpec: acc32
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCA) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCA) {
             fronius_verto_plus.discharge_dca = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCV) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCV) {
             fronius_verto_plus.discharge_dcv = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCW) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCW) {
             fronius_verto_plus.discharge_dcw = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCWH) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCWH) {
             // Is 0 in firmware versions <= 1.30 while charging. As this is an acc32 map 0 to NaN. This will make the
             // meters framework ignore this value during charging and keep the pervious value
             fronius_verto_plus.discharge_dcwh = c32.u == 0 ? NAN : value; // SunSpec: acc32
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::ChaState) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChaState) {
             fronius_verto_plus.chastate = value; // SunSpec: uint16
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::ChaState_SF) {
+        else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChaState_SF) {
             fronius_verto_plus.chastate_sf = static_cast<int16_t>(c16.u); // SunSpec: sunssf
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryCurrent_Virtual) {
+        else if (spec->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryCurrent_Virtual
+              || spec->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryCurrent_Virtual) {
             float dca_scale_factor = get_sun_spec_scale_factor(fronius_verto_plus.dca_sf);
             float charge_dca       = fronius_verto_plus.charge_dca    * dca_scale_factor;
             float discharge_dca    = fronius_verto_plus.discharge_dca * dca_scale_factor;
 
             value = charge_dca - discharge_dca; // One of the two value is always 0A
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryVoltage_Virtual) {
+        else if (spec->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryVoltage_Virtual
+              || spec->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryVoltage_Virtual) {
             float dcv_scale_factor = get_sun_spec_scale_factor(fronius_verto_plus.dcv_sf);
             float charge_dcv       = fronius_verto_plus.charge_dcv    * dcv_scale_factor;
             float discharge_dcv    = fronius_verto_plus.discharge_dcv * dcv_scale_factor;
 
             value = std::max(charge_dcv, discharge_dcv); // In firmware versions <= 1.30 one of the two values is always 0V. In firmware versions >= 1.31 they are the same
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryPower_Virtual) {
+        else if (spec->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryPower_Virtual
+              || spec->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryPower_Virtual) {
             float dcw_scale_factor = get_sun_spec_scale_factor(fronius_verto_plus.dcw_sf);
             float charge_dcw       = fronius_verto_plus.charge_dcw    * dcw_scale_factor;
             float discharge_dcw    = fronius_verto_plus.discharge_dcw * dcw_scale_factor;
 
             value = charge_dcw - discharge_dcw; // One of the two value is always 0W
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryStateOfCharge_Virtual) {
+        else if (spec->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryStateOfCharge_Virtual
+              || spec->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryStateOfCharge_Virtual) {
             value = fronius_verto_plus.chastate * get_sun_spec_scale_factor(fronius_verto_plus.chastate_sf);
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryChargeEnergy_Virtual) {
+        else if (spec->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryChargeEnergy_Virtual
+              || spec->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryChargeEnergy_Virtual) {
             value = fronius_verto_plus.charge_dcwh * get_sun_spec_scale_factor(fronius_verto_plus.dcwh_sf);
         }
-        else if (start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryDischargeEnergy_Virtual) {
+        else if (spec->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryDischargeEnergy_Virtual
+              || spec->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryDischargeEnergy_Virtual) {
             value = fronius_verto_plus.discharge_dcwh * get_sun_spec_scale_factor(fronius_verto_plus.dcwh_sf);
         }
     }

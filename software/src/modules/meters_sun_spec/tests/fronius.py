@@ -39,15 +39,15 @@ def main():
     parser.add_argument('-d', '--debug', action='store_true')
     parser.add_argument('-p', '--port', type=int, default=5020)
     parser.add_argument('model', choices=[
-        'gen24-int',
+        'gen24-int+sf',
         'gen24-float',
-        'gen24plus-int',
+        'gen24plus-int+sf',
         'gen24plus-float',
-        'verto3-int',
+        'verto3-int+sf',
         'verto3-float',
-        'verto3plus-int',
+        'verto3plus-int+sf',
         'verto3plus-float',
-        'verto4-int',
+        'verto4-int+sf',
         'verto4-float',
     ])
 
@@ -68,7 +68,7 @@ def main():
         ],
     )
 
-    if args.model == 'gen24-int':
+    if args.model == 'gen24-int+sf':
         data.setValues(
             40003,  # number
             [
@@ -76,7 +76,7 @@ def main():
                 65,                             # L
                 *string('Fronius', 16),         # Mn
                 *string('Symo GEN24 8.0', 16),  # Md
-                *string('Integer', 8),          # Opt
+                *string('int+sf', 8),           # Opt
                 *string('1.8.10-0', 8),         # Vr
                 *string('1234', 16),            # SN
                 1,                              # DA
@@ -173,7 +173,7 @@ def main():
                 65,                             # L
                 *string('Fronius', 16),         # Mn
                 *string('Symo GEN24 8.0', 16),  # Md
-                *string('Float', 8),            # Opt
+                *string('float', 8),            # Opt
                 *string('1.8.10-0', 8),         # Vr
                 *string('1234', 16),            # SN
                 1,                              # DA
@@ -262,7 +262,7 @@ def main():
                 0,       # L
             ],
         )
-    elif args.model == 'gen24plus-int':
+    elif args.model == 'gen24plus-int+sf':
         data.setValues(
             40003,  # number
             [
@@ -270,7 +270,7 @@ def main():
                 65,                              # L
                 *string('Fronius', 16),          # Mn
                 *string('Symo GEN24 10.0', 16),  # Md
-                *string('Integer', 8),           # Opt
+                *string('int+sf', 8),            # Opt
                 *string('1.8.10-0', 8),          # Vr
                 *string('1234-Plus', 16),        # SN
                 1,                               # DA
@@ -419,7 +419,7 @@ def main():
                 65,                              # L
                 *string('Fronius', 16),          # Mn
                 *string('Symo GEN24 10.0', 16),  # Md
-                *string('Float', 8),             # Opt
+                *string('float', 8),             # Opt
                 *string('1.8.10-0', 8),          # Vr
                 *string('1234-Plus', 16),        # SN
                 1,                               # DA
@@ -560,7 +560,7 @@ def main():
                 0,       # L
             ],
         )
-    elif args.model == 'verto3-int':
+    elif args.model == 'verto3-int+sf':
         data.setValues(
             40003,  # number
             [
@@ -568,7 +568,7 @@ def main():
                 65,                         # L
                 *string('Fronius', 16),     # Mn
                 *string('Verto 15.0', 16),  # Md
-                *string('Integer', 8),      # Opt
+                *string('int+sf', 8),       # Opt
                 *string('1.8.10-0', 8),     # Vr
                 *string('1234/3', 16),      # SN
                 1,                          # DA
@@ -675,7 +675,7 @@ def main():
                 65,                         # L
                 *string('Fronius', 16),     # Mn
                 *string('Verto 15.0', 16),  # Md
-                *string('Float', 8),        # Opt
+                *string('float', 8),        # Opt
                 *string('1.8.10-0', 8),     # Vr
                 *string('1234/3', 16),      # SN
                 1,                          # DA
@@ -774,7 +774,7 @@ def main():
                 0,       # L
             ],
         )
-    elif args.model == 'verto3plus-int':
+    elif args.model == 'verto3plus-int+sf':
         data.setValues(
             40003,  # number
             [
@@ -782,7 +782,7 @@ def main():
                 65,                          # L
                 *string('Fronius', 16),      # Mn
                 *string('Verto 24.0', 16),   # Md
-                *string('Integer', 8),       # Opt
+                *string('int+sf', 8),        # Opt
                 *string('1.8.10-0', 8),      # Vr
                 *string('1234/3-Plus', 16),  # SN
                 1,                           # DA
@@ -941,7 +941,7 @@ def main():
                 65,                          # L
                 *string('Fronius', 16),      # Mn
                 *string('Verto 24.0', 16),   # Md
-                *string('Float', 8),         # Opt
+                *string('float', 8),         # Opt
                 *string('1.8.10-0', 8),      # Vr
                 *string('1234/3-Plus', 16),  # SN
                 1,                           # DA
@@ -1092,7 +1092,7 @@ def main():
                 0,       # L
             ],
         )
-    elif args.model == 'verto4-int':
+    elif args.model == 'verto4-int+sf':
         data.setValues(
             40003,  # number
             [
@@ -1100,7 +1100,7 @@ def main():
                 65,                         # L
                 *string('Fronius', 16),     # Mn
                 *string('Verto 33.0', 16),  # Md
-                *string('Integer', 8),      # Opt
+                *string('int+sf', 8),       # Opt
                 *string('1.8.10-0', 8),     # Vr
                 *string('1234/4', 16),      # SN
                 1,                          # DA
@@ -1217,7 +1217,7 @@ def main():
                 65,                         # L
                 *string('Fronius', 16),     # Mn
                 *string('Verto 33.0', 16),  # Md
-                *string('Float', 8),        # Opt
+                *string('float', 8),        # Opt
                 *string('1.8.10-0', 8),     # Vr
                 *string('1234/4', 16),      # SN
                 1,                          # DA

@@ -177,7 +177,7 @@ private:
 
         // Fronius GEN24 Plus
         struct {
-            size_t start_address_shift;
+            size_t integer_start_address_shift;
             int16_t dca_sf;
             int16_t dcv_sf;
             int16_t dcw_sf;
@@ -196,7 +196,7 @@ private:
 
         // Fronius Verto Plus
         struct {
-            size_t start_address_shift;
+            size_t integer_start_address_shift;
             int16_t dca_sf;
             int16_t dcv_sf;
             int16_t dcw_sf;
