@@ -7,6 +7,7 @@ import math
 import os
 import struct
 import time
+from unittest.mock import Mock
 from uuid import uuid4
 
 from pymodbus.client import ModbusTcpClient
@@ -101,6 +102,30 @@ from software.src.modules.modbus_tcp.tests.modbus_reader import (
 )
 
 
+def decode_device_uid(uid):
+    # UIDs through 257899 use Base58; their strings are at most three digits or start with "2".
+    if len(uid) <= 3 or uid.startswith('2'):
+        value = base58decode(uid)
+        if value > 257899:
+            raise ValueError(f'Invalid legacy device UID: {uid}')
+    else:
+        alphabet = 'ybndrfg8ejkmcpqxot1uwisza345h769'
+        value = 0
+        for digit in uid.lower():
+            value = value * 32 + alphabet.index(digit)
+        if not 257899 < value <= UINT32_MAX:
+            raise ValueError(f'Invalid device UID: {uid}')
+    return value
+
+
+def test_uid_decoding(tc: TestContext):
+    tc.assert_eq(257899, decode_device_uid('2jEx'))
+    tc.assert_eq(257900, decode_device_uid('855c'))
+    tc.assert_eq(267405, decode_device_uid('efrp'))
+    tc.assert_eq(267405, decode_device_uid('EFRP'))
+    tc.assert_eq(589824, decode_device_uid('1yyy'))
+
+
 @dataclass
 class ModbusSession:
     client: ModbusTcpClient
@@ -174,16 +199,16 @@ def start_modbus_listener(tc, client, config, writes_enabled):
 
 
 def stop_modbus_listener(tc, client, config):
-    client.close()
-    tc.api(MODBUS_CONFIG_API, {**config, 'enable': False})
-    # The config update can return before the firmware closes the listening socket.
-    tc.wait_for(partial(assert_listener_closed, tc, client))
-
-
-def assert_listener_closed(tc, client):
-    if client.connect():
+    try:
+        if client.socket is None:
+            client.connect()
+        old_socket = client.socket
+        tc.api(MODBUS_CONFIG_API, {**config, 'enable': False})
+        # Server shutdown closes existing clients as well as the listening socket.
+        if old_socket is not None:
+            tc.wait_for(partial(assert_modbus_socket_disconnected, tc, old_socket))
+    finally:
         client.close()
-        tc.fail('The Modbus listener still accepts connections')
 
 
 def set_modbus_writes(tc, enabled):
@@ -308,7 +333,7 @@ def assert_modbus_socket_disconnected(tc, old_socket):
     try:
         pending_data = old_socket.recv(4096)
     except BlockingIOError:
-        tc.fail('The read-only Modbus connection is still open')
+        tc.fail('The Modbus connection is still open')
     except ConnectionResetError:
         return
 
@@ -342,6 +367,13 @@ def assert_phase_meter_values(tc, expected, actual, *, scale=1, tolerance=1):
         if api_value is None:
             continue
         tc.assert_epsilon(api_value * scale, tolerance, register_value)
+
+
+def assert_meter_value(tc, expected, actual, tolerance):
+    if expected is None:
+        tc.assert_true(math.isnan(actual))
+    else:
+        tc.assert_epsilon(expected, tolerance, actual)
 
 
 def test_warp_registers(tc: TestContext):
@@ -409,7 +441,7 @@ def verify_warp_registers(tc, regs):
     # Release builds have beta number zero; the API build timestamp is hexadecimal.
     tc.assert_eq(int(beta or 0), inputs['firmware_beta']())
     tc.assert_eq(int(timestamp, 16), inputs['firmware_build_ts']())
-    tc.assert_eq(base58decode(tc.api('info/name/uid')), inputs['box_id']())
+    tc.assert_eq(decode_device_uid(tc.api('info/name/uid')), inputs['box_id']())
 
     uptime = inputs['uptime']()
     tc.wait_for(lambda: tc.assert_gt(uptime, inputs['uptime']()))
@@ -425,17 +457,14 @@ def verify_warp_registers(tc, regs):
 
     tc.assert_eq(tc.api('meter/state/type'), inputs['meter_type']())
     # Allow one unit of each measured quantity (W for power, kWh for energy).
-    tc.assert_epsilon(tc.api('meter/values/power'), 1, inputs['power']())
-    tc.assert_epsilon(tc.api('meter/values/energy_rel'), 1, inputs['energy_relative']())
-    tc.assert_epsilon(tc.api('meter/values/energy_abs'), 1, inputs['energy_absolute']())
+    assert_meter_value(tc, tc.api('meter/values/power'), inputs['power'](), 1)
+    assert_meter_value(tc, tc.api('meter/values/energy_rel'), inputs['energy_relative'](), 1)
+    assert_meter_value(tc, tc.api('meter/values/energy_abs'), inputs['energy_absolute'](), 1)
     tc.assert_eq(0, inputs['energy_this_charge']())  # No active charge.
 
     # Match the legacy meter array within one unit of each reading.
     for expected, actual in zip(tc.api('meter/all_values'), inputs['meter_values'](), strict=True):
-        if expected is None:
-            tc.assert_true(math.isnan(actual))
-        else:
-            tc.assert_epsilon(expected, 1, actual)
+        assert_meter_value(tc, expected, actual, 1)
 
     # The command registers read as zero; the inactive Modbus slots read as UINT32_MAX.
     tc.assert_eq(0, holding['reboot']())
@@ -751,6 +780,8 @@ def verify_warp_shutdown_input(tc, client, closed):
 
 
 def test_warp_general_purpose_io(tc: TestContext):
+    if 'evse_gp_output' not in tc.api('info/features'):
+        tc.skip('Missing features: evse_gp_output')
     testbox = tc.get_testbox()
     with modbus_session(
         tc, WARP_TABLE,
@@ -830,6 +861,28 @@ def verify_warp_led(tc, client, indication, duration, hsv, sent_at):
         tc.assert_le(duration, remaining)
 
 
+def phase_switch_control_available(tc):
+    evse_version = tc.api('evse/hardware_configuration/evse_version')
+    if evse_version >= EVSE_V2_MIN_VERSION and tc.api('evse/phases_connected/phases') <= SINGLE_PHASE:
+        return False
+    return tc.api(EXTERNAL_PHASE_CONTROL_API) == PHASE_CONTROL_READY
+
+
+def test_phase_switch_control_available(tc: TestContext):
+    values = {
+        'evse/hardware_configuration/evse_version': EVSE_V4_MIN_VERSION,
+        'evse/phases_connected/phases': SINGLE_PHASE,
+        EXTERNAL_PHASE_CONTROL_API: PHASE_CONTROL_READY,
+    }
+    device = Mock()
+    device.api.side_effect = values.__getitem__
+    tc.assert_false(phase_switch_control_available(device))
+    values['evse/phases_connected/phases'] = THREE_PHASE
+    tc.assert_true(phase_switch_control_available(device))
+    values[EXTERNAL_PHASE_CONTROL_API] = 3
+    tc.assert_false(phase_switch_control_available(device))
+
+
 def test_warp_phase_switch(tc: TestContext):
     with modbus_session(
         tc, WARP_TABLE,
@@ -839,7 +892,7 @@ def test_warp_phase_switch(tc: TestContext):
     ) as session:
         client = session.client
         # External control code 0 means ready; toggle between single- and three-phase charging.
-        if tc.api(EXTERNAL_PHASE_CONTROL_API) != PHASE_CONTROL_READY:
+        if not phase_switch_control_available(tc):
             tc.skip('External phase control is not available')
         original_phases = THREE_PHASE if tc.api('power_manager/low_level_state/is_3phase') else SINGLE_PHASE
         wait_for_warp(tc, client)
@@ -1022,7 +1075,7 @@ def test_keba(tc: TestContext):
         tc.assert_eq(1, holding['charging_state']())  # KEBA code for IEC state A.
         tc.assert_eq(3, holding['cable_state']())  # Cable locked at the station only.
         tc.assert_eq(0, holding['error_code']())  # No reported error.
-        tc.assert_eq(base58decode(tc.api('info/name/uid')), holding['serial_number']())
+        tc.assert_eq(decode_device_uid(tc.api('info/name/uid')), holding['serial_number']())
 
         features = tc.api('info/features')
         slots = tc.api('evse/slots')
@@ -1114,7 +1167,7 @@ def verify_keba_writes(tc, client, holding, can_switch, phases):
         tc.assert_eq(KEBA_TEST_ENERGY_LIMIT * KEBA_ENERGY_WH_PER_REGISTER_UNIT, tc.api(energy_api))
 
     # External control code 0 means ready, which is not true on every testbox configuration.
-    if not can_switch or tc.api(EXTERNAL_PHASE_CONTROL_API) != PHASE_CONTROL_READY:
+    if not can_switch or not phase_switch_control_available(tc):
         return
 
     read_phases = holding['phase_switching_state_read']

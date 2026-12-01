@@ -100,18 +100,19 @@ class TestContext:
             testbox_host = socket.gethostname()
 
         if testbox_host.startswith('warp4'):
-            self._testbox = WARP4TestBox()
+            testbox = WARP4TestBox()
         elif testbox_host.startswith('warp3'):
-            self._testbox = WARP3TestBox()
+            testbox = WARP3TestBox()
         elif testbox_host.startswith('warp2'):
-            self._testbox = WARP2TestBox()
+            testbox = WARP2TestBox()
         elif testbox_host.startswith('wem'):
-            self._testbox = WEMTestBox()
+            testbox = WEMTestBox()
         else:
             return False
 
-        self._testbox.tc = self
-        self._testbox.start(self._brickd_host, 4223)
+        testbox.tc = self
+        testbox.start(self._brickd_host, 4223)
+        self._testbox = testbox
         return True
 
     def get_testbox(self) -> TestBox:
