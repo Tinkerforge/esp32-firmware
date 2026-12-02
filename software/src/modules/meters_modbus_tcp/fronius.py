@@ -19,6 +19,11 @@ table_prototypes = [
     ('Fronius Verto Plus', ['device_address', 'virtual_meter']),
 ]
 
+table_lookup_extras = [
+    ('Fronius GEN24 Plus', 'reset_table_on_connect = true;'),
+    ('Fronius Verto Plus', 'reset_table_on_connect = true;'),
+]
+
 default_device_addresses = [
     ('Fronius GEN24 Plus', 1),
     ('Fronius Verto Plus', 1),

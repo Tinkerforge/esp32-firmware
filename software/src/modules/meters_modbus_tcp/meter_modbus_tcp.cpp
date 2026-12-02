@@ -113,6 +113,7 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
         return;
     }
 
+    primary_table = table;
     max_register_count = std::min(static_cast<size_t>(METER_MODBUS_TCP_REGISTER_BUFFER_SIZE), max_register_count);
 
     if (table->fixed_location != MeterLocation::Unknown) {
@@ -168,6 +169,10 @@ void MeterModbusTCP::connect_callback(TFGenericTCPClientConnectResult result, TF
 
     generic_read_request.data = register_buffer;
     generic_read_request.done_callback = [this]{ read_done(); };
+
+    if (reset_table_on_connect) {
+        table = primary_table;
+    }
 
     read_index = 0;
     read_next();

@@ -96,9 +96,11 @@ private:
     MeterModbusTCPTableID table_id;
 #include "generated/meter_modbus_tcp_virtual_meter_union.inc"
     const TableSpec *table = nullptr;
+    const TableSpec *primary_table = nullptr;
     bool read_allowed = false;
     size_t read_index = 0;
     size_t max_register_count = METER_MODBUS_TCP_REGISTER_BUFFER_SIZE;
+    bool reset_table_on_connect = false;
     uint16_t register_buffer[METER_MODBUS_TCP_REGISTER_BUFFER_SIZE];
 
     union {
