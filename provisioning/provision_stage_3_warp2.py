@@ -1015,13 +1015,10 @@ class Stage3:
         key = f'zauto_{phase}'
         all_results = []
 
-        for _ in range(4):
+        for _ in range(5):
             report[key] = blackbox.bb_measure_zauto()._asdict()
 
             if report[key]['passed']:
-                if self.generation <= 2:
-                    return
-
                 value, unit = report[key]['results']['ZLPE_Auto'].split(' ')
 
                 if unit == 'Ohm' and float(value) > 1:
@@ -1361,74 +1358,98 @@ class Stage3:
         self.reset_dc_fault('C')
         self.verify_evse_not_crashed()
 
-        # step 07a: test Z line L1
-        print('Electrical test Z line L1')
+        if self.generation <= 2:
+            # step 07: test Z auto L1
+            print('Electrical test Z auto L1')
 
-        self.test_zline('L1', report)
+            self.test_zauto('L1', report)
 
-        self.verify_evse_not_crashed()
+            self.verify_evse_not_crashed()
+        else:
+            # step 07a: test Z line L1
+            print('Electrical test Z line L1')
 
-        # step 07b: test Z loop L1
-        print('Electrical test Z loop L1')
+            self.test_zline('L1', report)
 
-        self.test_zloop('L1', report)
+            self.verify_evse_not_crashed()
 
-        self.verify_evse_not_crashed()
+            # step 07b: test Z loop L1
+            print('Electrical test Z loop L1')
 
-        # step 07c: test Uc L1
-        print('Electrical test Uc L1')
+            self.test_zloop('L1', report)
 
-        self.test_uc('L1', report)
+            self.verify_evse_not_crashed()
 
-        self.verify_evse_not_crashed()
+            # step 07c: test Uc L1
+            print('Electrical test Uc L1')
 
-        # step 08a: test Z line L2
+            self.test_uc('L1', report)
+
+            self.verify_evse_not_crashed()
+
         self.change_meter_state('Type2-L2')
         time.sleep(RELAY_SETTLE_DURATION)
 
-        print('Electrical test Z line L2')
+        if self.generation <= 2:
+            # step 08: test Z auto L2
+            print('Electrical test Z auto L2')
 
-        self.test_zline('L2', report)
+            self.test_zauto('L2', report)
 
-        self.verify_evse_not_crashed()
+            self.verify_evse_not_crashed()
+        else:
+            # step 08a: test Z line L2
+            print('Electrical test Z line L2')
 
-        # step 08b: test Z loop L2
-        print('Electrical test Z loop L2')
+            self.test_zline('L2', report)
 
-        self.test_zloop('L2', report)
+            self.verify_evse_not_crashed()
 
-        self.verify_evse_not_crashed()
+            # step 08b: test Z loop L2
+            print('Electrical test Z loop L2')
 
-        # step 08c: test Uc L2
-        print('Electrical test Uc L2')
+            self.test_zloop('L2', report)
 
-        self.test_uc('L2', report)
+            self.verify_evse_not_crashed()
 
-        self.verify_evse_not_crashed()
+            # step 08c: test Uc L2
+            print('Electrical test Uc L2')
 
-        # step 09a: test Z line L3
+            self.test_uc('L2', report)
+
+            self.verify_evse_not_crashed()
+
         self.change_meter_state('Type2-L3')
         time.sleep(RELAY_SETTLE_DURATION)
 
-        print('Electrical test Z line L3')
+        if self.generation <= 2:
+            # step 09: test Z auto L3
+            print('Electrical test Z auto L3')
 
-        self.test_zline('L3', report)
+            self.test_zauto('L3', report)
 
-        self.verify_evse_not_crashed()
+            self.verify_evse_not_crashed()
+        else:
+            # step 09a: test Z line L3
+            print('Electrical test Z line L3')
 
-        # step 09b: test Z loop L3
-        print('Electrical test Z loop L3')
+            self.test_zline('L3', report)
 
-        self.test_zloop('L3', report)
+            self.verify_evse_not_crashed()
 
-        self.verify_evse_not_crashed()
+            # step 09b: test Z loop L3
+            print('Electrical test Z loop L3')
 
-        # step 09c: test Uc L3
-        print('Electrical test Uc L3')
+            self.test_zloop('L3', report)
 
-        self.test_uc('L3', report)
+            self.verify_evse_not_crashed()
 
-        self.verify_evse_not_crashed()
+            # step 09c: test Uc L3
+            print('Electrical test Uc L3')
+
+            self.test_uc('L3', report)
+
+            self.verify_evse_not_crashed()
 
         # step 10: test R iso L1
         self.change_meter_state('Type2-L1')
