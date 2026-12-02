@@ -101,13 +101,6 @@ private:
     size_t max_register_count = METER_MODBUS_TCP_REGISTER_BUFFER_SIZE;
     uint16_t register_buffer[METER_MODBUS_TCP_REGISTER_BUFFER_SIZE];
 
-    enum class GoodweGridDetectState {
-        Idle,
-        Reading,
-        Detected32bitEnergy,
-        Detected64bitEnergy,
-    };
-
     union {
         // Sungrow hybrid inverter
         struct {
@@ -147,9 +140,8 @@ private:
 
         // GoodWe inverter
         struct {
-            GoodweGridDetectState grid_detect_state;
-            int battery_1_mode;
-            int battery_2_mode;
+            uint16_t battery_1_mode;
+            uint16_t battery_2_mode;
             float battery_1_voltage;
             float battery_1_current;
             float battery_1_power;
@@ -259,16 +251,6 @@ private:
             float dc_power;
             int16_t dc_power_sf;
         } solaredge_hybrid_inverter;
-
-        // Huawei SUN2000
-        struct {
-            int energy_storage_product_model;
-        } huawei_sun2000;
-
-        // Huawei SUN2000 Smart Dongle
-        struct {
-            int energy_storage_product_model;
-        } huawei_sun2000_smart_dongle;
 
         // Fox ESS H3 Smart hybrid inverter
         struct {
