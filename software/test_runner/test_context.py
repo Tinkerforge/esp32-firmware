@@ -635,6 +635,25 @@ class TestContext:
 
         return cert_pem, key_pem
 
+    def create_test_user(self, *, username: str, display_name: str, current_ma: int = 6000) -> int:
+        """Create a test user and return its ID. The caller handles removal."""
+        if not self.api('info/modules').get('users'):
+            self.skip('The users module is not available')
+
+        user_id = self.api('users/config/next_user_id')
+        if user_id == 0:
+            self.skip('No free user ID to create a test user')
+
+        self.api('users/add', {
+            'id': user_id,
+            'roles': 0,
+            'current': current_ma,
+            'display_name': display_name,
+            'username': username,
+            'digest_hash': '',
+        })
+        return user_id
+
     def create_test_https_server(self, cert_id: int, cert_name: str) -> TestHTTPSServer:
         """Create an HTTPS test server with auto-generated self-signed cert.
 

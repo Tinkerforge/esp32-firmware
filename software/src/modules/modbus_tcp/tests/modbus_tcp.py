@@ -944,14 +944,11 @@ def test_warp_nfc_charge_actions(tc: TestContext):
     ) as session:
         client = session.client
         wait_for_warp(tc, client)
-        user_id = tc.api('users/config/next_user_id')
         # Six random hex digits plus a two-digit case number make each synthetic tag ID four bytes.
         nonce = uuid4().hex[:6]
-        # The test user has no role flags and a 6 A charging limit (6000 mA).
-        tc.api('users/add', {
-            'id': user_id, 'roles': 0, 'current': MIN_CHARGING_CURRENT_MA, 'display_name': 'Modbus NFC test',
-            'username': f'modbus-{nonce}', 'digest_hash': '',
-        })
+        user_id = tc.create_test_user(
+            username=f'modbus-{nonce}', display_name='Modbus NFC test', current_ma=MIN_CHARGING_CURRENT_MA,
+        )
         session.cleanup.callback(tc.api, 'users/remove', {'id': user_id})
 
         # Assign one NFC Forum Type 2 tag to each of the four injection cases.

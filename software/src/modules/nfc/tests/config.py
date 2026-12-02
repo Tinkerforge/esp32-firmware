@@ -73,18 +73,7 @@ def test_tag_with_unknown_user_is_rejected(tc: TestContext) -> None:
 
 
 def test_removing_user_removes_only_their_tags(tc: TestContext) -> None:
-    user_id = tc.api('users/config/next_user_id')
-    if user_id == 0:
-        tc.skip('No free user ID for the NFC mapping test')
-
-    tc.api('users/add', {
-        'id': user_id,
-        'roles': 0,
-        'current': 6000,
-        'display_name': 'NFC test user',
-        'username': f'nfc-test-{uuid4().hex[:12]}',
-        'digest_hash': '',
-    })
+    user_id = tc.create_test_user(username=f'nfc-test-{uuid4().hex[:12]}', display_name='NFC test user')
 
     retained_tag = authorized_tag('04:A1:B2:C3')
     tags = [authorized_tag('04:A1:B2:C4', user_id), authorized_tag('04:A1:B2:C5', user_id), retained_tag]
