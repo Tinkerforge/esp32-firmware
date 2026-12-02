@@ -1164,7 +1164,7 @@ def verify_keba_writes(tc, client, holding, can_switch, phases):
         write(KEBA_ENERGY_LIMIT_HOLDING_REGISTER, KEBA_TEST_ENERGY_LIMIT)
         write(KEBA_STATION_ENABLE_HOLDING_REGISTER, KEBA_STATION_DISABLED)
         tc.wait_for(lambda: check_slots(KEBA_TEST_CURRENT_MA, 0))
-        tc.assert_eq(KEBA_TEST_ENERGY_LIMIT * KEBA_ENERGY_WH_PER_REGISTER_UNIT, tc.api(energy_api))
+        tc.wait_for(lambda: tc.assert_eq(KEBA_TEST_ENERGY_LIMIT * KEBA_ENERGY_WH_PER_REGISTER_UNIT, tc.api(energy_api)))
 
     # External control code 0 means ready, which is not true on every testbox configuration.
     if not can_switch or not phase_switch_control_available(tc):
