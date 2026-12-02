@@ -120,6 +120,30 @@ def main():
             [
                 123,  # ID
                 24,   # L
+                0,    # Conn_WinTms
+                0,    # Conn_RvrtTms
+                0,    # Conn
+                0,    # WMaxLimPct
+                0,    # WMaxLimPct_WinTms
+                0,    # WMaxLimPct_RvrtTms
+                0,    # WMaxLimPct_RmpTms
+                0,    # WMaxLim_Ena
+                0,    # OutPFSet
+                0,    # OutPFSet_WinTms
+                0,    # OutPFSet_RvrtTms
+                0,    # OutPFSet_RmpTms
+                0,    # OutPFSet_Ena
+                0,    # VArWMaxPct
+                0,    # VArMaxPct
+                0,    # VArAvalPct
+                0,    # VArPct_WinTms
+                0,    # VArPct_RvrtTms
+                0,    # VArPct_RmpTms
+                0,    # VArPct_Mod
+                0,    # VArPct_Ena
+                0,    # WMaxLimPct_SF
+                0,    # OutPFSet_SF
+                0,    # VArPct_SF
             ],
         )
 
@@ -217,6 +241,30 @@ def main():
             [
                 123,  # ID
                 24,   # L
+                0,    # Conn_WinTms
+                0,    # Conn_RvrtTms
+                0,    # Conn
+                0,    # WMaxLimPct
+                0,    # WMaxLimPct_WinTms
+                0,    # WMaxLimPct_RvrtTms
+                0,    # WMaxLimPct_RmpTms
+                0,    # WMaxLim_Ena
+                0,    # OutPFSet
+                0,    # OutPFSet_WinTms
+                0,    # OutPFSet_RvrtTms
+                0,    # OutPFSet_RmpTms
+                0,    # OutPFSet_Ena
+                0,    # VArWMaxPct
+                0,    # VArMaxPct
+                0,    # VArAvalPct
+                0,    # VArPct_WinTms
+                0,    # VArPct_RvrtTms
+                0,    # VArPct_RmpTms
+                0,    # VArPct_Mod
+                0,    # VArPct_Ena
+                0,    # WMaxLimPct_SF
+                0,    # OutPFSet_SF
+                0,    # VArPct_SF
             ],
         )
 
@@ -314,6 +362,30 @@ def main():
             [
                 123,  # ID
                 24,   # L
+                0,    # Conn_WinTms
+                0,    # Conn_RvrtTms
+                0,    # Conn
+                0,    # WMaxLimPct
+                0,    # WMaxLimPct_WinTms
+                0,    # WMaxLimPct_RvrtTms
+                0,    # WMaxLimPct_RmpTms
+                0,    # WMaxLim_Ena
+                0,    # OutPFSet
+                0,    # OutPFSet_WinTms
+                0,    # OutPFSet_RvrtTms
+                0,    # OutPFSet_RmpTms
+                0,    # OutPFSet_Ena
+                0,    # VArWMaxPct
+                0,    # VArMaxPct
+                0,    # VArAvalPct
+                0,    # VArPct_WinTms
+                0,    # VArPct_RvrtTms
+                0,    # VArPct_RmpTms
+                0,    # VArPct_Mod
+                0,    # VArPct_Ena
+                0,    # WMaxLimPct_SF
+                0,    # OutPFSet_SF
+                0,    # VArPct_SF
             ],
         )
 
@@ -463,6 +535,30 @@ def main():
             [
                 123,  # ID
                 24,   # L
+                0,    # Conn_WinTms
+                0,    # Conn_RvrtTms
+                0,    # Conn
+                0,    # WMaxLimPct
+                0,    # WMaxLimPct_WinTms
+                0,    # WMaxLimPct_RvrtTms
+                0,    # WMaxLimPct_RmpTms
+                0,    # WMaxLim_Ena
+                0,    # OutPFSet
+                0,    # OutPFSet_WinTms
+                0,    # OutPFSet_RvrtTms
+                0,    # OutPFSet_RmpTms
+                0,    # OutPFSet_Ena
+                0,    # VArWMaxPct
+                0,    # VArMaxPct
+                0,    # VArAvalPct
+                0,    # VArPct_WinTms
+                0,    # VArPct_RvrtTms
+                0,    # VArPct_RmpTms
+                0,    # VArPct_Mod
+                0,    # VArPct_Ena
+                0,    # WMaxLimPct_SF
+                0,    # OutPFSet_SF
+                0,    # VArPct_SF
             ],
         )
 
@@ -612,6 +708,30 @@ def main():
             [
                 123,  # ID
                 24,   # L
+                0,    # Conn_WinTms
+                0,    # Conn_RvrtTms
+                0,    # Conn
+                0,    # WMaxLimPct
+                0,    # WMaxLimPct_WinTms
+                0,    # WMaxLimPct_RvrtTms
+                0,    # WMaxLimPct_RmpTms
+                0,    # WMaxLim_Ena
+                0,    # OutPFSet
+                0,    # OutPFSet_WinTms
+                0,    # OutPFSet_RvrtTms
+                0,    # OutPFSet_RmpTms
+                0,    # OutPFSet_Ena
+                0,    # VArWMaxPct
+                0,    # VArMaxPct
+                0,    # VArAvalPct
+                0,    # VArPct_WinTms
+                0,    # VArPct_RvrtTms
+                0,    # VArPct_RmpTms
+                0,    # VArPct_Mod
+                0,    # VArPct_Ena
+                0,    # WMaxLimPct_SF
+                0,    # OutPFSet_SF
+                0,    # VArPct_SF
             ],
         )
 
@@ -719,6 +839,30 @@ def main():
             [
                 123,  # ID
                 24,   # L
+                0,    # Conn_WinTms
+                0,    # Conn_RvrtTms
+                0,    # Conn
+                0,    # WMaxLimPct
+                0,    # WMaxLimPct_WinTms
+                0,    # WMaxLimPct_RvrtTms
+                0,    # WMaxLimPct_RmpTms
+                0,    # WMaxLim_Ena
+                0,    # OutPFSet
+                0,    # OutPFSet_WinTms
+                0,    # OutPFSet_RvrtTms
+                0,    # OutPFSet_RmpTms
+                0,    # OutPFSet_Ena
+                0,    # VArWMaxPct
+                0,    # VArMaxPct
+                0,    # VArAvalPct
+                0,    # VArPct_WinTms
+                0,    # VArPct_RvrtTms
+                0,    # VArPct_RmpTms
+                0,    # VArPct_Mod
+                0,    # VArPct_Ena
+                0,    # WMaxLimPct_SF
+                0,    # OutPFSet_SF
+                0,    # VArPct_SF
             ],
         )
 
@@ -826,6 +970,30 @@ def main():
             [
                 123,  # ID
                 24,   # L
+                0,    # Conn_WinTms
+                0,    # Conn_RvrtTms
+                0,    # Conn
+                0,    # WMaxLimPct
+                0,    # WMaxLimPct_WinTms
+                0,    # WMaxLimPct_RvrtTms
+                0,    # WMaxLimPct_RmpTms
+                0,    # WMaxLim_Ena
+                0,    # OutPFSet
+                0,    # OutPFSet_WinTms
+                0,    # OutPFSet_RvrtTms
+                0,    # OutPFSet_RmpTms
+                0,    # OutPFSet_Ena
+                0,    # VArWMaxPct
+                0,    # VArMaxPct
+                0,    # VArAvalPct
+                0,    # VArPct_WinTms
+                0,    # VArPct_RvrtTms
+                0,    # VArPct_RmpTms
+                0,    # VArPct_Mod
+                0,    # VArPct_Ena
+                0,    # WMaxLimPct_SF
+                0,    # OutPFSet_SF
+                0,    # VArPct_SF
             ],
         )
 
@@ -985,6 +1153,30 @@ def main():
             [
                 123,  # ID
                 24,   # L
+                0,    # Conn_WinTms
+                0,    # Conn_RvrtTms
+                0,    # Conn
+                0,    # WMaxLimPct
+                0,    # WMaxLimPct_WinTms
+                0,    # WMaxLimPct_RvrtTms
+                0,    # WMaxLimPct_RmpTms
+                0,    # WMaxLim_Ena
+                0,    # OutPFSet
+                0,    # OutPFSet_WinTms
+                0,    # OutPFSet_RvrtTms
+                0,    # OutPFSet_RmpTms
+                0,    # OutPFSet_Ena
+                0,    # VArWMaxPct
+                0,    # VArMaxPct
+                0,    # VArAvalPct
+                0,    # VArPct_WinTms
+                0,    # VArPct_RvrtTms
+                0,    # VArPct_RmpTms
+                0,    # VArPct_Mod
+                0,    # VArPct_Ena
+                0,    # WMaxLimPct_SF
+                0,    # OutPFSet_SF
+                0,    # VArPct_SF
             ],
         )
 
@@ -1144,6 +1336,30 @@ def main():
             [
                 123,  # ID
                 24,   # L
+                0,    # Conn_WinTms
+                0,    # Conn_RvrtTms
+                0,    # Conn
+                0,    # WMaxLimPct
+                0,    # WMaxLimPct_WinTms
+                0,    # WMaxLimPct_RvrtTms
+                0,    # WMaxLimPct_RmpTms
+                0,    # WMaxLim_Ena
+                0,    # OutPFSet
+                0,    # OutPFSet_WinTms
+                0,    # OutPFSet_RvrtTms
+                0,    # OutPFSet_RmpTms
+                0,    # OutPFSet_Ena
+                0,    # VArWMaxPct
+                0,    # VArMaxPct
+                0,    # VArAvalPct
+                0,    # VArPct_WinTms
+                0,    # VArPct_RvrtTms
+                0,    # VArPct_RmpTms
+                0,    # VArPct_Mod
+                0,    # VArPct_Ena
+                0,    # WMaxLimPct_SF
+                0,    # OutPFSet_SF
+                0,    # VArPct_SF
             ],
         )
 
@@ -1261,6 +1477,30 @@ def main():
             [
                 123,  # ID
                 24,   # L
+                0,    # Conn_WinTms
+                0,    # Conn_RvrtTms
+                0,    # Conn
+                0,    # WMaxLimPct
+                0,    # WMaxLimPct_WinTms
+                0,    # WMaxLimPct_RvrtTms
+                0,    # WMaxLimPct_RmpTms
+                0,    # WMaxLim_Ena
+                0,    # OutPFSet
+                0,    # OutPFSet_WinTms
+                0,    # OutPFSet_RvrtTms
+                0,    # OutPFSet_RmpTms
+                0,    # OutPFSet_Ena
+                0,    # VArWMaxPct
+                0,    # VArMaxPct
+                0,    # VArAvalPct
+                0,    # VArPct_WinTms
+                0,    # VArPct_RvrtTms
+                0,    # VArPct_RmpTms
+                0,    # VArPct_Mod
+                0,    # VArPct_Ena
+                0,    # WMaxLimPct_SF
+                0,    # OutPFSet_SF
+                0,    # VArPct_SF
             ],
         )
 

@@ -177,6 +177,10 @@ private:
 
         // Fronius GEN24 Plus
         struct {
+            uint16_t integer_model_id_or_float_varmaxpct;
+            uint16_t integer_model_length_or_float_varavalpct;
+            uint16_t integer_input1_id_or_float_model_id;
+            uint16_t integer_input1_id_string_or_float_model_length;
             size_t integer_start_address_shift;
             int16_t dca_sf;
             int16_t dcv_sf;
@@ -196,6 +200,10 @@ private:
 
         // Fronius Verto Plus
         struct {
+            uint16_t integer_model_id_or_float_varmaxpct;
+            uint16_t integer_model_length_or_float_varavalpct;
+            uint16_t integer_input1_id_or_float_model_id;
+            uint16_t integer_input1_id_string_or_float_model_length;
             size_t integer_start_address_shift;
             int16_t dca_sf;
             int16_t dcv_sf;

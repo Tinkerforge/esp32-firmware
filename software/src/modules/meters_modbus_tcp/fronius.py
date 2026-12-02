@@ -256,9 +256,33 @@ specs = [
         'register_type': 'HoldingRegister',
         'values': [
             {
-                'name': 'module/1/ID: Input ID or ID: SunSpec Model ID | Input ID or Model ID',
+                'name': 'Md: Device | Device Model',
+                'value_id': 'VALUE_ID_META',
+                'start_number': 40021,
+                'value_type': 'U16',
+            },
+            {
+                'name': 'ID: SunSpec Model ID or VArMaxPct: Reactive power in percent of VArMax | Integer Model ID or Float VArMaxPct',
+                'value_id': 'VALUE_ID_META',
+                'start_number': 40254,
+                'value_type': 'U16',
+            },
+            {
+                'name': 'L: SunSpec Model Length or VArAvalPct: Reactive power in percent of VArAval | Integer Model Length or Float VArAvalPct',
+                'value_id': 'VALUE_ID_META',
+                'start_number': 40255,
+                'value_type': 'U16',
+            },
+            {
+                'name': 'module/1/ID: Input ID or ID: SunSpec Model ID | Integer Input1 ID or Float Model ID',
                 'value_id': 'VALUE_ID_META',
                 'start_number': 40264,
+                'value_type': 'U16',
+            },
+            {
+                'name': 'module/1/IDStr: Input ID String or L: SunSpec Model Length | Integer Input1 ID String or Float Model Length',
+                'value_id': 'VALUE_ID_META',
+                'start_number': 40265,
                 'value_type': 'U16',
             },
         ],
@@ -288,9 +312,33 @@ specs = [
         'register_type': 'HoldingRegister',
         'values': [
             {
-                'name': 'module/1/ID: Input ID or ID: SunSpec Model ID | Input ID or Model ID',
+                'name': 'Md: Device | Device Model',
+                'value_id': 'VALUE_ID_META',
+                'start_number': 40021,
+                'value_type': 'U16',
+            },
+            {
+                'name': 'ID: SunSpec Model ID or VArMaxPct: Reactive power in percent of VArMax | Integer Model ID or Float VArMaxPct',
+                'value_id': 'VALUE_ID_META',
+                'start_number': 40254,
+                'value_type': 'U16',
+            },
+            {
+                'name': 'L: SunSpec Model Length or VArAvalPct: Reactive power in percent of VArAval | Integer Model Length or Float VArAvalPct',
+                'value_id': 'VALUE_ID_META',
+                'start_number': 40255,
+                'value_type': 'U16',
+            },
+            {
+                'name': 'module/1/ID: Input ID or ID: SunSpec Model ID | Integer Input1 ID or Float Model ID',
                 'value_id': 'VALUE_ID_META',
                 'start_number': 40264,
+                'value_type': 'U16',
+            },
+            {
+                'name': 'module/1/IDStr: Input ID String or L: SunSpec Model Length | Integer Input1 ID String or Float Model Length',
+                'value_id': 'VALUE_ID_META',
+                'start_number': 40265,
                 'value_type': 'U16',
             },
         ],

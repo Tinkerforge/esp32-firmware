@@ -704,27 +704,70 @@ bool MeterModbusTCP::parse()
         return false;
     }
 
-    if (table == &fronius_gen24_plus_battery_type_table
-     && spec->start_address == FroniusGEN24PlusBatteryTypeAddress::InputIDOrModelID) {
-        switch (c16.u) {
-        case 1: // module/1/ID: Input ID
-            table = &fronius_gen24_plus_battery_integer_table;
-            fronius_gen24_plus.integer_start_address_shift = 0;
-            logger.printfln_meter("Fronius GEN24 Plus inverter in SunSpec int+sf mode detected");
-            break;
+    if (table == &fronius_gen24_plus_battery_type_table) {
+        if (spec->start_address == FroniusGEN24PlusBatteryTypeAddress::DeviceModel) {
+            if (c16.u == ((static_cast<uint16_t>('P') << 8) | static_cast<uint16_t>('r'))
+             || c16.u == ((static_cast<uint16_t>('S') << 8) | static_cast<uint16_t>('y'))) {
+                return true;
+            }
 
-        case 160: // ID: SunSpec Model ID
-            table = &fronius_gen24_plus_battery_float_table;
-            fronius_gen24_plus.integer_start_address_shift = 10;
-            logger.printfln_meter("Fronius GEN24 Plus inverter in SunSpec float mode detected");
-            break;
-
-        default:
-            logger.printfln_meter("Fronius GEN24 Plus inverter has malformed MPPT model: %u", c16.u);
+            logger.printfln_meter("Could not detect Fronius GEN24 [Plus] inverter: %u", c16.u);
             return false;
         }
 
-        meters.declare_value_ids(slot, table->ids, table->ids_length);
+        if (spec->start_address == FroniusGEN24PlusBatteryTypeAddress::IntegerModelIDOrFloatVArMaxPct) {
+            fronius_gen24_plus.integer_model_id_or_float_varmaxpct = c16.u;
+            return true;
+        }
+
+        if (spec->start_address == FroniusGEN24PlusBatteryTypeAddress::IntegerModelLengthOrFloatVArAvalPct) {
+            fronius_gen24_plus.integer_model_length_or_float_varavalpct = c16.u;
+            return true;
+        }
+
+        if (spec->start_address == FroniusGEN24PlusBatteryTypeAddress::IntegerInput1IDOrFloatModelID) {
+            fronius_gen24_plus.integer_input1_id_or_float_model_id = c16.u;
+            return true;
+        }
+
+        if (spec->start_address == FroniusGEN24PlusBatteryTypeAddress::IntegerInput1IDStringOrFloatModelLength) {
+            fronius_gen24_plus.integer_input1_id_string_or_float_model_length = c16.u;
+
+            if (fronius_gen24_plus.integer_model_id_or_float_varmaxpct == 160
+             && fronius_gen24_plus.integer_model_length_or_float_varavalpct == 88
+             && fronius_gen24_plus.integer_input1_id_or_float_model_id == 1
+             && fronius_gen24_plus.integer_input1_id_string_or_float_model_length == ((static_cast<uint16_t>('M') << 8) | static_cast<uint16_t>('P'))) {
+                logger.printfln_meter("Fronius GEN24 Plus inverter in SunSpec int+sf mode detected");
+                fronius_gen24_plus.integer_start_address_shift = 0;
+                table = &fronius_gen24_plus_battery_integer_table;
+                meters.declare_value_ids(slot, table->ids, table->ids_length);
+            }
+            else if (fronius_gen24_plus.integer_model_id_or_float_varmaxpct == 160
+                  && fronius_gen24_plus.integer_model_length_or_float_varavalpct == 48
+                  && fronius_gen24_plus.integer_input1_id_or_float_model_id == 1
+                  && fronius_gen24_plus.integer_input1_id_string_or_float_model_length == ((static_cast<uint16_t>('M') << 8) | static_cast<uint16_t>('P'))) {
+                logger.printfln_meter("Fronius GEN24 inverter without battery in SunSpec int+sf mode detected");
+            }
+            else if (fronius_gen24_plus.integer_input1_id_or_float_model_id == 160
+                  && fronius_gen24_plus.integer_input1_id_string_or_float_model_length == 88) {
+                logger.printfln_meter("Fronius GEN24 Plus inverter in SunSpec float mode detected");
+                fronius_gen24_plus.integer_start_address_shift = 10;
+                table = &fronius_gen24_plus_battery_float_table;
+                meters.declare_value_ids(slot, table->ids, table->ids_length);
+            }
+            else if (fronius_gen24_plus.integer_input1_id_or_float_model_id == 160
+                  && fronius_gen24_plus.integer_input1_id_string_or_float_model_length == 48) {
+                logger.printfln_meter("Fronius GEN24 inverter without battery in SunSpec float mode detected");
+            }
+            else {
+                logger.printfln_meter("Could not detect Fronius GEN24 [Plus] inverter: %u, %u, %u, %u",
+                                      fronius_gen24_plus.integer_model_id_or_float_varmaxpct,
+                                      fronius_gen24_plus.integer_model_length_or_float_varavalpct,
+                                      fronius_gen24_plus.integer_input1_id_or_float_model_id,
+                                      fronius_gen24_plus.integer_input1_id_string_or_float_model_length);
+            }
+        }
+
         return false;
     }
 
@@ -834,27 +877,69 @@ bool MeterModbusTCP::parse()
         return false;
     }
 
-    if (table == &fronius_verto_plus_battery_type_table
-     && spec->start_address == FroniusVertoPlusBatteryTypeAddress::InputIDOrModelID) {
-        switch (c16.u) {
-        case 1: // module/1/ID: Input ID
-            table = &fronius_verto_plus_battery_integer_table;
-            fronius_verto_plus.integer_start_address_shift = 0;
-            logger.printfln_meter("Fronius Verto Plus inverter in SunSpec int+sf mode detected");
-            break;
+    if (table == &fronius_verto_plus_battery_type_table) {
+        if (spec->start_address == FroniusVertoPlusBatteryTypeAddress::DeviceModel) {
+            if (c16.u == ((static_cast<uint16_t>('V') << 8) | static_cast<uint16_t>('e'))) {
+                return true;
+            }
 
-        case 160: // ID: SunSpec Model ID
-            table = &fronius_verto_plus_battery_float_table;
-            fronius_verto_plus.integer_start_address_shift = 10;
-            logger.printfln_meter("Fronius Verto Plus inverter in SunSpec float mode detected");
-            break;
-
-        default:
-            logger.printfln_meter("Fronius Verto Plus inverter has malformed MPPT model: %u", c16.u);
+            logger.printfln_meter("Could not detect Fronius Verto [Plus] inverter: %u", c16.u);
             return false;
         }
 
-        meters.declare_value_ids(slot, table->ids, table->ids_length);
+        if (spec->start_address == FroniusVertoPlusBatteryTypeAddress::IntegerModelIDOrFloatVArMaxPct) {
+            fronius_verto_plus.integer_model_id_or_float_varmaxpct = c16.u;
+            return true;
+        }
+
+        if (spec->start_address == FroniusVertoPlusBatteryTypeAddress::IntegerModelLengthOrFloatVArAvalPct) {
+            fronius_verto_plus.integer_model_length_or_float_varavalpct = c16.u;
+            return true;
+        }
+
+        if (spec->start_address == FroniusVertoPlusBatteryTypeAddress::IntegerInput1IDOrFloatModelID) {
+            fronius_verto_plus.integer_input1_id_or_float_model_id = c16.u;
+            return true;
+        }
+
+        if (spec->start_address == FroniusVertoPlusBatteryTypeAddress::IntegerInput1IDStringOrFloatModelLength) {
+            fronius_verto_plus.integer_input1_id_string_or_float_model_length = c16.u;
+
+            if (fronius_verto_plus.integer_model_id_or_float_varmaxpct == 160
+             && fronius_verto_plus.integer_model_length_or_float_varavalpct == 108
+             && fronius_verto_plus.integer_input1_id_or_float_model_id == 1
+             && fronius_verto_plus.integer_input1_id_string_or_float_model_length == ((static_cast<uint16_t>('M') << 8) | static_cast<uint16_t>('P'))) {
+                logger.printfln_meter("Fronius Verto Plus inverter in SunSpec int+sf mode detected");
+                fronius_verto_plus.integer_start_address_shift = 0;
+                table = &fronius_verto_plus_battery_integer_table;
+                meters.declare_value_ids(slot, table->ids, table->ids_length);
+            }
+            else if (fronius_verto_plus.integer_model_id_or_float_varmaxpct == 160
+                  && fronius_verto_plus.integer_model_length_or_float_varavalpct == 68
+                  && fronius_verto_plus.integer_input1_id_or_float_model_id == 1
+                  && fronius_verto_plus.integer_input1_id_string_or_float_model_length == ((static_cast<uint16_t>('M') << 8) | static_cast<uint16_t>('P'))) {
+                logger.printfln_meter("Fronius Verto inverter without battery in SunSpec int+sf mode detected");
+            }
+            else if (fronius_verto_plus.integer_input1_id_or_float_model_id == 160
+                  && fronius_verto_plus.integer_input1_id_string_or_float_model_length == 108) {
+                logger.printfln_meter("Fronius Verto Plus inverter in SunSpec float mode detected");
+                fronius_verto_plus.integer_start_address_shift = 10;
+                table = &fronius_verto_plus_battery_float_table;
+                meters.declare_value_ids(slot, table->ids, table->ids_length);
+            }
+            else if (fronius_verto_plus.integer_input1_id_or_float_model_id == 160
+                  && fronius_verto_plus.integer_input1_id_string_or_float_model_length == 68) {
+                logger.printfln_meter("Fronius Verto inverter without battery in SunSpec float mode detected");
+            }
+            else {
+                logger.printfln_meter("Could not detect Fronius Verto [Plus] inverter: %u, %u, %u, %u",
+                                      fronius_verto_plus.integer_model_id_or_float_varmaxpct,
+                                      fronius_verto_plus.integer_model_length_or_float_varavalpct,
+                                      fronius_verto_plus.integer_input1_id_or_float_model_id,
+                                      fronius_verto_plus.integer_input1_id_string_or_float_model_length);
+            }
+        }
+
         return false;
     }
 
