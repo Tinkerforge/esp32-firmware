@@ -24,6 +24,39 @@ default_device_addresses = [
     ('Fronius Verto Plus', 1),
 ]
 
+battery_values_virtual = [
+    {
+        'name': 'Battery Current [A]',
+        'value_id': 'CurrentDCChaDisDiff',
+        'start_number': 'START_NUMBER_VIRTUAL',
+    },
+    {
+        'name': 'Battery Voltage [V]',
+        'value_id': 'VoltageDC',
+        'start_number': 'START_NUMBER_VIRTUAL',
+    },
+    {
+        'name': 'Battery Power [W]',
+        'value_id': 'PowerDCChaDisDiff',
+        'start_number': 'START_NUMBER_VIRTUAL',
+    },
+    {
+        'name': 'Battery State Of Charge [%]',
+        'value_id': 'StateOfCharge',
+        'start_number': 'START_NUMBER_VIRTUAL',
+    },
+    {
+        'name': 'Battery Charge Energy [kWh]',
+        'value_id': 'EnergyDCCharge',
+        'start_number': 'START_NUMBER_VIRTUAL',
+    },
+    {
+        'name': 'Battery Discharge Energy [kWh]',
+        'value_id': 'EnergyDCDischarge',
+        'start_number': 'START_NUMBER_VIRTUAL',
+    },
+]
+
 battery_integer_values_gen24 = [
     {
         'name': 'DCA_SF: Current Scale Factor | DCA_SF',
@@ -111,37 +144,7 @@ battery_integer_values_gen24 = [
         'start_number': 40366,
         'value_type': 'S16',  # SunSpec: sunssf
     },
-    {
-        'name': 'Battery Current [A]',
-        'value_id': 'CurrentDCChaDisDiff',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-    {
-        'name': 'Battery Voltage [V]',
-        'value_id': 'VoltageDC',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-    {
-        'name': 'Battery Power [W]',
-        'value_id': 'PowerDCChaDisDiff',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-    {
-        'name': 'Battery State Of Charge [%]',
-        'value_id': 'StateOfCharge',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-    {
-        'name': 'Battery Charge Energy [kWh]',
-        'value_id': 'EnergyDCCharge',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-    {
-        'name': 'Battery Discharge Energy [kWh]',
-        'value_id': 'EnergyDCDischarge',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-]
+] + battery_values_virtual
 
 battery_integer_values_verto = [
     {
@@ -230,37 +233,7 @@ battery_integer_values_verto = [
         'start_number': 40386,
         'value_type': 'S16',  # SunSpec: sunssf
     },
-    {
-        'name': 'Battery Current [A]',
-        'value_id': 'CurrentDCChaDisDiff',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-    {
-        'name': 'Battery Voltage [V]',
-        'value_id': 'VoltageDC',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-    {
-        'name': 'Battery Power [W]',
-        'value_id': 'PowerDCChaDisDiff',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-    {
-        'name': 'Battery State Of Charge [%]',
-        'value_id': 'StateOfCharge',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-    {
-        'name': 'Battery Charge Energy [kWh]',
-        'value_id': 'EnergyDCCharge',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-    {
-        'name': 'Battery Discharge Energy [kWh]',
-        'value_id': 'EnergyDCDischarge',
-        'start_number': 'START_NUMBER_VIRTUAL',
-    },
-]
+] + battery_values_virtual
 
 
 def make_battery_values(battery_integer_values, start_number_offset):
