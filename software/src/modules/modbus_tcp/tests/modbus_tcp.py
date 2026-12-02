@@ -200,8 +200,6 @@ def start_modbus_listener(tc, client, config, writes_enabled):
 
 def stop_modbus_listener(tc, client, config):
     try:
-        if client.socket is None:
-            client.connect()
         old_socket = client.socket
         tc.api(MODBUS_CONFIG_API, {**config, 'enable': False})
         # Server shutdown closes existing clients as well as the listening socket.
@@ -305,7 +303,12 @@ def write_u32(tc, client, address, value):
 
 
 def wait_for_modbus(tc, client, read):
-    return tc.wait_for(partial(read_modbus_or_fail, tc, client, read))
+    poll_delay = 0.1
+    if client.socket is None:
+        # Listener startup is asynchronous. Let it settle before the first TCP connection.
+        time.sleep(1)
+        poll_delay = 0.3
+    return tc.wait_for(partial(read_modbus_or_fail, tc, client, read), poll_delay=poll_delay)
 
 
 def read_modbus_or_fail(tc, client, read):
