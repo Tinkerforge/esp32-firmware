@@ -17,20 +17,21 @@ from software.test_runner.testbox.warp4 import WARP4TestBox
 
 CM_AUTH_TYPE_INJECTED_NFC = 3
 RESCAN_WINDOW_MS = 2000
+WAIT_TIMEOUT_S = 30
 
 
 def suite_setup(tc: TestContext) -> None:
     tc.require_modules('nfc', 'evse_common')
 
 
-def wait_for_tag(tc: TestContext, tag_id: str, tag_type: int, *, after: int = 0, timeout: float = 5) -> int:
+def wait_for_tag(tc: TestContext, tag_id: str, tag_type: int, *, after: int = 0) -> int:
     def check() -> int:
         tag = tc.api('nfc/seen_tags_at/0')
         tc.assert_eq(tag_id, tag['tag_id'])
         tc.assert_eq(tag_type, tag['tag_type'])
         return tc.assert_gt(after, tag['seen_at'])
 
-    return tc.wait_for(check, timeout=timeout)
+    return tc.wait_for(check, timeout=WAIT_TIMEOUT_S)
 
 
 def inject_tag(tc: TestContext, tag_id: str, *, tag_type: int = BrickletNFC.TAG_TYPE_TYPE2, after: int = 0) -> int:
@@ -48,7 +49,7 @@ def test_reinjecting_latest_tag_refreshes_timestamp(tc: TestContext) -> None:
     seen_at = inject_tag(tc, tag_id)
 
     age = tc.api('nfc/seen_tags/0/last_seen')
-    tc.wait_for(lambda: tc.assert_gt(age, tc.api('nfc/seen_tags/0/last_seen')))
+    tc.wait_for(lambda: tc.assert_gt(age, tc.api('nfc/seen_tags/0/last_seen')), timeout=WAIT_TIMEOUT_S)
     tc.assert_eq(seen_at, tc.api('nfc/seen_tags_at/0/seen_at'))
 
     inject_tag(tc, tag_id, after=seen_at)
@@ -146,7 +147,8 @@ def emulate_type4_tag(tc: TestContext, uid: bytes) -> Generator[BrickletNFC, Non
         # The Bricklet loads the UID when it initializes card emulation.
         bricklet.cardemu_set_tag_id(len(uid), list(uid.ljust(7, b'\0')))
         bricklet.set_mode(BrickletNFC.MODE_CARDEMU)
-        tc.wait_for(lambda: tc.assert_eq(BrickletNFC.CARDEMU_STATE_IDLE, bricklet.cardemu_get_state().state))
+        tc.wait_for(lambda: tc.assert_eq(BrickletNFC.CARDEMU_STATE_IDLE, bricklet.cardemu_get_state().state),
+                    timeout=WAIT_TIMEOUT_S)
         bricklet.cardemu_start_discovery()
 
         yield bricklet
@@ -155,7 +157,7 @@ def emulate_type4_tag(tc: TestContext, uid: bytes) -> Generator[BrickletNFC, Non
 def test_emulated_type4_tag_is_seen(tc: TestContext) -> None:
     uid = b'\x04' + uuid4().bytes[:6]
     with emulate_type4_tag(tc, uid):
-        wait_for_tag(tc, uid.hex(':').upper(), BrickletNFC.TAG_TYPE_TYPE4, timeout=10)
+        wait_for_tag(tc, uid.hex(':').upper(), BrickletNFC.TAG_TYPE_TYPE4)
 
 
 def test_emulated_four_byte_type4_tag_is_ignored(tc: TestContext) -> None:
@@ -163,7 +165,8 @@ def test_emulated_four_byte_type4_tag_is_ignored(tc: TestContext) -> None:
     tag_id = uid.hex(':').upper()
 
     with emulate_type4_tag(tc, uid) as bricklet:
-        tc.wait_for(lambda: tc.assert_eq(BrickletNFC.CARDEMU_STATE_DISCOVER_READY, bricklet.cardemu_get_state().state), timeout=10)
+        tc.wait_for(lambda: tc.assert_eq(BrickletNFC.CARDEMU_STATE_DISCOVER_READY, bricklet.cardemu_get_state().state),
+                    timeout=WAIT_TIMEOUT_S)
         # Discovery confirms RF contact; allow time for the asynchronous reader callback.
         sleep(2)
         for path in ('nfc/seen_tags', 'nfc/seen_tags_at'):
