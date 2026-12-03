@@ -1061,6 +1061,24 @@ def _run_test(tc: TestContext, name: str, fn: TestFn | None, force_skip: bool) -
 
     raise Exception("unreachable")
 
+
+# Splits abc{1,2,3,}ghi{,4}
+# into ['abc1ghi', 'abc2ghi', 'abc3ghi', 'abcghi', 'abc1ghi4', 'abc2ghi4', 'abc3ghi4', 'abcghi4']
+def brace_expand(test_filter):
+    prefix = [""]
+    for l in re.split(r"(\{[^\}]+\})", test_filter):
+        if not l.startswith('{'):
+            prefix = [x + l for x in prefix]
+        else:
+            l = l.removeprefix('{').removesuffix('}')
+            old_prefix = prefix
+            prefix = []
+            for entry in l.split(","):
+                prefix += [x + entry for x in old_prefix]
+
+    return prefix
+
+
 def run_testsuite(l: dict[str, typing.Any]):
     suite = TestSuiteInfo(Path(l['__file__']).parts[-3], Path(l['__file__']).stem, [])
 
@@ -1075,12 +1093,14 @@ def run_testsuite(l: dict[str, typing.Any]):
     parser.add_argument("--no-shuffle", action='store_true')
     args = parser.parse_args()
 
+    test_filter = brace_expand(args.test_filter)
+
     # l is locals() of the calling test suite script, containing test, setup and teardown functions.
     for k, v in l.items():
         if not callable(v):
             continue
 
-        if k.startswith("test_") and fnmatch.fnmatch(k, args.test_filter):
+        if k.startswith("test_") and any(fnmatch.fnmatch(k, f) for f in test_filter):
             suite.tests.append(TestCaseInfo(f"{suite.module}/{suite.suite}/{k}", v))
 
         if k == "suite_setup": suite.suite_setup = v
