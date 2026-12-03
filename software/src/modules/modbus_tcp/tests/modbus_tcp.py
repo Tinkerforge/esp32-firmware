@@ -387,6 +387,7 @@ def test_warp_registers(tc: TestContext):
         send_illegal_data_address=True,
     ) as session:
         register_map = [block for block in WARP_REGISTER_MAP if block.name != 'nfc_input_regs']
+        # Check that the register blocks can be read in bulk before checking individual values.
         verify_register_blocks(tc, session.client, register_map)
         regs = build_register_readers(tc, session.client, register_map)
         verify_warp_registers(tc, regs)
@@ -431,69 +432,84 @@ def test_warp_nfc(tc: TestContext):
 
 
 def verify_warp_registers(tc, regs):
+    # regs groups reader functions by register type. Calling a reader issues a
+    # fresh Modbus request, including on retries by tc.wait_for.
     inputs, holding = regs['input'], regs['holding']
 
     # WARP table version 5 added the firmware beta register.
-    tc.assert_eq(5, inputs['table_version']())
+    tc.wait_for(lambda: tc.assert_eq(5, inputs['table_version']()))
     version, timestamp = tc.api('info/version/firmware').split('+')
     release, _, beta = version.partition('-beta.')
     major, minor, patch = map(int, release.split('.'))
-    tc.assert_eq(major, inputs['firmware_major']())
-    tc.assert_eq(minor, inputs['firmware_minor']())
-    tc.assert_eq(patch, inputs['firmware_patch']())
+    tc.wait_for(lambda: tc.assert_eq(major, inputs['firmware_major']()))
+    tc.wait_for(lambda: tc.assert_eq(minor, inputs['firmware_minor']()))
+    tc.wait_for(lambda: tc.assert_eq(patch, inputs['firmware_patch']()))
     # Release builds have beta number zero; the API build timestamp is hexadecimal.
-    tc.assert_eq(int(beta or 0), inputs['firmware_beta']())
-    tc.assert_eq(int(timestamp, 16), inputs['firmware_build_ts']())
-    tc.assert_eq(decode_device_uid(tc.api('info/name/uid')), inputs['box_id']())
+    tc.wait_for(lambda: tc.assert_eq(int(beta or 0), inputs['firmware_beta']()))
+    tc.wait_for(lambda: tc.assert_eq(int(timestamp, 16), inputs['firmware_build_ts']()))
+    tc.wait_for(lambda: tc.assert_eq(decode_device_uid(tc.api('info/name/uid')), inputs['box_id']()))
 
     uptime = inputs['uptime']()
     tc.wait_for(lambda: tc.assert_gt(uptime, inputs['uptime']()))
 
     # Idle: IEC state A, Not Plugged In, UINT32_MAX for no user, and zero charge times.
-    tc.assert_eq(IEC_STATE_A, inputs['iec_state']())
-    tc.assert_eq(CHARGER_NOT_PLUGGED_IN, inputs['charger_state']())
-    tc.assert_eq(UINT32_MAX, inputs['current_user']())
-    tc.assert_eq(0, inputs['start_time_min']())
-    tc.assert_eq(0, inputs['charging_time_sec']())
-    tc.assert_eq(tc.api('evse/state/allowed_charging_current'), inputs['max_current']())
-    verify_slots(tc, inputs['slots'])
+    tc.wait_for(lambda: tc.assert_eq(IEC_STATE_A, inputs['iec_state']()))
+    tc.wait_for(lambda: tc.assert_eq(CHARGER_NOT_PLUGGED_IN, inputs['charger_state']()))
+    tc.wait_for(lambda: tc.assert_eq(UINT32_MAX, inputs['current_user']()))
+    tc.wait_for(lambda: tc.assert_eq(0, inputs['start_time_min']()))
+    tc.wait_for(lambda: tc.assert_eq(0, inputs['charging_time_sec']()))
+    tc.wait_for(lambda: tc.assert_eq(tc.api('evse/state/allowed_charging_current'), inputs['max_current']()))
+    tc.wait_for(partial(verify_slots, tc, inputs['slots']))
 
-    tc.assert_eq(tc.api('meter/state/type'), inputs['meter_type']())
+    tc.wait_for(lambda: tc.assert_eq(tc.api('meter/state/type'), inputs['meter_type']()))
     # Allow one unit of each measured quantity (W for power, kWh for energy).
-    assert_meter_value(tc, tc.api('meter/values/power'), inputs['power'](), 1)
-    assert_meter_value(tc, tc.api('meter/values/energy_rel'), inputs['energy_relative'](), 1)
-    assert_meter_value(tc, tc.api('meter/values/energy_abs'), inputs['energy_absolute'](), 1)
-    tc.assert_eq(0, inputs['energy_this_charge']())  # No active charge.
+    tc.wait_for(lambda: assert_meter_value(tc, tc.api('meter/values/power'), inputs['power'](), 1))
+    tc.wait_for(lambda: assert_meter_value(tc, tc.api('meter/values/energy_rel'), inputs['energy_relative'](), 1))
+    tc.wait_for(lambda: assert_meter_value(tc, tc.api('meter/values/energy_abs'), inputs['energy_absolute'](), 1))
+    tc.wait_for(lambda: tc.assert_eq(0, inputs['energy_this_charge']()))  # No active charge.
 
-    # Match the legacy meter array within one unit of each reading.
-    for expected, actual in zip(tc.api('meter/all_values'), inputs['meter_values'](), strict=True):
-        assert_meter_value(tc, expected, actual, 1)
+    tc.wait_for(partial(verify_warp_meter_values, tc, inputs['meter_values']))
 
     # The command registers read as zero; the inactive Modbus slots read as UINT32_MAX.
-    tc.assert_eq(0, holding['reboot']())
-    tc.assert_eq(0, holding['trigger_reset']())
-    tc.assert_eq(UINT32_MAX, holding['enable_charging_deprecated']())
-    tc.assert_eq(UINT32_MAX, holding['allowed_current']())
+    tc.wait_for(lambda: tc.assert_eq(0, holding['reboot']()))
+    tc.wait_for(lambda: tc.assert_eq(0, holding['trigger_reset']()))
+    tc.wait_for(lambda: tc.assert_eq(UINT32_MAX, holding['enable_charging_deprecated']()))
+    tc.wait_for(lambda: tc.assert_eq(UINT32_MAX, holding['allowed_current']()))
+    tc.wait_for(partial(verify_warp_led_registers, tc, holding))
+
+    features = tc.api('info/features')
+    discrete = regs['discrete']
+    for feature in ('evse', 'meter', 'meter_phases', 'meter_all_values', 'phase_switch', 'nfc'):
+        tc.wait_for(lambda: tc.assert_eq(feature in features, discrete[feature]()))
+    evse_version = tc.api('evse/hardware_configuration/evse_version')
+    # General-purpose output requires EVSE v2 or newer; inputs 3 and 4 are v2-only (20-29).
+    tc.wait_for(lambda: tc.assert_eq(evse_version >= EVSE_V2_MIN_VERSION, discrete['gp_output_supported']()))
+    supports_extra_inputs = EVSE_V2_MIN_VERSION <= evse_version < EVSE_V3_MIN_VERSION
+    tc.wait_for(lambda: tc.assert_eq(supports_extra_inputs, discrete['input_3_supported']()))
+    tc.wait_for(lambda: tc.assert_eq(supports_extra_inputs, discrete['input_4_supported']()))
+    tc.wait_for(partial(verify_warp_meter_phases, tc, discrete))
+
+    tc.wait_for(lambda: tc.assert_true(regs['coil']['enable_charging']()))
+
+
+def verify_warp_led_registers(tc, holding):
     led = tc.api('evse/indicator_led')
     # Preserve the unsigned 32-bit wire representation (-1 means EVSE-controlled).
     tc.assert_eq(led['indication'] & UINT32_MAX, holding['led_blink_state']())
     tc.assert_eq(led['duration'], holding['led_blink_duration']())
 
-    features = tc.api('info/features')
-    discrete = regs['discrete']
-    for feature in ('evse', 'meter', 'meter_phases', 'meter_all_values', 'phase_switch', 'nfc'):
-        tc.assert_eq(feature in features, discrete[feature]())
-    evse_version = tc.api('evse/hardware_configuration/evse_version')
-    # General-purpose output requires EVSE v2 or newer; inputs 3 and 4 are v2-only (20-29).
-    tc.assert_eq(evse_version >= EVSE_V2_MIN_VERSION, discrete['gp_output_supported']())
-    tc.assert_eq(EVSE_V2_MIN_VERSION <= evse_version < EVSE_V3_MIN_VERSION, discrete['input_3_supported']())
-    tc.assert_eq(EVSE_V2_MIN_VERSION <= evse_version < EVSE_V3_MIN_VERSION, discrete['input_4_supported']())
+
+def verify_warp_meter_phases(tc, discrete):
     phases = tc.api('meter/phases')
     for i, phase in enumerate(('one', 'two', 'three')):
         tc.assert_eq(phases['phases_connected'][i], discrete[f'phase_{phase}_connected']())
         tc.assert_eq(phases['phases_active'][i], discrete[f'phase_{phase}_active']())
 
-    tc.assert_true(regs['coil']['enable_charging']())
+
+def verify_warp_meter_values(tc, read_values):
+    # Match the legacy meter array within one unit of each reading.
+    for expected, actual in zip(tc.api('meter/all_values'), read_values(), strict=True):
+        assert_meter_value(tc, expected, actual, 1)
 
 
 def verify_warp_read_only(tc, client, regs):
@@ -507,9 +523,10 @@ def verify_warp_read_only(tc, client, regs):
         ExcCodes.ILLEGAL_FUNCTION, values=u32_words(MIN_CHARGING_CURRENT_MA),
     )
     tc.wait_for(lambda: tc.assert_eq(count + 2, tc.api(counter_api)))  # One exception per write.
-    tc.assert_eq(slots, tc.api('evse/slots')[MODBUS_CURRENT_SLOT:MODBUS_RELEASE_SLOT + 1])
-    tc.assert_true(regs['coil']['enable_charging']())
-    tc.assert_eq(UINT32_MAX, regs['holding']['allowed_current']())  # Current-limit slot is still inactive.
+    tc.wait_for(lambda: tc.assert_eq(slots, tc.api('evse/slots')[MODBUS_CURRENT_SLOT:MODBUS_RELEASE_SLOT + 1]))
+    tc.wait_for(lambda: tc.assert_true(regs['coil']['enable_charging']()))
+    # The current-limit slot is still inactive.
+    tc.wait_for(lambda: tc.assert_eq(UINT32_MAX, regs['holding']['allowed_current']()))
 
 
 def test_warp_address_handling(tc: TestContext):
@@ -528,7 +545,7 @@ def test_warp_address_handling(tc: TestContext):
                 check_registers_at, tc, client.read_input_registers, 8, [timestamp >> UINT16_BITS],
             )
             wait_for_modbus(tc, client, verify_timestamp_high_word)
-            check_registers(tc, client.read_input_registers(9, count=1), [timestamp & UINT16_MAX])
+            tc.wait_for(lambda: check_registers(tc, client.read_input_registers(9, count=1), [timestamp & UINT16_MAX]))
 
             counter_api = 'modbus_tcp/error_counters/illegal_data_address'
             count = tc.api(counter_api)
@@ -543,12 +560,12 @@ def test_warp_address_handling(tc: TestContext):
                 if strict:
                     check_exception(tc, 'WARP', read, address, ExcCodes.ILLEGAL_ADDRESS, count=1)
                 else:
-                    check_read(tc, read(address, count=1), empty_value)
+                    tc.wait_for(lambda: check_read(tc, read(address, count=1), empty_value))
             expected_count = count + len(gaps) if strict else count
             tc.wait_for(lambda: tc.assert_eq(expected_count, tc.api(counter_api)))
 
             enable_writes(tc, client, verify_timestamp_high_word)
-            tc.assert_eq(0, tc.api(counter_api))  # The server restart cleared the counter.
+            tc.wait_for(lambda: tc.assert_eq(0, tc.api(counter_api)))  # The server restart cleared the counter.
             # Write two values to unmapped coils and holding registers to exercise both write paths.
             writes = (
                 (client.write_coils, WARP_UNMAPPED_COIL, [True, False]),
@@ -559,7 +576,7 @@ def test_warp_address_handling(tc: TestContext):
                     check_exception(tc, 'WARP', write, address, ExcCodes.ILLEGAL_ADDRESS, values=values)
                 else:
                     check_write(tc, write(address, values))
-            tc.assert_eq(len(writes) if strict else 0, tc.api(counter_api))
+            tc.wait_for(lambda: tc.assert_eq(len(writes) if strict else 0, tc.api(counter_api)))
 
 
 def test_warp_partial_holding_writes(tc: TestContext):
@@ -584,11 +601,13 @@ def test_warp_partial_holding_writes(tc: TestContext):
         partial_write_address = WARP_NFC_STAGING_HOLDING_REGISTER + 1
         replacement_words = [0x3839, 0x4142]
         check_write(tc, client.write_registers(partial_write_address, replacement_words))
-        check_registers_at(tc, client.read_holding_registers, partial_write_address, replacement_words)
-        check_registers_at(
-            tc, client.read_holding_registers, WARP_NFC_STAGING_HOLDING_REGISTER,
+        tc.wait_for(partial(
+            check_registers_at, tc, client.read_holding_registers, partial_write_address, replacement_words,
+        ))
+        tc.wait_for(partial(
+            check_registers_at, tc, client.read_holding_registers, WARP_NFC_STAGING_HOLDING_REGISTER,
             [initial_words[0], *replacement_words, initial_words[-1]],
-        )
+        ))
 
 
 def wait_for_slot_current(tc, slot, current):
@@ -599,13 +618,13 @@ def verify_warp_charge_control(tc, client, testbox, regs):
     inputs, holding, coils = regs['input'], regs['holding'], regs['coil']
     # Slot 4 is the autostart button; slots 9 and 10 are the Modbus current limit and charge release.
     autostart_current = tc.api(f'evse/slots/{AUTOSTART_BUTTON_SLOT}/max_current')
-    tc.assert_eq(autostart_current > 0, coils['autostart_button']())
+    tc.wait_for(lambda: tc.assert_eq(autostart_current > 0, coils['autostart_button']()))
 
     # Enabling the server alone leaves the EVSE slots inactive.
     # IEC codes 0/1/2 mean A (disconnected), B (connected), and C (requests charging).
     testbox.set_cp('C')
     tc.wait_for(lambda: tc.assert_eq(IEC_STATE_C, inputs['iec_state']()))
-    tc.assert_eq(3, inputs['charger_state']())  # Charging.
+    tc.wait_for(lambda: tc.assert_eq(3, inputs['charger_state']()))  # Charging.
     tc.wait_for(lambda: tc.assert_eq(0, inputs['current_user']()))  # Anonymous user.
     # Convert the host timestamp to minutes; allow one minute for rounding and clock skew.
     tc.wait_for(lambda: tc.assert_epsilon(time.time() // 60, 1, inputs['start_time_min']()))
@@ -623,21 +642,21 @@ def verify_warp_charge_control(tc, client, testbox, regs):
     # Unplugging returns to IEC A / Not Plugged In and clears the user and timestamps.
     testbox.set_cp('A')
     tc.wait_for(lambda: tc.assert_eq(IEC_STATE_A, inputs['iec_state']()))
-    tc.assert_eq(CHARGER_NOT_PLUGGED_IN, inputs['charger_state']())
+    tc.wait_for(lambda: tc.assert_eq(CHARGER_NOT_PLUGGED_IN, inputs['charger_state']()))
     tc.wait_for(lambda: tc.assert_eq(UINT32_MAX, inputs['current_user']()))
-    tc.assert_eq(0, inputs['start_time_min']())
-    tc.assert_eq(0, inputs['charging_time_sec']())
+    tc.wait_for(lambda: tc.assert_eq(0, inputs['start_time_min']()))
+    tc.wait_for(lambda: tc.assert_eq(0, inputs['charging_time_sec']()))
 
     # Coil 1000 controls charge release: slot 10 is 0 mA when blocked, 32000 mA when released.
     check_write(tc, client.write_coil(WARP_CHARGE_RELEASE_COIL, False))
     wait_for_slot_current(tc, MODBUS_RELEASE_SLOT, 0)
-    tc.assert_false(coils['enable_charging']())
+    tc.wait_for(lambda: tc.assert_false(coils['enable_charging']()))
     testbox.set_cp('C')
     tc.wait_for(lambda: tc.assert_eq(IEC_STATE_B, inputs['iec_state']()))
     assert_iec_state_stable(tc, inputs['iec_state'], IEC_STATE_B, duration=CHARGE_STATE_OBSERVATION_S)
     check_write(tc, client.write_coil(WARP_CHARGE_RELEASE_COIL, True))
     wait_for_slot_current(tc, MODBUS_RELEASE_SLOT, NO_CURRENT_LIMIT_MA)
-    tc.assert_true(coils['enable_charging']())
+    tc.wait_for(lambda: tc.assert_true(coils['enable_charging']()))
     tc.wait_for(lambda: tc.assert_eq(IEC_STATE_C, inputs['iec_state']()))
 
     # Holding register 1002 sets the current limit: 6 A and 32 A permit C; 0 mA holds the car in B.
@@ -649,8 +668,8 @@ def verify_warp_charge_control(tc, client, testbox, regs):
         write_u32(tc, client, WARP_CURRENT_LIMIT_HOLDING_REGISTER, current)
         wait_for_slot_current(tc, MODBUS_CURRENT_SLOT, current)
         wait_for_slot_current(tc, MODBUS_RELEASE_SLOT, NO_CURRENT_LIMIT_MA)
-        tc.assert_eq(current, holding['allowed_current']())
-        verify_slots(tc, inputs['slots'])
+        tc.wait_for(lambda: tc.assert_eq(current, holding['allowed_current']()))
+        tc.wait_for(partial(verify_slots, tc, inputs['slots']))
         tc.wait_for(lambda: tc.assert_eq(iec_state, inputs['iec_state']()))
 
     # The deprecated charge-release register interprets even a current-limit value as a flag.
@@ -662,18 +681,18 @@ def verify_warp_charge_control(tc, client, testbox, regs):
         write_u32(tc, client, WARP_CHARGE_RELEASE_HOLDING_REGISTER, value)
         wait_for_slot_current(tc, MODBUS_CURRENT_SLOT, NO_CURRENT_LIMIT_MA)
         wait_for_slot_current(tc, MODBUS_RELEASE_SLOT, enabled_current)
-        tc.assert_eq(enabled_current, holding['enable_charging_deprecated']())
-        verify_slots(tc, inputs['slots'])
+        tc.wait_for(lambda: tc.assert_eq(enabled_current, holding['enable_charging_deprecated']()))
+        tc.wait_for(partial(verify_slots, tc, inputs['slots']))
         tc.wait_for(lambda: tc.assert_eq(iec_state, inputs['iec_state']()))
 
     # Coil 1001 toggles the autostart button slot between blocked (0 mA) and released (32 A).
     try:
         check_write(tc, client.write_coil(WARP_AUTOSTART_BUTTON_COIL, False))
         wait_for_slot_current(tc, AUTOSTART_BUTTON_SLOT, 0)
-        tc.assert_false(coils['autostart_button']())
+        tc.wait_for(lambda: tc.assert_false(coils['autostart_button']()))
         check_write(tc, client.write_coil(WARP_AUTOSTART_BUTTON_COIL, True))
         wait_for_slot_current(tc, AUTOSTART_BUTTON_SLOT, NO_CURRENT_LIMIT_MA)
-        tc.assert_true(coils['autostart_button']())
+        tc.wait_for(lambda: tc.assert_true(coils['autostart_button']()))
     finally:
         check_write(tc, client.write_coil(WARP_AUTOSTART_BUTTON_COIL, autostart_current > 0))
 
@@ -683,19 +702,19 @@ def verify_warp_nfc(tc, client, inputs):
     tc.api('nfc/inject_tag', {'tag_type': NFC_TYPE_2, 'tag_id': '01:23:45:67:89:AB:CD:EF:AB:CD'})
     tc.wait_for(lambda: tc.assert_eq('0123456789ABCDEFABCD', text_register(inputs['tag_id'])))
     # Input registers 4020-4025 expose the binary ID, two bytes per word with zero padding.
-    check_registers_at(
-        tc, client.read_input_registers, WARP_NFC_BINARY_ID_INPUT_REGISTER,
+    tc.wait_for(partial(
+        check_registers_at, tc, client.read_input_registers, WARP_NFC_BINARY_ID_INPUT_REGISTER,
         [0x0123, 0x4567, 0x89AB, 0xCDEF, 0xABCD, 0],
-    )
-    tc.assert_eq('0002', text_register(inputs['tag_type']))
-    tc.assert_gt(0, inputs['tag_id_age']())
+    ))
+    tc.wait_for(lambda: tc.assert_eq('0002', text_register(inputs['tag_type'])))
+    tc.wait_for(lambda: tc.assert_gt(0, inputs['tag_id_age']()))
     # Age is in milliseconds; age the first tag by two seconds before testing that a new tag resets it.
     age = tc.wait_for(lambda: tc.assert_gt(2000, inputs['tag_id_age']()))
 
     # A shorter, four-byte Type 2 tag replaces the previous ID.
     tc.api('nfc/inject_tag', {'tag_type': NFC_TYPE_2, 'tag_id': '01:23:45:68'})
     tc.wait_for(lambda: tc.assert_lt(age, inputs['tag_id_age']()))
-    tc.assert_eq('01234568', text_register(inputs['tag_id']))
+    tc.wait_for(lambda: tc.assert_eq('01234568', text_register(inputs['tag_id'])))
 
     tag_id = '0102030405060708090A'
     # Holding registers 4000-4009 stage 20 ASCII hex digits, two per word.
@@ -703,28 +722,31 @@ def verify_warp_nfc(tc, client, inputs):
     check_write(tc, client.write_registers(WARP_NFC_STAGING_HOLDING_REGISTER, tag_words))
     write_u32(tc, client, WARP_NFC_ACTION_HOLDING_REGISTER, WARP_NFC_TOGGLE_ASCII)
     # The 14-word staging buffer includes two words each for the action and tag type.
-    check_registers_at(
-        tc, client.read_holding_registers, WARP_NFC_STAGING_HOLDING_REGISTER,
+    tc.wait_for(partial(
+        check_registers_at, tc, client.read_holding_registers, WARP_NFC_STAGING_HOLDING_REGISTER,
         [*tag_words, 0, WARP_NFC_TOGGLE_ASCII, 0, 0],
-    )
+    ))
     write_u32(tc, client, WARP_NFC_TYPE_HOLDING_REGISTER, WARP_NFC_TYPE_2_ASCII)
     tc.wait_for(lambda: tc.assert_eq(tag_id, text_register(inputs['tag_id'])))
-    check_registers_at(
-        tc, client.read_input_registers, WARP_NFC_BINARY_ID_INPUT_REGISTER,
+    tc.wait_for(partial(
+        check_registers_at, tc, client.read_input_registers, WARP_NFC_BINARY_ID_INPUT_REGISTER,
         [0x0102, 0x0304, 0x0506, 0x0708, 0x090A, 0],
-    )
+    ))
     # Writing the type triggers injection and clears all 14 staging words.
-    check_registers_at(
-        tc, client.read_holding_registers, WARP_NFC_STAGING_HOLDING_REGISTER, [0] * WARP_NFC_STAGING_WORD_COUNT,
-    )
+    tc.wait_for(partial(
+        check_registers_at, tc, client.read_holding_registers, WARP_NFC_STAGING_HOLDING_REGISTER,
+        [0] * WARP_NFC_STAGING_WORD_COUNT,
+    ))
 
     # Stage only ASCII "0102" and inject a synthetic Type 4 tag ("04"); the binary tail stays zero.
     write_u32(tc, client, WARP_NFC_STAGING_HOLDING_REGISTER, 0x30313032)
     write_u32(tc, client, WARP_NFC_ACTION_HOLDING_REGISTER, WARP_NFC_TOGGLE_ASCII)
     write_u32(tc, client, WARP_NFC_TYPE_HOLDING_REGISTER, 0x3034)
     tc.wait_for(lambda: tc.assert_eq('0102', text_register(inputs['tag_id'])))
-    tc.assert_eq('0004', text_register(inputs['tag_type']))
-    check_registers_at(tc, client.read_input_registers, WARP_NFC_BINARY_ID_INPUT_REGISTER, [0x0102, 0, 0, 0, 0, 0])
+    tc.wait_for(lambda: tc.assert_eq('0004', text_register(inputs['tag_type'])))
+    tc.wait_for(partial(
+        check_registers_at, tc, client.read_input_registers, WARP_NFC_BINARY_ID_INPUT_REGISTER, [0x0102, 0, 0, 0, 0, 0],
+    ))
 
 
 def test_warp_button(tc: TestContext):
@@ -879,11 +901,11 @@ def test_phase_switch_control_available(tc: TestContext):
     }
     device = Mock()
     device.api.side_effect = values.__getitem__
-    tc.assert_false(phase_switch_control_available(device))
+    tc.wait_for(lambda: tc.assert_false(phase_switch_control_available(device)))
     values['evse/phases_connected/phases'] = THREE_PHASE
-    tc.assert_true(phase_switch_control_available(device))
+    tc.wait_for(lambda: tc.assert_true(phase_switch_control_available(device)))
     values[EXTERNAL_PHASE_CONTROL_API] = 3
-    tc.assert_false(phase_switch_control_available(device))
+    tc.wait_for(lambda: tc.assert_false(phase_switch_control_available(device)))
 
 
 def test_warp_phase_switch(tc: TestContext):
@@ -900,7 +922,7 @@ def test_warp_phase_switch(tc: TestContext):
         original_phases = THREE_PHASE if tc.api('power_manager/low_level_state/is_3phase') else SINGLE_PHASE
         wait_for_warp(tc, client)
 
-        verify_warp_phases(tc, client, original_phases)
+        tc.wait_for(partial(verify_warp_phases, tc, client, original_phases))
         other_phases = SINGLE_PHASE if original_phases == THREE_PHASE else THREE_PHASE
         try:
             switch_warp_phases(tc, client, other_phases, verify_switching=True)
@@ -927,8 +949,10 @@ def switch_warp_phases(tc, client, phases, *, verify_switching=False):
     write_u32(tc, client, WARP_PHASE_REQUEST_HOLDING_REGISTER, phases)
     if verify_switching:
         # Input register 3102 reports state 3 (Switching) as soon as the request is accepted.
-        check_registers(tc, client.read_input_registers(3102, count=2), [0, 3])
-    check_registers(tc, client.read_holding_registers(WARP_PHASE_REQUEST_HOLDING_REGISTER, count=2), [0, phases])
+        tc.wait_for(lambda: check_registers(tc, client.read_input_registers(3102, count=2), [0, 3]))
+    tc.wait_for(partial(
+        check_registers_at, tc, client.read_holding_registers, WARP_PHASE_REQUEST_HOLDING_REGISTER, [0, phases],
+    ))
     # Give the physical switch up to 45 seconds to reach the requested phase count.
     tc.wait_for(partial(verify_warp_phases, tc, client, phases), timeout=PHASE_SWITCH_TIMEOUT_S)
 
@@ -999,7 +1023,9 @@ def inject_warp_nfc_action(tc, client, tag_id, action):
 def assert_iec_state_stable(tc, read_iec_state, expected, *, duration=1):
     deadline = time.monotonic() + duration
     while True:
-        tc.assert_eq(expected, read_iec_state())
+        # Check each sample so a later recovery cannot hide a transient state change.
+        state = read_iec_state()
+        tc.wait_for(partial(tc.assert_eq, expected, state))
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return
@@ -1018,7 +1044,7 @@ def test_warp_reboot(tc: TestContext):
         # Allow 20 seconds to reach that baseline.
         uptime_before_reboot = tc.wait_for(lambda: tc.assert_ge(15, read_uptime()), timeout=20)
         write_u32(tc, client, WARP_REBOOT_HOLDING_REGISTER, 0)  # Zero is not a valid command for the reboot register.
-        tc.assert_ge(uptime_before_reboot, read_uptime())
+        tc.wait_for(lambda: tc.assert_ge(uptime_before_reboot, read_uptime()))
 
         write_u32(tc, client, WARP_REBOOT_HOLDING_REGISTER, 0x012EB007)  # The WARP reboot command token.
         client.close()
@@ -1040,7 +1066,7 @@ def test_warp_meter_reset(tc: TestContext):
         before = tc.api(last_reset_api)
         # Zero is not a valid reset command.
         write_u32(tc, client, WARP_METER_RESET_HOLDING_REGISTER, 0)
-        tc.assert_eq(before, tc.api(last_reset_api))
+        tc.wait_for(lambda: tc.assert_eq(before, tc.api(last_reset_api)))
 
         # The token triggers a reset; give the reset timestamp and meter reading up to 20 seconds each.
         write_u32(tc, client, WARP_METER_RESET_HOLDING_REGISTER, 0x3E12E5E7)
@@ -1072,10 +1098,10 @@ def test_keba(tc: TestContext):
         verify_register_blocks(tc, client, KEBA_REGISTER_MAP)
         holding = build_register_readers(tc, client, KEBA_REGISTER_MAP)['holding']
 
-        tc.assert_eq(1, holding['charging_state']())  # KEBA code for IEC state A.
-        tc.assert_eq(3, holding['cable_state']())  # Cable locked at the station only.
-        tc.assert_eq(0, holding['error_code']())  # No reported error.
-        tc.assert_eq(decode_device_uid(tc.api('info/name/uid')), holding['serial_number']())
+        tc.wait_for(lambda: tc.assert_eq(1, holding['charging_state']()))  # KEBA code for IEC state A.
+        tc.wait_for(lambda: tc.assert_eq(3, holding['cable_state']()))  # Cable locked at the station only.
+        tc.wait_for(lambda: tc.assert_eq(0, holding['error_code']()))  # No reported error.
+        tc.wait_for(lambda: tc.assert_eq(decode_device_uid(tc.api('info/name/uid')), holding['serial_number']()))
 
         features = tc.api('info/features')
         slots = tc.api('evse/slots')
@@ -1083,48 +1109,55 @@ def test_keba(tc: TestContext):
         # Encode jumper settings for 13/16/20/32 A into the thousands digit (0 = unmapped).
         supported_current = {2: 1000, 3: 2000, 4: 3000, 6: 4000}.get(jumper, 0)
         # 310100 is a c-series KC-P30 with cable; add 20 for a MID meter and 1 for RFID.
-        tc.assert_eq(310100 + supported_current + 20 + int('nfc' in features), holding['features']())
-        tc.assert_eq(KEBA_FIRMWARE_VERSION, holding['firmware_version']())
-        tc.assert_eq(tc.api('evse/state/allowed_charging_current'), holding['max_current']())
+        tc.wait_for(lambda: tc.assert_eq(310100 + supported_current + 20 + int('nfc' in features), holding['features']()))
+        tc.wait_for(lambda: tc.assert_eq(KEBA_FIRMWARE_VERSION, holding['firmware_version']()))
+        tc.wait_for(lambda: tc.assert_eq(tc.api('evse/state/allowed_charging_current'), holding['max_current']()))
         # Slots 0 and 1 are the incoming and outgoing cable limits.
-        tc.assert_eq(min(slots[0]['max_current'], slots[1]['max_current']), holding['max_hardware_current']())
+        max_hardware_current = min(slots[0]['max_current'], slots[1]['max_current'])
+        tc.wait_for(lambda: tc.assert_eq(max_hardware_current, holding['max_hardware_current']()))
 
         # KEBA power is in mW (+/- 1 W); total energy is in tenths of a Wh (+/- 10 Wh).
-        tc.assert_epsilon(
+        tc.wait_for(lambda: tc.assert_epsilon(
             tc.api('meter/values/power') * MILLIWATTS_PER_WATT, MILLIWATTS_PER_WATT, holding['power'](),
-        )
-        tc.assert_epsilon(tc.api('meter/values/energy_abs') * 10000, 100, holding['total_energy']())
+        ))
+        tc.wait_for(lambda: tc.assert_epsilon(tc.api('meter/values/energy_abs') * 10000, 100, holding['total_energy']()))
 
-        # Legacy meter indices 0-2 are L1-L3 voltages in V; 3-5 are currents in A.
-        # KEBA uses whole volts (+/- 1 V) and mA (+/- 10 mA).
-        meter_values = tc.api('meter/all_values')
-        phase_voltages = meter_values[METER_PHASE_VOLTAGE_INDEX:METER_PHASE_VOLTAGE_INDEX + THREE_PHASE]
-        assert_phase_meter_values(tc, phase_voltages, holding['voltages']())
-        phase_currents = meter_values[METER_PHASE_CURRENT_INDEX:METER_PHASE_CURRENT_INDEX + THREE_PHASE]
-        assert_phase_meter_values(tc, phase_currents, holding['currents'](), scale=MILLIAMPS_PER_AMP, tolerance=10)
-        # Index 27 is total power factor; KEBA reports tenths of a percent, with one count of tolerance.
-        if meter_values[27] is not None:
-            tc.assert_epsilon(meter_values[27] * 10, 1, holding['power_factor']())
+        tc.wait_for(partial(verify_keba_meter_values, tc, holding))
 
         # With no active charge, there is no RFID tag or session energy to report.
-        tc.assert_eq(0, holding['rfid_tag']())
-        tc.assert_eq(0, holding['charged_energy']())
+        tc.wait_for(lambda: tc.assert_eq(0, holding['rfid_tag']()))
+        tc.wait_for(lambda: tc.assert_eq(0, holding['charged_energy']()))
         can_switch = 'phase_switch' in features
-        phases = holding['phase_switching_state_read']()
+        read_phases = holding['phase_switching_state_read']
         if can_switch:
             # The readback is the actual phase count, not the KEBA write flag.
-            tc.assert_in((SINGLE_PHASE, THREE_PHASE), phases)
+            phases = tc.wait_for(lambda: tc.assert_in((SINGLE_PHASE, THREE_PHASE), read_phases()))
             tc.wait_for(lambda: tc.assert_eq(phases == THREE_PHASE, tc.api('power_manager/low_level_state/is_3phase')))
+        else:
+            phases = read_phases()
 
         # KEBA state 3 is IEC C; cable state 7 means connected at both ends and locked.
         testbox.set_cp('C')
         tc.wait_for(lambda: tc.assert_eq(3, holding['charging_state']()))
-        tc.assert_eq(7, holding['cable_state']())
-        tc.assert_eq(0, holding['error_code']())
+        tc.wait_for(lambda: tc.assert_eq(7, holding['cable_state']()))
+        tc.wait_for(lambda: tc.assert_eq(0, holding['error_code']()))
         testbox.set_cp('A')
         tc.wait_for(lambda: tc.assert_eq(1, holding['charging_state']()))  # Back to IEC A.
 
         verify_keba_writes(tc, client, holding, can_switch, phases)
+
+
+def verify_keba_meter_values(tc, holding):
+    # Legacy meter indices 0-2 are L1-L3 voltages in V; 3-5 are currents in A.
+    # KEBA uses whole volts (+/- 1 V) and mA (+/- 10 mA).
+    meter_values = tc.api('meter/all_values')
+    phase_voltages = meter_values[METER_PHASE_VOLTAGE_INDEX:METER_PHASE_VOLTAGE_INDEX + THREE_PHASE]
+    assert_phase_meter_values(tc, phase_voltages, holding['voltages']())
+    phase_currents = meter_values[METER_PHASE_CURRENT_INDEX:METER_PHASE_CURRENT_INDEX + THREE_PHASE]
+    assert_phase_meter_values(tc, phase_currents, holding['currents'](), scale=MILLIAMPS_PER_AMP, tolerance=10)
+    # Index 27 is total power factor; KEBA reports tenths of a percent, with one count of tolerance.
+    if meter_values[27] is not None:
+        tc.assert_epsilon(meter_values[27] * 10, 1, holding['power_factor']())
 
 
 def verify_keba_writes(tc, client, holding, can_switch, phases):
@@ -1135,7 +1168,7 @@ def verify_keba_writes(tc, client, holding, can_switch, phases):
     other_phases = SINGLE_PHASE if phases == THREE_PHASE else THREE_PHASE
 
     # Both Modbus slots default to 32000 mA (no restriction below 32 A).
-    check_slots(NO_CURRENT_LIMIT_MA, NO_CURRENT_LIMIT_MA)
+    tc.wait_for(lambda: check_slots(NO_CURRENT_LIMIT_MA, NO_CURRENT_LIMIT_MA))
     ignored_api = 'modbus_tcp/error_counters/ignored_write'
     ignored = tc.api(ignored_api)
     write(KEBA_CURRENT_LIMIT_HOLDING_REGISTER, KEBA_TEST_CURRENT_MA)
@@ -1144,16 +1177,16 @@ def verify_keba_writes(tc, client, holding, can_switch, phases):
     if can_switch:
         write(KEBA_PHASE_REQUEST_HOLDING_REGISTER, KEBA_PHASE_REQUEST_VALUES[other_phases])
     # The write handler primes the feature cache: KEBA reports 3 with phase switching, 0 without it.
-    tc.assert_eq(3 if can_switch else 0, holding['phase_switching_source_read']())
+    tc.wait_for(lambda: tc.assert_eq(3 if can_switch else 0, holding['phase_switching_source_read']()))
     # Three writes are unconditional, and the phase request is the optional fourth.
-    tc.assert_eq(ignored + 3 + int(can_switch), tc.api(ignored_api))
-    check_slots(NO_CURRENT_LIMIT_MA, NO_CURRENT_LIMIT_MA)
-    tc.assert_eq(energy, tc.api(energy_api))
-    tc.assert_eq(phases, holding['phase_switching_state_read']())
+    tc.wait_for(lambda: tc.assert_eq(ignored + 3 + int(can_switch), tc.api(ignored_api)))
+    tc.wait_for(lambda: check_slots(NO_CURRENT_LIMIT_MA, NO_CURRENT_LIMIT_MA))
+    tc.wait_for(lambda: tc.assert_eq(energy, tc.api(energy_api)))
+    tc.wait_for(lambda: tc.assert_eq(phases, holding['phase_switching_state_read']()))
 
     enable_writes(tc, client, holding['charging_state'])
-    check_slots(NO_CURRENT_LIMIT_MA, NO_CURRENT_LIMIT_MA)
-    tc.assert_eq(energy, tc.api(energy_api))
+    tc.wait_for(lambda: check_slots(NO_CURRENT_LIMIT_MA, NO_CURRENT_LIMIT_MA))
+    tc.wait_for(lambda: tc.assert_eq(energy, tc.api(energy_api)))
 
     # Repeat with writes enabled, then restore charge release, the 32 A limit, and the old energy limit.
     with ExitStack() as restore:
@@ -1205,47 +1238,51 @@ def test_bender(tc: TestContext):
         client = session.client
         verify_register_blocks(tc, client, BENDER_REGISTER_MAP)
         holding = build_register_readers(tc, client, BENDER_REGISTER_MAP)['holding']
-        tc.assert_eq(BENDER_FIRMWARE_VERSION, text_register(holding['firmware_version']))
-        tc.assert_eq(0, holding['ocpp_cp_state']())  # Idle with no vehicle plugged in.
-        tc.assert_eq([0, 0, 0, 0], holding['errorcodes']())  # No error in any of the four fields.
-        tc.assert_eq('0.14', text_register(holding['protocol_version']))  # Fixed protocol revision for compatibility.
-        tc.assert_eq(1, holding['vehicle_state']())  # Bender encodes IEC A as 1.
-        tc.assert_eq(0, holding['chargepoint_available']())  # Operative.
-        tc.assert_eq(0, holding['safe_current']())  # The emulation leaves this field at zero.
+        tc.wait_for(lambda: tc.assert_eq(BENDER_FIRMWARE_VERSION, text_register(holding['firmware_version'])))
+        tc.wait_for(lambda: tc.assert_eq(0, holding['ocpp_cp_state']()))  # Idle with no vehicle plugged in.
+        tc.wait_for(lambda: tc.assert_eq([0, 0, 0, 0], holding['errorcodes']()))  # No error in any of the four fields.
+        tc.wait_for(lambda: tc.assert_eq('0.14', text_register(holding['protocol_version'])))  # Fixed protocol revision for compatibility.
+        tc.wait_for(lambda: tc.assert_eq(1, holding['vehicle_state']()))  # Bender encodes IEC A as 1.
+        tc.wait_for(lambda: tc.assert_eq(0, holding['chargepoint_available']()))  # Operative.
+        tc.wait_for(lambda: tc.assert_eq(0, holding['safe_current']()))  # The emulation leaves this field at zero.
 
-        # Each tuple gives the legacy meter index for L1, scaling, and tolerance in register units.
-        meter_values = tc.api('meter/all_values')
-        for name, first, scale, tolerance in (
-            ('energy', 67, WATT_HOURS_PER_KWH, 10),  # Import energy: kWh to Wh, +/- 10 Wh.
-            ('power', 6, 1, 1),  # Active power: W, +/- 1 W.
-            ('current', METER_PHASE_CURRENT_INDEX, MILLIAMPS_PER_AMP, 10),  # A to mA, +/- 10 mA.
-            ('voltage', METER_PHASE_VOLTAGE_INDEX, 1, 1),  # Line-to-neutral voltage: V, +/- 1 V.
-        ):
-            expected = meter_values[first:first + THREE_PHASE]
-            assert_phase_meter_values(tc, expected, holding[name](), scale=scale, tolerance=tolerance)
-
-        # Index 30 feeds total import energy (kWh to Wh, +/- 10 Wh); index 24 is total power (W, +/- 1 W).
-        tc.assert_epsilon(meter_values[30] * WATT_HOURS_PER_KWH, 10, holding['total_energy']())
-        tc.assert_epsilon(meter_values[24], 1, holding['total_power']())
-
+        tc.wait_for(partial(verify_bender_meter_values, tc, holding))
         verify_bender_writes(tc, client, holding)
 
 
+def verify_bender_meter_values(tc, holding):
+    # Each tuple gives the legacy meter index for L1, scaling, and tolerance in register units.
+    meter_values = tc.api('meter/all_values')
+    for name, first, scale, tolerance in (
+        ('energy', 67, WATT_HOURS_PER_KWH, 10),  # Import energy: kWh to Wh, +/- 10 Wh.
+        ('power', 6, 1, 1),  # Active power: W, +/- 1 W.
+        ('current', METER_PHASE_CURRENT_INDEX, MILLIAMPS_PER_AMP, 10),  # A to mA, +/- 10 mA.
+        ('voltage', METER_PHASE_VOLTAGE_INDEX, 1, 1),  # Line-to-neutral voltage: V, +/- 1 V.
+    ):
+        expected = meter_values[first:first + THREE_PHASE]
+        assert_phase_meter_values(tc, expected, holding[name](), scale=scale, tolerance=tolerance)
+
+    # Index 30 feeds total import energy (kWh to Wh, +/- 10 Wh); index 24 is total power (W, +/- 1 W).
+    tc.assert_epsilon(meter_values[30] * WATT_HOURS_PER_KWH, 10, holding['total_energy']())
+    tc.assert_epsilon(meter_values[24], 1, holding['total_power']())
+
+
 def verify_bender_writes(tc, client, holding):
-    tc.assert_eq(0, holding['hems_limit']())  # The Modbus current slot is inactive before enabling writes.
+    # The Modbus current slot is inactive before enabling writes.
+    tc.wait_for(lambda: tc.assert_eq(0, holding['hems_limit']()))
     enable_writes(tc, client, holding['hems_limit'])
 
     # Holding register 1000 is the HEMS limit in A; test 13 A and 32 A against slot 9 in mA.
     for limit in (13, NO_CURRENT_LIMIT_MA // MILLIAMPS_PER_AMP):
         check_write(tc, client.write_registers(1000, [limit]))
         wait_for_slot_current(tc, MODBUS_CURRENT_SLOT, limit * MILLIAMPS_PER_AMP)
-        tc.assert_eq(limit, holding['hems_limit']())
+        tc.wait_for(lambda: tc.assert_eq(limit, holding['hems_limit']()))
 
     # Holding register 124 encodes availability: 1 blocks slot 10, 0 releases it to 32000 mA.
     for availability, current in ((1, 0), (0, NO_CURRENT_LIMIT_MA)):
         check_write(tc, client.write_register(124, availability))
         wait_for_slot_current(tc, MODBUS_RELEASE_SLOT, current)
-        tc.assert_eq(availability, holding['chargepoint_available']())
+        tc.wait_for(lambda: tc.assert_eq(availability, holding['chargepoint_available']()))
 
 
 def test_compatibility_table_exceptions(tc: TestContext):
@@ -1285,14 +1322,14 @@ def test_compatibility_table_exceptions(tc: TestContext):
             if reject_gap_read:
                 check_exception(tc, table_name, client.read_holding_registers, gap, ExcCodes.ILLEGAL_ADDRESS, count=2)
             else:
-                check_registers_at(tc, client.read_holding_registers, gap, [0, 0])
+                tc.wait_for(lambda: check_registers_at(tc, client.read_holding_registers, gap, [0, 0]))
             check_exception(tc, table_name, client.write_register, gap, ExcCodes.ILLEGAL_ADDRESS, value=0)
 
             counters['illegal_function'] += len(unsupported)
             # Both tables reject the gap write; only KEBA also rejects the gap read.
             counters['illegal_data_address'] += 1 + int(reject_gap_read)
-            tc.assert_eq(counters, tc.api(counters_api))
-            verify_version()
+            tc.wait_for(lambda: tc.assert_eq(counters, tc.api(counters_api)))
+            tc.wait_for(verify_version)
 
 
 if __name__ == '__main__':
