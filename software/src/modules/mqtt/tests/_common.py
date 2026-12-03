@@ -12,7 +12,12 @@ from amqtt.broker import Broker as AmqttBroker
 from amqtt.client import MQTTClient
 from amqtt.mqtt.constants import QOS_0
 
-from software.test_runner.test_context import TestContext
+from software.test_runner.test_context import (
+    TestContext,
+    make_automation_http_trigger as make_http_trigger,
+    make_automation_print_action as make_print_action,
+    make_automation_task as make_task,
+)
 
 
 # Connection-state constants (mirror mqtt/state -> connection_state)
@@ -23,10 +28,7 @@ CONN_ERROR = 3
 
 # Automation type IDs
 TRIGGER_MQTT = 3
-TRIGGER_HTTP = 18
 ACTION_MQTT = 2
-ACTION_PRINT = 1
-HTTP_GET_POST_PUT = 4
 
 
 class TestMQTTBroker: # uses tls when certfile/keyfile are provided
@@ -217,24 +219,6 @@ def make_mqtt_trigger(topic_filter: str, payload: str = "", retain: bool = False
     ]
 
 
-def make_http_trigger(url_suffix: str, method: int = HTTP_GET_POST_PUT, payload: str = "") -> list:
-    return [
-        TRIGGER_HTTP,
-        {
-            "method": method,
-            "url_suffix": url_suffix,
-            "payload": payload,
-        },
-    ]
-
-
-def make_print_action(message: str) -> list:
-    return [
-        ACTION_PRINT,
-        {"message": message},
-    ]
-
-
 def make_mqtt_action(topic: str, payload: str, retain: bool = False, use_prefix: bool = False) -> list:
     return [
         ACTION_MQTT,
@@ -245,14 +229,6 @@ def make_mqtt_action(topic: str, payload: str, retain: bool = False, use_prefix:
             "use_prefix": use_prefix,
         },
     ]
-
-
-def make_task(trigger: list, action: list, delay: int = 0) -> dict:
-    return {
-        "trigger": trigger,
-        "action": action,
-        "delay": delay,
-    }
 
 
 def wait_mqtt_state(tc: TestContext, expected: int, *, timeout: float = 20, after_connection_start: int | None = None) -> None:

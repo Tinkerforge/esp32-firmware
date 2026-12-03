@@ -20,7 +20,6 @@ from software.test_runner.test_context import run_testsuite, TestContext
 from software.src.modules.eebus.tests._common import *
 from software.src.modules.eebus.tests._eebus_peer import (
     EebusPeer, LppEnergyGuard, energy_guard_layout, as_list,
-    ERROR_NO_ERROR, ERROR_COMMAND_REJECTED,
 )
 
 TRIGGER_P9_EEG = 27
@@ -59,14 +58,6 @@ def wait_for_lpp_state(tc: TestContext, state: int, timeout: float = 5.0) -> dic
         tc.assert_eq(state, s["usecase_state"])
         return s
     return tc.wait_for(check, timeout=timeout, poll_delay=0.5)
-
-
-def expect_ack(tc: TestContext, error_number: int):
-    tc.assert_eq(ERROR_NO_ERROR, error_number)
-
-
-def expect_nack(tc: TestContext, error_number: int, expected: int = ERROR_COMMAND_REJECTED):
-    tc.assert_eq(expected, error_number)
 
 
 # ---------------------------------------------------------------------------
@@ -127,16 +118,6 @@ def connect_guard(tc: TestContext):
     lpp.setup()
 
 
-def stop_guard(tc: TestContext, guard: EebusPeer | None):
-    if guard is None:
-        return
-    try:
-        stop_test_peer(tc, guard)
-    except HTTPError:
-        pass  # Already removed, e.g. by a reboot
-    time.sleep(2)  # Let the device remove the bindings of the closed peer
-
-
 def disconnect_guard(tc: TestContext):
     global peer, lpp
     stop_guard(tc, peer)
@@ -157,6 +138,7 @@ def suite_setup(tc: TestContext):
     global removed_peers, original_failsafe, original_automation_config, original_p9_eeg_config
     tc.set_test_timeout(120)
 
+    tc.require_modules('eebus')
     enable_eebus(tc)
     if "lpp" not in tc.api("eebus/usecases"):
         tc.skip("LPP not available on this device")
@@ -207,6 +189,7 @@ def restore_failsafe(tc: TestContext):
 
 
 def suite_teardown(tc: TestContext):
+    tc.require_modules('eebus')
     disconnect_guard(tc)
     if not tc.api("eebus/config")["enable"]:
         set_eebus_enabled(tc, True)

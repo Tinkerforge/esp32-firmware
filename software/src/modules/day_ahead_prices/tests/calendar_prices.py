@@ -6,11 +6,12 @@ import datetime
 from zoneinfo import ZoneInfo
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
-from software.test_runner.test_context import run_testsuite, TestContext
-from software.src.modules.day_ahead_prices.tests._common import make_prices, midnight_today_minutes, SLOTS_PER_DAY, SLOTS_TOTAL
+from software.test_runner.test_context import run_testsuite, TestContext, midnight_today_minutes
+from software.src.modules.day_ahead_prices.tests._common import make_prices, SLOTS_PER_DAY, SLOTS_TOTAL
 
 
 def suite_setup(tc: TestContext):
+    tc.require_modules('day_ahead_prices', 'rtc')
     # Calendar prices are only applied once the clock is synced (needed for the day of week)
     tc.wait_for_clock_synced()
 
@@ -132,6 +133,7 @@ def test_push_plus_calendar(tc: TestContext):
 
 
 def suite_teardown(tc: TestContext):
+    tc.require_modules('day_ahead_prices', 'rtc')
     tc.api('day_ahead_prices/calendar', {'prices': [0] * SLOTS_TOTAL})
 
     config = tc.api('day_ahead_prices/config')

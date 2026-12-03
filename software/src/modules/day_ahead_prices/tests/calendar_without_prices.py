@@ -2,24 +2,15 @@
 
 # Tests for calendar prices
 
-import time
-import requests
-
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from .....test_runner.test_context import TestContext, run_testsuite
-    from ._common import make_prices, midnight_today_minutes, SLOTS_PER_DAY, SLOTS_TOTAL
-else:
-    import tinkerforge_util as tfutil
-    tfutil.create_parent_module(__file__, 'software')
-    from software.test_runner.test_context import run_testsuite, TestContext
-    from software.src.modules.day_ahead_prices.tests._common import make_prices, midnight_today_minutes, SLOTS_PER_DAY, SLOTS_TOTAL
+import tinkerforge_util as tfutil
+tfutil.create_parent_module(__file__, 'software')
+from software.test_runner.test_context import run_testsuite, TestContext, midnight_today_minutes
 
 old_calendar = None
 
 def suite_setup(tc: TestContext):
     global old_calendar
+    tc.require_modules('day_ahead_prices')
     old_calendar = tc.api('day_ahead_prices/calendar')
 
 # Firmwares pre c13bf1a3 did crash when enabling calendar in config

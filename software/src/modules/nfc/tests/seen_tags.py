@@ -10,7 +10,7 @@ from tinkerforge.bricklet_nfc import BrickletNFC
 import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, 'software')
-from software.test_runner.test_context import run_testsuite, TestContext
+from software.test_runner.test_context import run_testsuite, TestContext, random_nfc_tag_id
 from software.test_runner.testbox.warp2 import WARP2TestBox
 from software.test_runner.testbox.warp4 import WARP4TestBox
 
@@ -20,9 +20,7 @@ RESCAN_WINDOW_MS = 2000
 
 
 def suite_setup(tc: TestContext) -> None:
-    modules = tc.api('info/modules')
-    if 'nfc' not in modules or 'evse_common' not in modules:
-        tc.skip('A charger with the NFC module is required')
+    tc.require_modules('nfc', 'evse_common')
 
 
 def wait_for_tag(tc: TestContext, tag_id: str, tag_type: int, *, after: int = 0, timeout: float = 5) -> int:
@@ -46,7 +44,7 @@ def injected_tag_auth_timestamps(tc: TestContext, tag_id: str) -> list[int]:
 
 
 def test_reinjecting_latest_tag_refreshes_timestamp(tc: TestContext) -> None:
-    tag_id = uuid4().bytes[:7].hex(':').upper()
+    tag_id = random_nfc_tag_id()
     seen_at = inject_tag(tc, tag_id)
 
     age = tc.api('nfc/seen_tags/0/last_seen')
@@ -57,10 +55,9 @@ def test_reinjecting_latest_tag_refreshes_timestamp(tc: TestContext) -> None:
 
 
 def test_rapid_rescan_refreshes_history_without_a_new_auth_event(tc: TestContext) -> None:
-    if 'charge_authorization' not in tc.api('info/modules'):
-        tc.skip('Charge authorization history is not available')
+    tc.require_modules('charge_authorization')
 
-    tag_id = uuid4().bytes[:7].hex(':').upper()
+    tag_id = random_nfc_tag_id()
     first_seen_at = inject_tag(tc, tag_id)
     # Give the next scan a distinct millisecond timestamp without leaving the debounce window.
     sleep(0.01)
@@ -75,8 +72,8 @@ def test_rapid_rescan_refreshes_history_without_a_new_auth_event(tc: TestContext
 
 
 def test_reinjecting_older_tag_moves_it_to_front(tc: TestContext) -> None:
-    first_id = uuid4().bytes[:7].hex(':').upper()
-    second_id = uuid4().bytes[:7].hex(':').upper()
+    first_id = random_nfc_tag_id()
+    second_id = random_nfc_tag_id()
 
     first_seen_at = inject_tag(tc, first_id)
     second_seen_at = inject_tag(tc, second_id)
@@ -88,7 +85,7 @@ def test_reinjecting_older_tag_moves_it_to_front(tc: TestContext) -> None:
 
 
 def test_same_uid_with_different_tag_types_has_separate_history_entries(tc: TestContext) -> None:
-    tag_id = uuid4().bytes[:7].hex(':').upper()
+    tag_id = random_nfc_tag_id()
     inject_tag(tc, tag_id, tag_type=BrickletNFC.TAG_TYPE_TYPE2)
     inject_tag(tc, tag_id, tag_type=BrickletNFC.TAG_TYPE_TYPE4)
 
@@ -98,7 +95,7 @@ def test_same_uid_with_different_tag_types_has_separate_history_entries(tc: Test
 
 
 def test_history_keeps_only_the_nine_most_recent_tags(tc: TestContext) -> None:
-    tag_ids = [uuid4().bytes[:7].hex(':').upper() for _ in range(10)]
+    tag_ids = [random_nfc_tag_id() for _ in range(10)]
     for tag_id in tag_ids:
         inject_tag(tc, tag_id)
 
@@ -121,7 +118,7 @@ def test_malformed_tag_ids_are_rejected(tc: TestContext) -> None:
 
 
 def test_empty_tag_id_is_ignored(tc: TestContext) -> None:
-    inject_tag(tc, uuid4().bytes[:7].hex(':').upper())
+    inject_tag(tc, random_nfc_tag_id())
     original_history = tc.api('nfc/seen_tags_at')
 
     tc.api('nfc/inject_tag', {'tag_type': BrickletNFC.TAG_TYPE_TYPE2, 'tag_id': ''})

@@ -18,7 +18,7 @@ from software.test_runner.test_context import run_testsuite, TestContext
 from software.src.modules.eebus.tests._common import *
 from software.src.modules.eebus.tests._eebus_peer import (
     EebusPeer, LpcEnergyGuard, energy_guard_layout,
-    ERROR_NO_ERROR, ERROR_COMMAND_REJECTED, ERROR_BINDING_REQUIRED,
+    ERROR_BINDING_REQUIRED,
 )
 
 peer: EebusPeer | None = None
@@ -56,30 +56,12 @@ def expect_p14a_failsafe(tc: TestContext, failsafe_w: int):
     expect_p14a(tc, failsafe_w < nominal_max_w, failsafe_w)
 
 
-def expect_ack(tc: TestContext, error_number: int):
-    tc.assert_eq(ERROR_NO_ERROR, error_number)
-
-
-def expect_nack(tc: TestContext, error_number: int, expected: int = ERROR_COMMAND_REJECTED):
-    tc.assert_eq(expected, error_number)
-
-
 def connect_guard(tc: TestContext):
     global peer, lpc
     peer = start_test_peer(tc, energy_guard_layout())
     peer.discover()
     lpc = LpcEnergyGuard(peer)
     lpc.setup()
-
-
-def stop_guard(tc: TestContext, guard: EebusPeer | None):
-    if guard is None:
-        return
-    try:
-        stop_test_peer(tc, guard)
-    except HTTPError:
-        pass  # Already removed, e.g. by a reboot
-    time.sleep(2)  # Let the device remove the bindings of the closed peer
 
 
 def disconnect_guard(tc: TestContext):
@@ -104,6 +86,7 @@ def suite_setup(tc: TestContext):
     global removed_peers, p14a_config, original_failsafe
     tc.set_test_timeout(120)
 
+    tc.require_modules('eebus')
     enable_eebus(tc)
     if "lpc" not in tc.api("eebus/usecases"):
         tc.skip("LPC not available on this device")
@@ -149,6 +132,7 @@ def restore_failsafe(tc: TestContext):
 
 
 def suite_teardown(tc: TestContext):
+    tc.require_modules('eebus')
     disconnect_guard(tc)
     restore_failsafe(tc)
     restore_eebus_peers(tc, removed_peers)

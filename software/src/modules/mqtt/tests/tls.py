@@ -95,6 +95,7 @@ def suite_setup(tc: TestContext) -> None:
 
     logging.getLogger("amqtt").setLevel(logging.WARNING)
 
+    tc.require_modules('mqtt', 'automation', 'certs')
     original_mqtt_config = tc.api("mqtt/config")
     original_automation_config = tc.api("automation/config")
 

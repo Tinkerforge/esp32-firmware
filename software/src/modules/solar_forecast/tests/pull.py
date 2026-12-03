@@ -7,6 +7,7 @@
 import json
 import threading
 import time
+from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
@@ -50,7 +51,7 @@ def make_solar_api_response(wh_values: list[int], place: str = "Schloß Holte-St
 
 https_server: TestHTTPSServer | None = None
 skip_reason: str | None = None
-original_config: dict | None = None
+suite_cleanup = ExitStack()
 PROBE_PLACE = "__pull_test_probe__"
 
 def get_server() -> TestHTTPSServer:
@@ -116,18 +117,25 @@ def configure_and_probe(tc: TestContext) -> str | None:
         return None
 
 
-def suite_setup(tc: TestContext):
-    global https_server, skip_reason, original_config
+def disable_forecast(tc: TestContext):
+    config = tc.api('solar_forecast/config')
+    config['enable'] = False
+    tc.api('solar_forecast/config_update', config)
 
+
+def suite_setup(tc: TestContext):
+    global https_server, skip_reason
+
+    tc.require_modules('solar_forecast')
     original_config = tc.api('solar_forecast/config')
-    https_server = tc.create_test_https_server(CERT_ID, 'sf-pull-test')
+    suite_cleanup.callback(tc.api, 'solar_forecast/config_update', original_config)
+    https_server = tc.create_test_https_server(CERT_ID, 'sf-pull-test', cleanup=suite_cleanup)
+    suite_cleanup.callback(disable_forecast, tc)
     place = configure_and_probe(tc)
 
     if place is None:
         # Probe timed out, probably blocked by next_sync_forced
-        config = tc.api('solar_forecast/config')
-        config['enable'] = False
-        tc.api('solar_forecast/config_update', config)
+        disable_forecast(tc)
 
         # Reboot to reset next_sync_forced
         tc.reboot()
@@ -137,9 +145,7 @@ def suite_setup(tc: TestContext):
             raise RuntimeError("Probe fetch failed even after reboot")
 
     # Disable module after successful probe
-    config = tc.api('solar_forecast/config')
-    config['enable'] = False
-    tc.api('solar_forecast/config_update', config)
+    disable_forecast(tc)
 
     if place != PROBE_PLACE:
         skip_reason = f"Firmware uses hardcoded test data (unsigned build)"
@@ -266,19 +272,10 @@ def test_plane_config_change_during_download(tc: TestContext):
 def suite_teardown(tc: TestContext):
     global https_server
 
-    config = tc.api('solar_forecast/config')
-    config['enable'] = False
-    tc.api('solar_forecast/config_update', config)
-
-    if https_server is not None:
-        https_server.stop()
+    try:
+        suite_cleanup.close()
+    finally:
         https_server = None
-
-    tc.api('certs/remove', {'id': CERT_ID})
-
-    # Restore original config
-    if original_config is not None:
-        tc.api('solar_forecast/config_update', original_config)
 
 
 if __name__ == '__main__':

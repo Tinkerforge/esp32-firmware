@@ -5,10 +5,11 @@
 # configures it to pull from local server.
 
 import json
+from contextlib import ExitStack
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
-from software.test_runner.test_context import run_testsuite, TestContext, TestHTTPSServer
-from software.src.modules.temperatures.tests._common import make_temperatures, midnight_today_minutes, TEMP_COUNT
+from software.test_runner.test_context import run_testsuite, TestContext, TestHTTPSServer, midnight_today_minutes
+from software.src.modules.temperatures.tests._common import make_temperatures, TEMP_COUNT
 
 CERT_ID = 6
 
@@ -21,7 +22,7 @@ def set_temperatures(server: TestHTTPSServer, first_date_seconds: int, temperatu
     server.set_response(json.dumps(payload, separators=(",", ":")))
 
 https_server: TestHTTPSServer | None = None
-original_config: dict | None = None
+suite_cleanup = ExitStack()
 
 def get_server() -> TestHTTPSServer:
     assert https_server is not None, "suite_setup must run before tests"
@@ -29,14 +30,16 @@ def get_server() -> TestHTTPSServer:
 
 
 def suite_setup(tc: TestContext):
-    global https_server, original_config
+    global https_server
 
+    tc.require_modules('temperatures', 'rtc')
     # The DUT only pulls once its clock is synced
     tc.wait_for_clock_synced()
 
     original_config = tc.api('temperatures/config')
+    suite_cleanup.callback(tc.api, 'temperatures/config_update', original_config)
 
-    https_server = tc.create_test_https_server(CERT_ID, 'temp-pull-test')
+    https_server = tc.create_test_https_server(CERT_ID, 'temp-pull-test', cleanup=suite_cleanup)
 
     # Configure device for pull mode
     config = tc.api('temperatures/config')
@@ -149,17 +152,10 @@ def test_pull_invalid_json(tc: TestContext):
 def suite_teardown(tc: TestContext):
     global https_server
 
-    # Stop HTTPS server
-    if https_server is not None:
-        https_server.stop()
+    try:
+        suite_cleanup.close()
+    finally:
         https_server = None
-
-    # Remove test cert from the device
-    tc.api('certs/remove', {'id': CERT_ID})
-
-    # Restore original config
-    if original_config is not None:
-        tc.api('temperatures/config_update', original_config)
 
 if __name__ == '__main__':
     run_testsuite(locals())

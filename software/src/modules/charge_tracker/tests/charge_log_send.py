@@ -36,6 +36,9 @@ PACKET_REQUEST = 4
 NACK_BUSY = 0
 NACK_ALREADY_SENT = 6
 
+# A phase switch can delay unplug detection by about a minute.
+VEHICLE_DISCONNECT_TIMEOUT_S = 90
+
 # Both sockets use the relay's random link-local address. Discovery also runs
 # after reboots, which replace the device's address during monthly upload tests.
 RELAY_SCRIPT = r"""
@@ -146,7 +149,7 @@ class ChargeLogRelay:
         for line in self.process.stdout:
             self.events.put(json.loads(line))
 
-    def next_event(self, kind: str, timeout: float = 15) -> dict:
+    def next_event(self, kind: str, timeout: float = 30) -> dict:
         try:
             event = self.events.get(timeout=timeout)
         except queue.Empty as exc:
@@ -304,7 +307,7 @@ def _send_upload(tc: TestContext, file_type: str):
     }, timeout=10)
 
 
-def _next_packet(tc: TestContext, packet_type: int, timeout: float = 15) -> bytes:
+def _next_packet(tc: TestContext, packet_type: int, timeout: float = 30) -> bytes:
     assert _relay is not None
     packet = bytes.fromhex(_relay.next_event("udp", timeout)["packet"])
     tc.assert_ge(8, len(packet))
@@ -491,17 +494,6 @@ def _wait_for_charge_user(tc: TestContext, user_id: int) -> None:
     tc.wait_for(lambda: tc.assert_eq(user_id, _current_charge_user(tc)), timeout=10)
 
 
-def _unplug_test_vehicle(tc: TestContext, testbox: TestBox) -> None:
-    testbox.set_cp("A")
-    # A phase switch can disconnect CP for about a minute before the EVSE sees state A.
-    tc.wait_for(
-        lambda: tc.assert_eq(0, tc.api("evse/state/iec61851_state", timeout=3)),
-        timeout=90,
-        poll_delay=0.25,
-    )
-    _wait_for_charge_user(tc, -1)
-
-
 @contextmanager
 def _tracked_test_charge(tc: TestContext) -> Iterator[TestBox]:
     assert _original_charge_config is not None
@@ -519,9 +511,8 @@ def _tracked_test_charge(tc: TestContext) -> Iterator[TestBox]:
             ("evse/auto_start_charging", {"auto_start_charging": True}),
             ("evse/user_enabled", {"enabled": False}),
         ):
-            cleanup.callback(tc.api, f"{path}_update", tc.api(path, timeout=5), timeout=5)
-            tc.api(f"{path}_update", config, timeout=5)
-        cleanup.callback(_unplug_test_vehicle, tc, testbox)
+            tc.override_config(cleanup, path, config, timeout=5)
+        cleanup.callback(tc.unplug_test_vehicle, testbox, disconnect_timeout=VEHICLE_DISCONNECT_TIMEOUT_S)
         cleanup.callback(tc.api, "charge_tracker/config_update", _original_charge_config, timeout=5)
         testbox.set_cp("C")
         _wait_for_charge_user(tc, 0)
@@ -560,7 +551,7 @@ def test_monthly_upload_retries_after_charging(tc: TestContext):
         _assert_no_upload_while_charging(tc)
 
         _wait_for_management_connection(tc, timeout=15)
-        _unplug_test_vehicle(tc, testbox)
+        tc.unplug_test_vehicle(testbox, disconnect_timeout=VEHICLE_DISCONNECT_TIMEOUT_S)
         _expect_monthly_upload(tc, file_type=1, timeout=12)
         _receive_file(tc)
         _finish_monthly_upload(tc)

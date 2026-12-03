@@ -4,11 +4,12 @@
 
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
-from software.test_runner.test_context import run_testsuite, TestContext
-from software.src.modules.solar_forecast.tests._common import make_forecast, midnight_today_minutes, minutes_since_epoch, FORECAST_COUNT, MAX_FORECAST_SLOTS
+from software.test_runner.test_context import run_testsuite, TestContext, midnight_today_minutes, minutes_since_epoch
+from software.src.modules.solar_forecast.tests._common import make_forecast, FORECAST_COUNT, MAX_FORECAST_SLOTS
 
 
 def suite_setup(tc: TestContext):
+    tc.require_modules('solar_forecast', 'rtc')
     # Pushed data is timestamped with the device clock, which reads 0 until synced
     tc.wait_for_clock_synced()
 
@@ -124,6 +125,7 @@ def test_push_daylight_saving_time(tc: TestContext):
 
 
 def suite_teardown(tc: TestContext):
+    tc.require_modules('solar_forecast', 'rtc')
     plane_cfg = tc.api('solar_forecast/planes/1/config')
     plane_cfg['enable'] = False
     tc.api('solar_forecast/planes/1/config_update', plane_cfg)

@@ -56,6 +56,10 @@ def test_api(tc: TestContext):
 ```
 
 The test context contains assert functions and other helpers.
+Keep helpers used by several firmware modules in `test_context.py`. Use
+`tc.require_modules(...)` to skip when the device does not advertise a required
+module, before setup changes any device state. Keep helpers used only by one
+module in its `tests/_common.py`.
 
 Each test suite file may contain
 

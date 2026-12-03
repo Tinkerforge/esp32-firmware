@@ -35,7 +35,6 @@ MODE_HOME_ASSISTANT = 2
 LANGUAGE_GERMAN = 0
 LANGUAGE_ENGLISH = 1
 
-METER_CLASS_NONE = 0
 METER_CLASS_API = 4
 METER_LOCATION_OTHER = 1
 METER_DISPLAY_NAME = "HA Test"
@@ -246,20 +245,6 @@ def entity_id_of(tc: TestContext, unique_id: str) -> str:
     return entities[unique_id]["entity_id"]
 
 
-def find_free_meter_slot(tc: TestContext) -> int:
-    slot = 0
-    while True:
-        try:
-            cfg = tc.api(f"meters/{slot}/config")
-        except HTTPError as e:
-            if e.code == 404:
-                return -1
-            raise
-        if cfg[0] == METER_CLASS_NONE:
-            return slot
-        slot += 1
-
-
 def ensure_discovery_enabled(tc: TestContext) -> None:
     """Brings the DUT back to the default state of the suite (in case a previous test failed half-way)."""
     mqtt_cfg = tc.api("mqtt/config")
@@ -294,7 +279,8 @@ def suite_setup(tc: TestContext) -> None:
     if not tc.device_type().is_warp() and not tc.device_type().is_wem():
         tc.skip("Unsupported device type")
 
-    meter_slot = find_free_meter_slot(tc)
+    tc.require_modules('mqtt', 'mqtt_auto_discovery', 'meters_api')
+    meter_slot = tc.find_free_meter_slot()
     if meter_slot < 0:
         tc.skip("No free meter slot")
 
@@ -654,7 +640,8 @@ def suite_teardown(tc: TestContext) -> None:
 
     # Disable discovery first: Restoring the MQTT config (and with it the client name) must not
     # announce entities with the test's client name to the original broker.
-    restore("mqtt/auto_discovery_config_update", {"auto_discovery_mode": MODE_DISABLED, "auto_discovery_prefix": DISCOVERY_PREFIX})
+    if original_auto_discovery_config is not None:
+        restore("mqtt/auto_discovery_config_update", {"auto_discovery_mode": MODE_DISABLED, "auto_discovery_prefix": DISCOVERY_PREFIX})
 
     if original_i18n_config is not None:
         restore("system/i18n_config_update", original_i18n_config)

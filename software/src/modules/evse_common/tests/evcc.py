@@ -21,7 +21,6 @@ from software.test_runner.test_context import run_testsuite, TestContext, MeterV
 from software.test_runner.docker_container import docker_skip_reason
 from software.src.modules.evse_common.tests._evcc import Evcc, format_state, DOCKER_IMAGES
 
-METER_CLASS_NONE = 0
 METER_CLASS_EVSE_V2 = 2
 METER_CLASS_API = 4
 METER_LOCATION_CHARGER = 2
@@ -70,20 +69,6 @@ def get_evcc() -> Evcc:
     return evcc
 
 
-def find_free_meter_slot(tc: TestContext) -> int:
-    slot = 0
-    while True:
-        try:
-            cfg = tc.api(f"meters/{slot}/config")
-        except HTTPError as e:
-            if e.code == 404:
-                return -1
-            raise
-        if cfg[0] == METER_CLASS_NONE:
-            return slot
-        slot += 1
-
-
 def wait_loadpoint(tc: TestContext, check, *, timeout: float = EVCC_TIMEOUT) -> dict:
     """Waits until check(loadpoint) does not raise an AssertionError."""
     def fn() -> dict:
@@ -115,12 +100,6 @@ def require_evse(tc: TestContext) -> None:
 def evse_phase_control(tc: TestContext) -> dict:
     state = tc.api("evse/low_level_state")
     return {k: state.get(k) for k in ("phases_current", "phases_requested", "phases_state", "phases_info")}
-
-
-def assert_iec_state(tc: TestContext, iec_state: int) -> None:
-    actual = tc.api("evse/state")["iec61851_state"]
-    if actual != iec_state:
-        raise AssertionError(f"Expected IEC 61851 state {iec_state}, got {actual}. EVSE phase control: {evse_phase_control(tc)}")
 
 
 def evse_meter_voltages(tc: TestContext) -> list[float] | None:
@@ -174,7 +153,7 @@ def wait_phases_settled(tc: TestContext) -> None:
 def connect_vehicle(tc: TestContext, cp: str, iec_state: int) -> None:
     require_evse(tc)
     tc.get_testbox().set_cp(cp)
-    tc.wait_for(lambda: assert_iec_state(tc, iec_state), timeout=10)
+    tc.wait_for_iec_state(iec_state, error_message=lambda: f"EVSE phase control: {evse_phase_control(tc)}")
 
 
 # ---- Suite -------------------------------------------------------------------
@@ -194,7 +173,8 @@ def suite_setup(tc: TestContext) -> None:
     # Without an EVSE (e.g. an ESP32 Ethernet Brick running a charger firmware) the EVSE API exists, but commands have no effect.
     has_evse = bool(tc.api("info/modules").get("evse_common", False))
 
-    meter_slot = find_free_meter_slot(tc)
+    tc.require_modules('meters_api')
+    meter_slot = tc.find_free_meter_slot()
     if meter_slot < 0:
         tc.skip("No free meter slot")
 
@@ -234,7 +214,7 @@ def setup(tc: TestContext) -> None:
 def teardown(tc: TestContext) -> None:
     if has_evse and tc._brickd_host is not None:
         tc.get_testbox().set_cp("A")
-        tc.wait_for(lambda: assert_iec_state(tc, IEC_A), timeout=10)
+        tc.wait_for_iec_state(IEC_A, error_message=lambda: f"EVSE phase control: {evse_phase_control(tc)}")
 
 
 def test_charger_detected(tc: TestContext) -> None:

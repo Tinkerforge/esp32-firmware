@@ -7,10 +7,11 @@
 import json
 import threading
 import time
+from contextlib import ExitStack
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
-from software.test_runner.test_context import run_testsuite, TestContext, TestHTTPSServer
-from software.src.modules.day_ahead_prices.tests._common import make_prices, midnight_today_minutes, SLOTS_TOTAL
+from software.test_runner.test_context import run_testsuite, TestContext, TestHTTPSServer, midnight_today_minutes
+from software.src.modules.day_ahead_prices.tests._common import make_prices, SLOTS_TOTAL
 
 CERT_ID = 7
 
@@ -25,7 +26,7 @@ def set_prices(server: TestHTTPSServer, first_date_seconds: int, prices: list[in
 
 
 https_server: TestHTTPSServer | None = None
-original_config: dict | None = None
+suite_cleanup = ExitStack()
 
 def get_server() -> TestHTTPSServer:
     assert https_server is not None, "suite_setup must run before tests"
@@ -46,14 +47,16 @@ def base_config(tc: TestContext, **overrides) -> dict:
 
 
 def suite_setup(tc: TestContext):
-    global https_server, original_config
+    global https_server
 
+    tc.require_modules('day_ahead_prices', 'rtc')
     # The DUT only pulls once its clock is synced
     tc.wait_for_clock_synced()
 
     original_config = tc.api('day_ahead_prices/config')
+    suite_cleanup.callback(tc.api, 'day_ahead_prices/config_update', original_config)
 
-    https_server = tc.create_test_https_server(CERT_ID, 'dap-pull-test')
+    https_server = tc.create_test_https_server(CERT_ID, 'dap-pull-test', cleanup=suite_cleanup)
 
     # Zero out calendar
     tc.api('day_ahead_prices/calendar', {'prices': [0] * SLOTS_TOTAL})
@@ -260,17 +263,10 @@ def test_config_change_during_download(tc: TestContext):
 def suite_teardown(tc: TestContext):
     global https_server
 
-    # Stop HTTPS server
-    if https_server is not None:
-        https_server.stop()
+    try:
+        suite_cleanup.close()
+    finally:
         https_server = None
-
-    # Remove test cert from the device
-    tc.api('certs/remove', {'id': CERT_ID})
-
-    # Restore original config
-    if original_config is not None:
-        tc.api('day_ahead_prices/config_update', original_config)
 
 if __name__ == '__main__':
     run_testsuite(locals())

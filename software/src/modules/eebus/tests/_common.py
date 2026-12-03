@@ -1,7 +1,10 @@
 import time
+from urllib.error import HTTPError
+
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
-from software.test_runner.test_context import MeterValueID
+from software.src.modules.eebus.tests._eebus_peer import EebusPeer, ERROR_COMMAND_REJECTED, ERROR_NO_ERROR
+from software.test_runner.test_context import MeterValueID, TestContext
 
 METER_CLASS_API = 4
 METER_LOCATION_CHARGER = 2
@@ -152,8 +155,6 @@ def configure_api_meter(tc, slot: int, display_name: str, location: int, value_i
 
 def start_test_peer(tc, layout=None, **kwargs):
     """Creates an EEBUS test peer, registers it as trusted peer of the device and connects to the device."""
-    from software.src.modules.eebus.tests._eebus_peer import EebusPeer
-
     host = tc._esp_host
     if host is None:
         tc.skip("ESP host not passed")
@@ -174,3 +175,22 @@ def stop_test_peer(tc, peer):
         return
     peer.close()
     tc.api("eebus/remove", {"ski": peer.identity.ski})
+
+
+def expect_ack(tc: TestContext, error_number: int) -> None:
+    tc.assert_eq(ERROR_NO_ERROR, error_number)
+
+
+def expect_nack(tc: TestContext, error_number: int, expected: int = ERROR_COMMAND_REJECTED) -> None:
+    tc.assert_eq(expected, error_number)
+
+
+def stop_guard(tc: TestContext, guard: EebusPeer | None) -> None:
+    if guard is None:
+        return
+    try:
+        stop_test_peer(tc, guard)
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+    time.sleep(2)  # Let the device remove the bindings of the closed peer

@@ -1,5 +1,7 @@
 from pathlib import Path
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from contextlib import ExitStack
+from functools import partial
 import hashlib
 import traceback
 import typing
@@ -19,6 +21,7 @@ import time
 import random
 from urllib.error import URLError, HTTPError
 from urllib.request import Request, urlopen, HTTPDigestAuthHandler, build_opener, install_opener
+from uuid import uuid4
 
 import esptool.cmds
 from esptool.targets import ESP32ROM
@@ -65,6 +68,43 @@ class TestSuiteInfo:
     teardown:  TestFn | None = None
 
 type JSON = typing.Mapping[str, JSON] | typing.Sequence[JSON] | str | int | float | bool | None
+
+
+class _IECStateMismatch(AssertionError):
+    pass
+
+
+def _missing_test_modules(modules: Mapping[str, bool], *names: str) -> list[str]:
+    return [name for name in names if not modules.get(name)]
+
+
+def minutes_since_epoch(ts: float | None = None) -> int:
+    return int(time.time() if ts is None else ts) // 60
+
+
+def midnight_today_minutes(ts: float | None = None) -> int:
+    """Return midnight UTC in minutes since the epoch."""
+    minutes_per_day = 24 * 60
+    return minutes_since_epoch(ts) // minutes_per_day * minutes_per_day
+
+
+def random_nfc_tag_id() -> str:
+    return uuid4().bytes[:7].hex(':').upper()
+
+
+AUTOMATION_HTTP_GET_POST_PUT = 4
+
+
+def make_automation_http_trigger(url_suffix: str, method: int = AUTOMATION_HTTP_GET_POST_PUT, payload: str = '') -> list[JSON]:
+    return [18, {'method': method, 'url_suffix': url_suffix, 'payload': payload}]
+
+
+def make_automation_print_action(message: str) -> list[JSON]:
+    return [1, {'message': message}]
+
+
+def make_automation_task(trigger: list[JSON], action: list[JSON], delay: int = 0) -> dict[str, JSON]:
+    return {'trigger': trigger, 'action': action, 'delay': delay}
 
 
 @dataclass
@@ -132,6 +172,14 @@ class TestContext:
 
     def skip(self, reason=""):
         raise TestContext.SkipTestError(reason)
+
+    def require_modules(self, *names: str) -> Mapping[str, bool]:
+        """Skip if any requested module is disabled or absent on the device."""
+        modules = self.api('info/modules')
+        missing = _missing_test_modules(modules, *names)
+        if missing:
+            self.skip(f"Required modules not available: {', '.join(missing)}")
+        return modules
 
     def _to_runner(self, cmd, **kwargs):
         kwargs = dict({"testname": self.testname}, **kwargs)
@@ -531,12 +579,15 @@ class TestContext:
     def fail(self, message: str):
         raise AssertionError(f"Test failure: {message}")
 
-    def wait_for(self, assert_fn: typing.Callable[[], typing.Any], *, timeout: float = 5.0, poll_delay: float = 0.1) -> typing.Any:
+    def wait_for(
+        self, assert_fn: typing.Callable[[], typing.Any], *, timeout: float = 5.0, poll_delay: float = 0.1,
+        format_last_failure: Callable[[AssertionError | None], str] = str,
+    ) -> typing.Any:
         start = time.monotonic()
         end = start + timeout
 
         act = '___assert_fn did not succeed yet___'
-        e: AssertionError = None
+        e: AssertionError | None = None
         while time.monotonic() <= end:
             try:
                 act = assert_fn()
@@ -545,9 +596,51 @@ class TestContext:
                 e = ae
                 time.sleep(poll_delay)
         else:
-            raise AssertionError(f"Timed out while waiting for assert to not fail. Last failure:\n    {"\n    ".join(str(e).splitlines())}")
+            failure = "\n    ".join(format_last_failure(e).splitlines())
+            raise AssertionError(f"Timed out while waiting for assert to not fail. Last failure:\n    {failure}")
 
         return act
+
+    def wait_for_iec_state(
+        self, state: int, *, timeout: float = 10, error_message: str | Callable[[], str] | None = None,
+    ) -> None:
+        """Wait for an IEC 61851 state, appending an optional message on timeout.
+
+        A callable message is evaluated only when the wait times out.
+        """
+        self.require_modules('evse_common')
+        self._wait_for_iec_state(state, timeout, error_message=error_message)
+
+    def _wait_for_iec_state(
+        self, state: int, timeout: float, *, error_message: str | Callable[[], str] | None = None,
+    ) -> None:
+        self.wait_for(
+            partial(self._assert_iec_state, state, detailed_failure=error_message is not None),
+            timeout=timeout,
+            poll_delay=0.25,
+            format_last_failure=str if error_message is None else partial(self._format_iec_state_failure, error_message),
+        )
+
+    def _assert_iec_state(self, state: int, *, detailed_failure: bool) -> None:
+        actual = self.api('evse/state/iec61851_state', timeout=3)
+        if detailed_failure and actual is not None and actual != state:
+            raise _IECStateMismatch(f"Expected IEC 61851 state {state}, got {actual}.")
+        self.assert_eq(state, actual)
+
+    @staticmethod
+    def _format_iec_state_failure(error_message: str | Callable[[], str], error: AssertionError | None) -> str:
+        message = error_message() if callable(error_message) else error_message
+        separator = ' ' if isinstance(error, _IECStateMismatch) else '\n'
+        return f"{error}{separator}{message}"
+
+    def unplug_test_vehicle(self, testbox: TestBox, *, disconnect_timeout: float = 10) -> None:
+        self.require_modules('evse_common', 'charge_tracker')
+        testbox.set_cp('A')
+        self._wait_for_iec_state(0, disconnect_timeout)
+        self.wait_for(
+            lambda: self.assert_eq(-1, self.api('charge_tracker/current_charge/user_id', timeout=3)),
+            timeout=10,
+        )
 
     def wait_for_clock_synced(self, timeout: float = 30) -> dict:
         """Waits until the device clock is synced (e.g. via NTP after a reboot) and returns rtc/time."""
@@ -654,27 +747,37 @@ class TestContext:
         })
         return user_id
 
-    def create_test_https_server(self, cert_id: int, cert_name: str) -> TestHTTPSServer:
+    def create_test_https_server(
+        self, cert_id: int, cert_name: str, *, cleanup: ExitStack | None = None,
+    ) -> TestHTTPSServer:
         """Create an HTTPS test server with auto-generated self-signed cert.
 
         - Generates a self-signed cert for the local IP
         - Starts the HTTPS server
         - Uploads the CA cert to the device
 
-        Call server.stop() and tc.api('certs/remove', {'id': cert_id})
-        in suite_teardown to clean up.
+        Pass a cleanup stack to stop the server and remove the certificate
+        automatically. Otherwise the caller is responsible for both.
         """
+        self.require_modules('certs')
         local_ip = self.get_local_ip()
         ca_pem, key_pem = self.generate_self_signed_cert(local_ip)
 
         server = TestHTTPSServer(ca_pem, key_pem, local_ip)
         server.start()
 
-        self.api('certs/add', {
-            'id': cert_id,
-            'name': cert_name,
-            'cert': ca_pem,
-        })
+        with ExitStack() as startup:
+            startup.callback(server.stop)
+            self.api('certs/add', {
+                'id': cert_id,
+                'name': cert_name,
+                'cert': ca_pem,
+            })
+            startup.pop_all()
+
+        if cleanup is not None:
+            cleanup.callback(self.api, 'certs/remove', {'id': cert_id})
+            cleanup.callback(server.stop)
 
         return server
 
@@ -703,6 +806,15 @@ class TestContext:
         for api, payload in self._to_restore.items():
             self.api(api, payload)
 
+    def override_config(
+        self, cleanup: ExitStack, path: str, changes: Mapping[str, JSON], *, timeout: float = 120,
+    ) -> None:
+        """Apply changes and restore the original config when the cleanup stack exits."""
+        original = self.api(path, timeout=timeout)
+        update_path = f'{path}_update'
+        cleanup.callback(self.api, update_path, original, timeout=timeout)
+        self.api(update_path, {**original, **changes}, timeout=timeout)
+
     def find_free_port(self, start: int) -> int:
         """Return *start* if it is available, otherwise increment until a free port is found."""
         for port in range(start, start + 100):
@@ -713,6 +825,22 @@ class TestContext:
             except OSError:
                 continue
         raise RuntimeError(f"No free TCP port found in range {start}..{start + 99}")
+
+    def find_free_meter_slot(self) -> int:
+        """Return the first unused meter slot, or -1 if all slots are occupied."""
+        self.require_modules('meters')
+        meter_class_none = 0
+        slot = 0
+        while True:
+            try:
+                config = self.api(f'meters/{slot}/config')
+            except HTTPError as error:
+                if error.code == 404:
+                    return -1
+                raise
+            if config[0] == meter_class_none:
+                return slot
+            slot += 1
 
     def debug_fs_enabled(self):
         if self._debug_fs_enabled is None:

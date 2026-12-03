@@ -61,6 +61,7 @@ def suite_setup(tc: TestContext) -> None:
     # Suppress noisy amqtt logging
     logging.getLogger("amqtt").setLevel(logging.WARNING)
 
+    tc.require_modules('mqtt', 'automation')
     original_mqtt_config = tc.api("mqtt/config")
     original_automation_config = tc.api("automation/config")
 
