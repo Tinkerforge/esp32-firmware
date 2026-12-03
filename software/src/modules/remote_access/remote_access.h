@@ -135,7 +135,13 @@ private:
                                const String *auth_token,
                                const String &email,
                                bool is_service_token);
-    void run_request_with_next_stage(const String &url, esp_http_client_method_t method, const char *body, size_t body_size, const Config &next_config, std::function<void(const Config &config)> &&next_stage);
+    void run_request_with_next_stage(const String &url,
+                                     esp_http_client_method_t method,
+                                     const char *body,
+                                     size_t body_size,
+                                     const Config &next_config,
+                                     std::function<void(const Config &config)> &&next_stage,
+                                     int wrong_credentials_status = 0);
     void get_login_salt(const Config &user_config);
     void parse_login_salt();
     void get_secret(const Config &user_config);

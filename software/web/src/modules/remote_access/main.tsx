@@ -308,6 +308,17 @@ export class RemoteAccess extends ConfigComponent<
         return loginPromise;
     }
 
+    showLoginFailure(err: unknown) {
+        console.error("Failed to log in:", err);
+        util.add_alert(
+            "registration",
+            "danger",
+            () => __("remote_access.content.login_failed"),
+            () => err instanceof Error ? err.message : String(err),
+        );
+        this.setState({ status_modal_string: "" });
+    }
+
     async runRegistration(
         cfg: util.NoExtraProperties<API.getType["remote_access/register"]>,
     ) {
@@ -389,38 +400,7 @@ export class RemoteAccess extends ConfigComponent<
             try {
                 loginSalt = await this.get_login_salt(cfg);
             } catch (err) {
-                console.error(err);
-
-                // scrape the status code from the error message and only display wrong username or password in case it
-                // really is an authorization error.
-                const errString = err as string;
-                const errCode = errString.substring(
-                    errString.lastIndexOf(" ") + 1,
-                );
-                if (errCode === "400") {
-                    util.add_alert(
-                        "registration",
-                        "danger",
-                        () => __("remote_access.content.login_failed"),
-                        () => __("remote_access.content.wrong_credentials"),
-                    );
-                } else if (errCode === "10") {
-                    util.add_alert(
-                        "registration",
-                        "danger",
-                        () => __("remote_access.script.http_client_error_10"),
-                        () => "",
-                    );
-                } else {
-                    util.add_alert(
-                        "registration",
-                        "danger",
-                        () => __("remote_access.content.login_failed"),
-                        () => errString,
-                    );
-                }
-                this.setState({ status_modal_string: "" });
-                this.setState({ status_modal_string: "" });
+                this.showLoginFailure(err);
                 return;
             }
 
@@ -445,37 +425,7 @@ export class RemoteAccess extends ConfigComponent<
                     secret_key: "",
                 });
             } catch (err) {
-                console.error(`Failed to login: ${err}`);
-
-                // scrape the status code from the error message and only display wrong username or password in case it
-                // really is an authorization error.
-                const errString = err as string;
-                const errCode = errString.substring(
-                    errString.lastIndexOf(" ") + 1,
-                );
-                if (errCode === "401") {
-                    util.add_alert(
-                        "registration",
-                        "danger",
-                        () => __("remote_access.content.login_failed"),
-                        () => __("remote_access.content.wrong_credentials"),
-                    );
-                } else if (errCode === "10") {
-                    util.add_alert(
-                        "registration",
-                        "danger",
-                        () => __("remote_access.script.http_client_error_10"),
-                        () => "",
-                    );
-                } else {
-                    util.add_alert(
-                        "registration",
-                        "danger",
-                        () => __("remote_access.content.login_failed"),
-                        () => errString,
-                    );
-                }
-                this.setState({ status_modal_string: "" });
+                this.showLoginFailure(err);
                 return;
             }
 
@@ -588,14 +538,7 @@ export class RemoteAccess extends ConfigComponent<
             try {
                 loginSalt = await this.get_login_salt(cfg);
             } catch (err) {
-                console.error(err);
-                util.add_alert(
-                    "registration",
-                    "danger",
-                    () => "Failed to login:",
-                    () => "Wrong user or password",
-                );
-                this.setState({ status_modal_string: "" });
+                this.showLoginFailure(err);
                 return;
             }
 
@@ -618,37 +561,7 @@ export class RemoteAccess extends ConfigComponent<
                     secret_key: "",
                 });
             } catch (err) {
-                console.error(`Failed to login: ${err}`);
-
-                // scrape the status code from the error message and only display wrong username or password in case it
-                // really is an authorization error.
-                const errString = err as string;
-                const errCode = errString.substring(
-                    errString.lastIndexOf(" ") + 1,
-                );
-                if (errCode === "401") {
-                    util.add_alert(
-                        "registration",
-                        "danger",
-                        () => __("remote_access.content.login_failed"),
-                        () => __("remote_access.content.wrong_credentials"),
-                    );
-                } else if (errCode === "10") {
-                    util.add_alert(
-                        "registration",
-                        "danger",
-                        () => __("remote_access.script.http_client_error_10"),
-                        () => "",
-                    );
-                } else {
-                    util.add_alert(
-                        "registration",
-                        "danger",
-                        () => __("remote_access.content.login_failed"),
-                        () => errString,
-                    );
-                }
-                this.setState({ status_modal_string: "" });
+                this.showLoginFailure(err);
                 return;
             }
 

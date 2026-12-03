@@ -88,7 +88,7 @@ static constexpr size_t KEY_SIZE = 3 * WG_KEY_LENGTH;
 static const char FLICKR_BASE58_ALPHABET[] = "123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
 #endif
 
-// HTTP error messages are sent to the frontend as translation keys under the
+// HTTP error messages are sent to the frontend as translation keys, usually under the
 // "remote_access.script.error." namespace. The frontend substitutes them using
 // its translation mechanism so the same code path produces a localized error.
 #define ERR_KEY(name) "remote_access.script.error." name
@@ -1942,10 +1942,11 @@ void RemoteAccess::run_request_with_next_stage(const String &url,
                                                const char *body,
                                                size_t body_size,
                                                const Config &next_config,
-                                               std::function<void(const Config &config)> &&next_stage)
+                                               std::function<void(const Config &config)> &&next_stage,
+                                               int wrong_credentials_status)
 {
     response_body.clear();
-    std::function<void(AsyncHTTPSClientEvent * event)> callback = [this, next_stage, next_config, url](AsyncHTTPSClientEvent *event) {
+    std::function<void(AsyncHTTPSClientEvent *event)> callback = [this, next_stage, next_config, url, wrong_credentials_status](AsyncHTTPSClientEvent *event) {
         switch (event->type) {
             case AsyncHTTPSClientEventType::Error:
                 switch (event->error) {
@@ -1957,6 +1958,8 @@ void RemoteAccess::run_request_with_next_stage(const String &url,
                                 this->management_request_failed = true;
                                 logger.printfln("Management request failed with HTTP-Error-Code %i", event->error_http_status);
                             }
+                        } else if (wrong_credentials_status != 0 && event->error_http_status == wrong_credentials_status) {
+                            update_registration_state(RegistrationState::Error, String("remote_access.content.wrong_credentials"));
                         } else {
                             // Translate the upstream HTTP status code into a translation
                             // key so the frontend can render a localized message. The raw
@@ -1997,12 +2000,7 @@ void RemoteAccess::run_request_with_next_stage(const String &url,
                     case AsyncHTTPSClientError::HTTPClientError:
                     default:
                         if (strstr(url.c_str(), "/management") != nullptr) {
-                            if (event->error == AsyncHTTPSClientError::HTTPClientError && event->error_http_client == ESP_ERR_NOT_SUPPORTED) {
-                                // A 401 without a supported authentication header can emit HTTPError
-                                // before returning ESP_ERR_NOT_SUPPORTED. Handle it even if that
-                                // earlier event or a previous request already set management_request_failed.
-                                this->management_auth_fail();
-                            } else if (!this->management_request_failed) {
+                            if (!this->management_request_failed) {
                                 this->management_request_failed = true;
                                 logger.printfln("Management request failed with internal error: %s (%u)", translate_error(event), static_cast<uint8_t>(event->error));
                             }
@@ -2068,7 +2066,7 @@ void RemoteAccess::get_login_salt(const Config &user_config)
     https_client = std::unique_ptr<AsyncHTTPSClient>{new AsyncHTTPSClient(true)};
     run_request_with_next_stage(url, HTTP_METHOD_GET, nullptr, 0, user_config, [this](const Config &/*cfg*/) {
         this->parse_login_salt();
-    });
+    }, 400);
 }
 
 void RemoteAccess::parse_login_salt()
@@ -2126,7 +2124,7 @@ void RemoteAccess::login(const Config &user_config, const String &login_key)
     run_request_with_next_stage(url, HTTP_METHOD_POST, body.c_str(), body.length(), user_config, [this](const Config &/*cfg*/) {
         update_registration_state(RegistrationState::Success);
         response_body.clear();
-    });
+    }, 401);
 }
 
 void RemoteAccess::get_secret(const Config &user_config)

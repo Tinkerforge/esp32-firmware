@@ -71,6 +71,12 @@ esp_err_t AsyncHTTPSClient::event_handler(esp_http_client_event_t *event)
 
     switch (event->event_id) {
     case HTTP_EVENT_ERROR:
+        if (esp_http_client_get_status_code(event->client) == 401) {
+            // ESP-IDF can report a 401 without a supported authentication
+            // challenge as a client error. Report the HTTP status after perform().
+            break;
+        }
+
         async_event.type = AsyncHTTPSClientEventType::Error;
         async_event.error = AsyncHTTPSClientError::HTTPError;
         async_event.error_http_client = ESP_OK;
@@ -302,19 +308,20 @@ void AsyncHTTPSClient::fetch(const char *url, int cert_id, esp_http_client_metho
             async_event.type = AsyncHTTPSClientEventType::Aborted;
             this->callback(&async_event);
         }
-        else if (no_response) {
-            error_abort(AsyncHTTPSClientError::Timeout);
-        }
-        else if (short_read) {
-            error_abort(AsyncHTTPSClientError::ShortRead);
-        }
-        else if (err != ESP_OK) {
-            error_abort(AsyncHTTPSClientError::HTTPClientError, err);
-        }
         else if (in_progress) {
-            AsyncHTTPSClientEvent async_event;
-            async_event.type = AsyncHTTPSClientEventType::Finished;
-            this->callback(&async_event);
+            if (no_response) {
+                error_abort(AsyncHTTPSClientError::Timeout);
+            } else if (esp_http_client_get_status_code(http_client) == 401) {
+                error_abort(AsyncHTTPSClientError::HTTPStatusError, ESP_OK, 401);
+            } else if (short_read) {
+                error_abort(AsyncHTTPSClientError::ShortRead);
+            } else if (err != ESP_OK) {
+                error_abort(AsyncHTTPSClientError::HTTPClientError, err);
+            } else {
+                AsyncHTTPSClientEvent async_event;
+                async_event.type = AsyncHTTPSClientEventType::Finished;
+                this->callback(&async_event);
+            }
         }
 
         clear();

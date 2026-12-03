@@ -1209,9 +1209,7 @@ def _clear_service_token_registration(tc: TestContext) -> None:
                          it; if the device was previously registered against
                          the local mock relay (as happens when service-token
                          tests run after a full_registration test in the same
-                         suite) the production relay returns 401, which the
-                         firmware surfaces as "ESP_ERR_NOT_SUPPORTED
-                         (error code 10)".
+                         suite) the production relay returns HTTP 401.
 
     To get the device into the empty-users[] state, remove every user. The
     last removal fires /api/selfdestruct. Point the device at the local mock
@@ -1426,6 +1424,31 @@ def test_auth_failure_disables_module(tc: TestContext) -> None:
 
     # All connections should remain disconnected
     _assert_all_disconnected(tc)
+
+
+def test_password_login_error_messages(tc: TestContext) -> None:
+    """Distinguish rejected credentials from other relay errors."""
+    config = _make_config_update(tc, enable=False)
+    wrong_credentials = "remote_access.content.wrong_credentials"
+
+    def expect_error(endpoint: str, payload: dict, status: int, body: str, message: str) -> None:
+        _server.set_response(body, status=status)
+        tc.api("remote_access/reset_registration_state", {}, timeout=5)
+        tc.api(f"remote_access/{endpoint}", payload, timeout=5)
+        tc.wait_for(
+            lambda: tc.assert_eq(
+                {"state": REG_STATE_ERROR, "message": message},
+                _get_registration_state(tc),
+            ),
+            timeout=10,
+        )
+
+    expect_error("get_login_salt", config, 400, '{"error":"unknown account"}', wrong_credentials)
+
+    login = {"config": config, "login_key": base64.b64encode(bytes(24)).decode()}
+    expect_error("login", login, 401, '{"error":"wrong credentials"}', wrong_credentials)
+    expect_error("login", login, 401, "", wrong_credentials)
+    expect_error("login", login, 500, '{"error":"server error"}', "remote_access.script.error.received_status_code\n500")
 
 
 def test_server_error_retries(tc: TestContext) -> None:
