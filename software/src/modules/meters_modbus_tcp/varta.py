@@ -95,19 +95,19 @@ specs = [
                 'scale_factor': -1.0,
             },
             {
-                'name': 'Undocumented 1',  # this value is undocumented, but testing showed that it can be read without error
+                'name': 'Undocumented 1',  # this value is undocumented, but testing showed that it can be read without error, if it is read in between documented values
                 'value_id': 'VALUE_ID_GAP_FILLER',
                 'start_address': 1079,
                 'value_type': 'U16',
             },
             {
-                'name': 'Undocumented 2',  # this value is undocumented, but testing showed that it can be read without error
+                'name': 'Undocumented 2',  # this value is undocumented, but testing showed that it can be read without error, if it is read in between documented values
                 'value_id': 'VALUE_ID_GAP_FILLER',
                 'start_address': 1080,
                 'value_type': 'U16',
             },
             {
-                'name': 'Undocumented 3',  # this value is undocumented, but testing showed that it can be read without error
+                'name': 'Undocumented 3',  # this value is undocumented, but testing showed that it can be read without error, if it is read in between documented values
                 'value_id': 'VALUE_ID_GAP_FILLER',
                 'start_address': 1081,
                 'value_type': 'U16',
