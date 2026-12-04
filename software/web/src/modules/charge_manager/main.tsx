@@ -113,6 +113,10 @@ type AuthInfo = ChargeAuth & {seen_at_str: string, charger_name: string}
 
 export const auth_info = computed<AuthInfo[]>(() => {
     const cfg = API.get("charge_manager/config");
+
+    if (!cfg.enable_central_management)
+        return [];
+
     const len = cfg.chargers.length;
     const boot_up = new Date().valueOf() - peek(API.get("info/keep_alive"), "uptime");
 
@@ -791,16 +795,18 @@ export class ChargeManagerStatus extends Component<{}, ChargeManagerStatusState>
         const uptime = API.get("info/keep_alive").uptime;
 //#ifn OPTIONS_PRODUCT_ID_IS_WARP
         const users = API.get("users/config").users;
-        const central_auth_enabled = state.config.enable_central_management;
 //#endif
+        const central_auth_enabled = state.config.enable_central_management;
 
         let cards = state.state.chargers.map((c, i) => {
             let ev_name = null;
 
 //#if MODULE_EV_AVAILABLE
-            const ev_auth = (API.get_unchecked(`charge_manager/chargers/${i}/auth_info`) as ChargeAuth[]).find(x => x.auth_info[0] == CMAuthType.EV || x.auth_info[0] == CMAuthType.InjectedEV)
-            if (ev_auth !== undefined)
-                ev_name = get_ev_name((ev_auth.auth_info[1] as any).mac)
+            if (central_auth_enabled) {
+                const ev_auth = (API.get_unchecked(`charge_manager/chargers/${i}/auth_info`) as ChargeAuth[]).find(x => x.auth_info[0] == CMAuthType.EV || x.auth_info[0] == CMAuthType.InjectedEV)
+                if (ev_auth !== undefined)
+                    ev_name = get_ev_name((ev_auth.auth_info[1] as any).mac)
+            }
 //#endif
 
             return <CMStatusCharger
