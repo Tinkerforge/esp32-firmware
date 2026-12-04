@@ -403,8 +403,8 @@ em270_and_em280_meter_values = [
     {
         'name': 'PF Sum [0.001]',
         'value_id': 'PowerFactorLSumDirectional',
-        'start_address': 0x31,
-        'value_type': 'S16',
+        'start_address': 0x24,
+        'value_type': 'S32LE',
         'scale_factor': 0.001,
     },
 ]
