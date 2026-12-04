@@ -199,13 +199,6 @@ specs = [
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
             },
-            {
-                'name': 'Power factor [0.0001]',
-                'value_id': 'PowerFactorLSum',
-                'start_address': 3161,
-                'value_type': 'U16',
-                'scale_factor': 0.0001,
-            },
         ],
     },
     {
