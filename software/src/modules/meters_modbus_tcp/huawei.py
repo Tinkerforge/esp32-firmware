@@ -1369,7 +1369,7 @@ specs = [
             },
             {
                 'name': 'Negative active electricity [0.01 kWh]',
-                'value_id': 'EnergyActiveLSumImport',  # FIXME: direction?
+                'value_id': 'EnergyActiveLSumExport',
                 'start_address': 32349,
                 'value_type': 'S64BE',
                 'scale_factor': 0.01,
@@ -1383,7 +1383,7 @@ specs = [
             },
             {
                 'name': 'Positive active electricity [0.01 kWh]',
-                'value_id': 'EnergyActiveLSumExport',  # FIXME: direction?
+                'value_id': 'EnergyActiveLSumImport',
                 'start_address': 32357,
                 'value_type': 'S64BE',
                 'scale_factor': 0.01,
