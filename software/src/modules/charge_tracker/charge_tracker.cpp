@@ -2792,6 +2792,8 @@ struct SubtotalStats {
     double charged;
     uint32_t cost_cents;
     uint32_t charges;
+    uint32_t last_seen_charge_end;
+    bool disambiguate;
 
     void add(const ChargeStart &cs, const ChargeEnd &ce, uint32_t electricity_price) {
         ++charges;
@@ -2800,6 +2802,8 @@ struct SubtotalStats {
         if (charged_invalid(cs, ce)) {
             return;
         }
+
+        last_seen_charge_end = std::max(last_seen_charge_end, cs.timestamp_minutes + (ce.charge_duration / 60));
 
         const float kwh = ce.meter_end - cs.meter_start;
         charged += kwh;
@@ -2864,6 +2868,7 @@ struct SubtotalList {
             capacity = new_capacity;
         }
 
+        // TODO: technically we have to use placement-new here, or use new[] above.
         items[count] = Subtotal{};
         items[count].id = id;
         last = count;
@@ -2927,8 +2932,11 @@ struct PDFStats {
             char name_b[DISPLAY_NAME_LENGTH + 4];
             params->display_name_cache[a.id].get(name_a);
             params->display_name_cache[b.id].get(name_b);
-            int cmp = strcasecmp(name_a, name_b);
-            return (cmp != 0) ? (cmp < 0) : (a.id < b.id);
+            int cmp = strncmp(name_a, name_b, std::size(name_a));
+            if (cmp != 0)
+                return cmp < 0;
+
+            return a.stats.last_seen_charge_end < b.stats.last_seen_charge_end;
         });
 
         std::sort(chargers.items, chargers.items + chargers.count, [params](const Subtotal &a, const Subtotal &b) {
@@ -2936,9 +2944,42 @@ struct PDFStats {
             char name_b[DISPLAY_NAME_LENGTH + 4];
             params->get_charger_display_name(a.id, name_a);
             params->get_charger_display_name(b.id, name_b);
-            int cmp = strcasecmp(name_a, name_b);
-            return (cmp != 0) ? (cmp < 0) : (a.id < b.id);
+            int cmp = strcmp(name_a, name_b);
+            if (cmp != 0)
+                return cmp < 0;
+
+            return a.stats.last_seen_charge_end < b.stats.last_seen_charge_end;
         });
+    }
+
+    void ensure_unique_display_names(const GenerationParams *params) {
+        for (size_t i = 0; i < users.count - 1; ++i) {
+            char name_a[DISPLAY_NAME_LENGTH + 4];
+            char name_b[DISPLAY_NAME_LENGTH + 4];
+            params->display_name_cache[users.items[i + 0].id].get(name_a);
+            params->display_name_cache[users.items[i + 1].id].get(name_b);
+
+            // We've sorted users with identical names by the last_seen_charge_end timestamp.
+            // Every user with the same name except for the last needs disambiguation.
+            if (strncmp(name_a, name_b, std::size(name_a)) == 0) {
+                users.items[i + 0].stats.disambiguate = true;
+                users.items[i + 1].stats.disambiguate = false;
+            }
+        }
+
+        for (size_t i = 0; i < chargers.count - 1; ++i) {
+            char name_a[DISPLAY_NAME_LENGTH + 4];
+            char name_b[DISPLAY_NAME_LENGTH + 4];
+            params->get_charger_display_name(chargers.items[i + 0].id, name_a);
+            params->get_charger_display_name(chargers.items[i + 1].id, name_b);
+
+            // We've sorted chargers with identical names by the last_seen_charge_end timestamp.
+            // Every charger with the same name except for the last needs disambiguation.
+            if (strncmp(name_a, name_b, std::size(name_a)) == 0) {
+                chargers.items[i + 0].stats.disambiguate = true;
+                chargers.items[i + 1].stats.disambiguate = false;
+            }
+        }
     }
 };
 
@@ -2979,8 +3020,22 @@ static void subtotal_row_to_cells(char *buf, const char *name, const SubtotalSta
 
     const size_t name_len = std::min(strlen(name), static_cast<size_t>(DISPLAY_NAME_LENGTH + 3));
     memcpy(head, name, name_len);
-    head[name_len] = '\0';
-    head += name_len + 1;
+    head += name_len;
+
+    if (s.disambiguate) {
+        if (s.last_seen_charge_end != 0) {
+            const char *prefix = params->language == Language::English ? " to " : " bis ";
+            size_t prefix_len = strlen(prefix);
+            memcpy(head, prefix, prefix_len);
+            head += prefix_len;
+
+            head += timestamp_min_to_date_string(head, s.last_seen_charge_end, params->language);
+
+        }
+    }
+
+    *head = '\0';
+    ++head;
 
     head += 1 + format_number(head, s.charges, 0, lang);
     format_duration_sum(head, s.duration_s);
@@ -3302,6 +3357,7 @@ search_done:
 #endif
 
     stats.sort(params);
+    stats.ensure_unique_display_names(params);
 
     PDFReport report;
     build_pdf_report(report, *texts, params);
