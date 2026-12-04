@@ -226,7 +226,7 @@ specs = [
                 'name': 'Grid frequency [0.01 Hz]',
                 'value_id': 'FrequencyLAvg',
                 'start_address': 37118,
-                'value_type': 'U16',
+                'value_type': 'S16',
                 'scale_factor': 0.01,
             },
             {
@@ -485,7 +485,7 @@ specs = [
                 'name': 'PV1 voltage [0.1 V]',
                 'value_id': 'VoltagePV1',
                 'start_address': 32016,
-                'value_type': 'U16',
+                'value_type': 'S16',
                 'scale_factor': 0.1,
                 'variants': ['1 String', '2 Strings', '3 Strings', '4 Strings', '5 Strings', '6 Strings', '7 Strings', '8 Strings', '9 Strings'],
             },
