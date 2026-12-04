@@ -133,6 +133,7 @@ type UsersConfig = Omit<API.getType["users/config"], "users"> & {
 
 interface UsersState {
     userSlotEnabled: boolean;
+    showUserSlotInvalidFeedback: boolean;
     nfcDeadtime: number;
 
     editUser: User;
@@ -817,7 +818,7 @@ export class Users extends ConfigComponent<"users/config", {}, UsersState> {
                                 checked={user_slot_allowed && state.userSlotEnabled}
                                 disabled={!user_slot_allowed}
                                 className={
-                                    !user_slot_allowed && state.userSlotEnabled
+                                    (!user_slot_allowed && state.userSlotEnabled) || state.showUserSlotInvalidFeedback
                                         ? "is-invalid"
                                         : ""
                                 }
@@ -995,6 +996,10 @@ export class Users extends ConfigComponent<"users/config", {}, UsersState> {
                                     },
                                     onRemoveClick: async () => {
                                         await remove_user(user.id);
+                                        if (API.get("users/config").users.filter(x => x.id != user.id && x.id != 0 /*anonymous*/).length == 0) {
+                                            await API.save("evse/user_enabled", { enabled: false });
+                                            this.setState({showUserSlotInvalidFeedback: true});
+                                        }
                                         return true;
                                     },
                                 };
@@ -1101,6 +1106,7 @@ export class Users extends ConfigComponent<"users/config", {}, UsersState> {
                                 }
 
                                 await add_user(state.editUser);
+                                this.setState({showUserSlotInvalidFeedback: false});
 
                                 //#if MODULE_NFC_AVAILABLE
                                 let nfc_config = API.get("nfc/config")
