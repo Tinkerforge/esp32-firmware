@@ -657,9 +657,6 @@ static bool update_authentication(
 }
 
 static void update_uid(uint8_t client_id, cm_state_v1 *v1, Config *config, ChargerState &target) {
-    if (client_id >= config->get("chargers")->count())
-        return;
-
     // Populate and save UID if not yet stored for this charger
     if (config->get("chargers")->get(client_id)->get("uid")->asUint() == 0 && v1->esp32_uid != 0) {
         config->get("chargers")->get(client_id)->get("uid")->updateUint(v1->esp32_uid);
