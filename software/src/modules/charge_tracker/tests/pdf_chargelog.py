@@ -386,6 +386,7 @@ def entry_is_empty(e: ChargeLogEntry) -> bool:
 class ExpectedCharge:
     entry: ChargeLogEntry
     charger: str  # Display name of the charger
+    charger_uid: int = 0
 
 
 # --- Formatting as done by the firmware ---
@@ -667,8 +668,26 @@ def set_electricity_price(tc: TestContext, price: int):
     tc.api('charge_tracker/config_update', config)
 
 
+def firmware_tz_rule(key: str) -> str:
+    # The POSIX TZ rule of the time zone as stored in the firmware's time zone table.
+    source = (Path(__file__).resolve().parents[2] / 'ntp' / 'timezones.c').read_text(encoding='utf-8')
+    tables = {}
+    for name, keys, vals in re.findall(r'(\w+)_keys\[\] = \{(.*?)\};\s*static const TableValue \1_vals\[\] = \{(.*?)\};', source, re.S):
+        tables[name] = dict(zip(re.findall(r'"([^"]*)"', keys), re.findall(r'\{(?:true|false), \{(?:"([^"]*)"|\.sub_table=&(\w+))\}\}', vals)))
+
+    table = 'global'
+    for part in key.split('/'):
+        rule, table = tables[table][part]
+    return rule
+
+
 def device_tz(tc: TestContext) -> ZoneInfo:
-    return ZoneInfo(tc.api('ntp/config')['timezone'])
+    # The firmware applies the POSIX TZ rule of the time zone to all timestamps, also to those before the rule was introduced.
+    # Build a zone without transitions that only consists of this rule.
+    key = tc.api('ntp/config')['timezone']
+    header = b'TZif2' + bytes(15) + struct.pack('>6l', 0, 0, 0, 0, 1, 4)
+    data = struct.pack('>lBB', 0, 0, 0) + b'UTC\0'
+    return ZoneInfo.from_file(io.BytesIO(header + data + header + data + b'\n' + firmware_tz_rule(key).encode() + b'\n'), key)
 
 
 def local_min(tz: ZoneInfo, *args) -> int:
@@ -721,14 +740,14 @@ def make_entries(tz: ZoneInfo, count: int, *, unknown_start=True, empty=True, in
     return entries
 
 
-def expected(entries: list[ChargeLogEntry], charger: str, filter_empty: bool = True) -> list[ExpectedCharge]:
-    return [ExpectedCharge(e, charger) for e in entries if not (filter_empty and entry_is_empty(e))]
+def expected(entries: list[ChargeLogEntry], charger: str, filter_empty: bool = True, charger_uid: int = 0) -> list[ExpectedCharge]:
+    return [ExpectedCharge(e, charger, charger_uid) for e in entries if not (filter_empty and entry_is_empty(e))]
 
 
 # --- Verification ---
 
 def verify_charges(tc: TestContext, parsed: ParsedPDF, charges: list[ExpectedCharge], tz: ZoneInfo, lang: Language,
-                   price: int, users: dict[int, str], check_times: bool = True):
+                   price: int, users: dict[int, str]):
     tc.assert_eq(len(charges), len(parsed.charges))
 
     for number, (row, c) in enumerate(zip(parsed.charges, charges), start=1):
@@ -738,10 +757,9 @@ def verify_charges(tc: TestContext, parsed: ParsedPDF, charges: list[ExpectedCha
         tc.assert_eq(fmt_number(e.meter_start, 3, lang), row.meter_start)
         tc.assert_eq(NO_VALUE if math.isnan(e.meter_end) else fmt_number(e.meter_end, 3, lang), row.meter_end)
 
-        if check_times:
-            tc.assert_eq(fmt_date_time(e.timestamp, tz, lang), row.start)
-            end_min = 0 if e.timestamp == 0 else e.timestamp + (e.duration + 30) // 60
-            tc.assert_eq(fmt_date_time(end_min, tz, lang), row.end)
+        tc.assert_eq(fmt_date_time(e.timestamp, tz, lang), row.start)
+        end_min = 0 if e.timestamp == 0 else e.timestamp + (e.duration + 30) // 60
+        tc.assert_eq(fmt_date_time(end_min, tz, lang), row.end)
 
         tc.assert_eq(user_name(users, e.user_id, lang), row.user)
         tc.assert_eq(c.charger, row.charger)
@@ -767,16 +785,37 @@ def subtotal_cells(charges: list[ExpectedCharge], name: str, lang: Language, pri
     return cells
 
 
-def expected_user_subtotals(charges: list[ExpectedCharge], users: dict[int, str], lang: Language, price: int) -> list[list[str]]:
-    # Sorted by name, users with the same name are sorted by ID.
-    ids = sorted({c.entry.user_id for c in charges}, key=lambda u: (user_name(users, u, lang).lower(), u))
-    return [subtotal_cells([c for c in charges if c.entry.user_id == u], user_name(users, u, lang), lang, price) for u in ids]
+def last_charge_end_min(charges: list[ExpectedCharge]) -> int:
+    # See SubtotalStats::add: Only charges with valid meter values count. The duration is truncated to minutes.
+    return max((c.entry.timestamp + c.entry.duration // 60 for c in charges if not entry_charged_invalid(c.entry)), default=0)
 
 
-def expected_charger_subtotals(charges: list[ExpectedCharge], charger_uids: dict[str, int], lang: Language, price: int) -> list[list[str]]:
-    # Sorted by name, chargers with the same name are sorted by UID.
-    names = sorted({c.charger for c in charges}, key=lambda n: (n.lower(), charger_uids[n]))
-    return [subtotal_cells([c for c in charges if c.charger == n], n, lang, price) for n in names]
+def expected_subtotals(tc: TestContext, groups: list[tuple[str, list[ExpectedCharge]]], tz: ZoneInfo, lang: Language, price: int) -> list[list[str]]:
+    # Sorted case-sensitively by name, rows with the same name by the end of their last charge.
+    # Every row except the last one with the same name gets the date of its last charge appended.
+    rows = sorted(((name, last_charge_end_min(charges), charges) for name, charges in groups), key=lambda r: r[:2])
+    # The order of rows with the same name and end is undefined.
+    keys = [r[:2] for r in rows]
+    tc.assert_eq(len(keys), len(set(keys)))
+
+    result = []
+    for i, (name, end, charges) in enumerate(rows):
+        if i + 1 < len(rows) and rows[i + 1][0] == name and end != 0:
+            name += (" to " if lang == 'en' else " bis ") + fmt_date(end, tz, lang)
+        result.append(subtotal_cells(charges, name, lang, price))
+    return result
+
+
+def expected_user_subtotals(tc: TestContext, charges: list[ExpectedCharge], users: dict[int, str], tz: ZoneInfo, lang: Language, price: int) -> list[list[str]]:
+    groups = [(user_name(users, u, lang), [c for c in charges if c.entry.user_id == u]) for u in {c.entry.user_id for c in charges}]
+    return expected_subtotals(tc, groups, tz, lang, price)
+
+
+def expected_charger_subtotals(tc: TestContext, charges: list[ExpectedCharge], tz: ZoneInfo, lang: Language, price: int) -> list[list[str]]:
+    by_uid: dict[int, list[ExpectedCharge]] = {}
+    for c in charges:
+        by_uid.setdefault(c.charger_uid, []).append(c)
+    return expected_subtotals(tc, [(cs[0].charger, cs) for cs in by_uid.values()], tz, lang, price)
 
 
 def verify_totals(tc: TestContext, parsed: ParsedPDF, charges: list[ExpectedCharge], lang: Language, price: int):
@@ -866,7 +905,7 @@ def test_content_de(tc: TestContext):
 
     # Subtotals per user. Only one charger: No subtotals per charger.
     tc.assert_eq([TEXTS['de']['subtotals_users']], parsed.subtotal_titles)
-    tc.assert_eq(expected_user_subtotals(charges, users, 'de', 0), parsed.subtotal_rows)
+    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, 'de', 0), parsed.subtotal_rows)
 
     # Document properties and footer
     tc.assert_in(('WARP Ladelog', 'ELTAKO Ladelog'), parsed.docinfo.get('/Title'))
@@ -915,7 +954,7 @@ def test_english_with_cost(tc: TestContext):
     tc.assert_eq('All users', parsed.info[TEXTS['en']['info_users']])
     tc.assert_('Total cost' in parsed.tiles)
     tc.assert_eq([TEXTS['en']['subtotals_users']], parsed.subtotal_titles)
-    tc.assert_eq(expected_user_subtotals(charges, users, 'en', price), parsed.subtotal_rows)
+    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, 'en', price), parsed.subtotal_rows)
     tc.assert_in(parsed.note, "The start time of one charging session is unknown")
 
 
@@ -984,12 +1023,10 @@ def test_multiple_chargers(tc: TestContext):
     upload_records(tc, local_entries)
 
     charges = expected(local_entries, local)
-    charger_uids = {local: 0}
     for k, (uid, name) in enumerate(others.items(), start=1):
         entries = make_entries(tz, 10 + k, unknown_start=False, invalid=False, meter=1000.0 * k, base=base + k * 13, step=131)
         upload_records(tc, entries, f"{CHARGE_RECORDS_DIR}/{base58encode(uid)}")
-        charges += expected(entries, name)
-        charger_uids[name] = uid
+        charges += expected(entries, name, charger_uid=uid)
 
     charges.sort(key=lambda c: c.entry.timestamp)
 
@@ -999,8 +1036,10 @@ def test_multiple_chargers(tc: TestContext):
     verify_totals(tc, parsed, charges, 'de', 0)
 
     tc.assert_eq([TEXTS['de']['subtotals_users'], TEXTS['de']['subtotals_chargers']], parsed.subtotal_titles)
-    tc.assert_eq(expected_user_subtotals(charges, users, 'de', 0) + expected_charger_subtotals(charges, charger_uids, 'de', 0),
-                 parsed.subtotal_rows)
+    charger_rows = expected_charger_subtotals(tc, charges, tz, 'de', 0)
+    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, 'de', 0) + charger_rows, parsed.subtotal_rows)
+    # The charger names are sorted case-sensitively.
+    tc.assert_eq(sorted(['Carport', 'Garage links', 'garage rechts', local]), [row[0] for row in charger_rows])
 
     # The meter type is not known for other chargers.
     tc.assert_eq(False, 'Stromzähler' in parsed.info)
@@ -1012,6 +1051,38 @@ def test_multiple_chargers(tc: TestContext):
     verify_charges(tc, parsed, filtered, tz, 'de', 0, users)
     verify_totals(tc, parsed, filtered, 'de', 0)
     tc.assert_eq([TEXTS['de']['subtotals_users']], parsed.subtotal_titles)
+
+
+def test_duplicate_names(tc: TestContext):
+    tz = device_tz(tc)
+    users = configured_users(tc)
+
+    names = {1001: "Garage", 1002: "Garage", 1003: "Garage", 1004: "Carport"}
+    upload_charger_names(tc, names)
+
+    # Rows with the same name are sorted by the end of their last charge, not by UID.
+    base = local_min(tz, 2026, 8, 1, 6, 0)
+    charges = []
+    for k, (uid, day) in enumerate(((1001, 5), (1003, 3), (1004, 4)), start=1):
+        entries = make_entries(tz, 5, unknown_start=False, empty=False, invalid=False, meter=1000.0 * k, base=base + day * 1440, step=131)
+        upload_records(tc, entries, f"{CHARGE_RECORDS_DIR}/{base58encode(uid)}")
+        charges += expected(entries, names[uid], charger_uid=uid)
+
+    # Without a charge with valid meter values the end of the last charge is unknown: No date is appended.
+    entries = [ChargeLogEntry(base, f32(4000.0), 0, 600, float('nan'))]
+    upload_records(tc, entries, f"{CHARGE_RECORDS_DIR}/{base58encode(1002)}")
+    charges += expected(entries, names[1002], filter_empty=False, charger_uid=1002)
+
+    charges.sort(key=lambda c: c.entry.timestamp)
+
+    parsed = parse_pdf_v2(tc, request_pdf(tc, 'en', filter_empty=False), show_cost=False)
+    verify_charges(tc, parsed, charges, tz, 'en', 0, users)
+    verify_totals(tc, parsed, charges, 'en', 0)
+
+    tc.assert_eq([TEXTS['en']['subtotals_users'], TEXTS['en']['subtotals_chargers']], parsed.subtotal_titles)
+    charger_rows = expected_charger_subtotals(tc, charges, tz, 'en', 0)
+    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, 'en', 0) + charger_rows, parsed.subtotal_rows)
+    tc.assert_eq(['Carport', 'Garage', 'Garage to 2026-08-04', 'Garage'], [row[0] for row in charger_rows])
 
 
 def test_pagination(tc: TestContext):
@@ -1069,15 +1140,13 @@ def test_csv_user_names(tc: TestContext):
         tc.assert_eq([user_name(users, e.user_id, lang) for e in entries], [row[1] for row in rows[1:]])
 
 
-def expected_generated_test_data() -> tuple[list[ExpectedCharge], dict[str, int]]:
+def expected_generated_test_data() -> list[ExpectedCharge]:
     """The charges written by generate_test_data, sorted by start time."""
     charges = []
-    charger_uids = {}
     charge_counter = 0
 
     for uid_num in range(1, 64 + 1):
         name = f'warp-{base58encode(uid_num)}'
-        charger_uids[name] = uid_num
 
         for offset in (0, 300000000):
             for i in range(256):
@@ -1086,11 +1155,11 @@ def expected_generated_test_data() -> tuple[list[ExpectedCharge], dict[str, int]
                                        user_id=i,
                                        duration=i,
                                        meter_end=f32(charge_counter + i + 0.1))
-                charges.append(ExpectedCharge(entry, name))
+                charges.append(ExpectedCharge(entry, name, uid_num))
             charge_counter += 256
 
     charges.sort(key=lambda c: c.entry.timestamp)
-    return charges, charger_uids
+    return charges
 
 
 def test_max_charges(tc: TestContext):
@@ -1104,7 +1173,7 @@ def test_max_charges(tc: TestContext):
 
     # 64 chargers with 512 charges each: The maximum number of tracked charges
     generate_test_data(tc)
-    charges, charger_uids = expected_generated_test_data()
+    charges = expected_generated_test_data()
     tc.assert_eq(32768, len(charges))
 
     start = time.monotonic()
@@ -1114,15 +1183,13 @@ def test_max_charges(tc: TestContext):
     parsed = parse_pdf_v2(tc, data, show_cost=False)
 
     verify_pages(tc, parsed, 'de')
-    # The test data starts in 1970. The time zone database and the device's POSIX time zone rules don't agree on that time,
-    # so don't check the start and end times. The order is checked by the meter values.
-    verify_charges(tc, parsed, charges, tz, 'de', 0, users, check_times=False)
+    verify_charges(tc, parsed, charges, tz, 'de', 0, users)
     verify_totals(tc, parsed, charges, 'de', 0)
     tc.assert_ge(len(charges) // 32, parsed.page_count)
 
     tc.assert_eq([TEXTS['de']['subtotals_users'], TEXTS['de']['subtotals_chargers']], parsed.subtotal_titles)
-    user_rows = expected_user_subtotals(charges, users, 'de', 0)
-    charger_rows = expected_charger_subtotals(charges, charger_uids, 'de', 0)
+    user_rows = expected_user_subtotals(tc, charges, users, tz, 'de', 0)
+    charger_rows = expected_charger_subtotals(tc, charges, tz, 'de', 0)
     tc.assert_eq(256, len(user_rows))
     tc.assert_eq(64, len(charger_rows))
     tc.assert_eq(user_rows + charger_rows, parsed.subtotal_rows)
