@@ -259,7 +259,7 @@ specs = [
                 'value_id': 'EnergyActiveLSumExport',
                 'start_address': 36015,
                 'value_type': 'F32BE',
-                'scale_factor': 0.001,
+                'scale_factor': 0.001,  # documentation is unclear, but testing with an GW10KN-ET shows that 0.001 kWh is correct
                 'variants': ['32bit Energy'],
             },
             {
@@ -267,7 +267,7 @@ specs = [
                 'value_id': 'EnergyActiveLSumImport',
                 'start_address': 36017,
                 'value_type': 'F32BE',
-                'scale_factor': 0.001,
+                'scale_factor': 0.001,  # documentation is unclear, but testing with an GW10KN-ET shows that 0.001 kWh is correct
                 'variants': ['32bit Energy'],
             },
             {
@@ -1063,18 +1063,18 @@ specs = [
                 'scale_factor': 0.01,
             },
             {
-                'name': 'Total Feed Energy to Grid [0.1 kWh]',
+                'name': 'Total Feed Energy to Grid [0.001 kWh]',
                 'value_id': 'EnergyActiveLSumExport',
                 'start_address': 36015,
                 'value_type': 'F32BE',
-                'scale_factor': 0.1,
+                'scale_factor': 0.001,  # documentation is unclear, but testing with an GW10KN-ET inverter shows that 0.001 kWh is correct
             },
             {
-                'name': 'Total Draw Energy from Grid [0.1 kWh]',
+                'name': 'Total Draw Energy from Grid [0.001 kWh]',
                 'value_id': 'EnergyActiveLSumImport',
                 'start_address': 36017,
                 'value_type': 'F32BE',
-                'scale_factor': 0.1,
+                'scale_factor': 0.001,  # documentation is unclear, but testing with an GW10KN-ET inverter shows that 0.001 kWh is correct
             },
         ],
     },
