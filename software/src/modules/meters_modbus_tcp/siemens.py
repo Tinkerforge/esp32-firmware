@@ -1749,8 +1749,8 @@ specs = [
                 'value_type': 'F32BE',
             },
             {
-                'name': 'Gesamtblindleistung [var]',
-                'value_id': 'PowerReactiveLSumIndCapDiff',
+                'name': 'Undokumentiert',  # FIXME: this value is undocumented, no testing has been done yet, if it could be read without error
+                'value_id': 'VALUE_ID_GAP_FILLER_UNCONFIRMED',
                 'start_address': 67,
                 'value_type': 'F32BE',
             },
