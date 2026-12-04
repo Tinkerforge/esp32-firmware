@@ -2953,6 +2953,9 @@ struct PDFStats {
     }
 
     void ensure_unique_display_names(const GenerationParams *params) {
+        if (users.failed || chargers.failed) {
+            logger.printfln("Not enough memory for subtotals in PDF charge log");
+        }
 
         if (users.count >= 2) {
             for (size_t i = 0; i < users.count - 1; ++i) {
