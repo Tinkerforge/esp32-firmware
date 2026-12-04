@@ -657,13 +657,16 @@ static bool update_authentication(
 }
 
 static void update_uid(uint8_t client_id, cm_state_v1 *v1, Config *config, ChargerState &target) {
-    // Populate and save UID if not yet stored for this charger
-    if (config->get("chargers")->get(client_id)->get("uid")->asUint() == 0 && v1->esp32_uid != 0) {
-        config->get("chargers")->get(client_id)->get("uid")->updateUint(v1->esp32_uid);
-        api.writeConfig("charge_manager/config", config);
+    auto &cfg = config->get("chargers")->get(client_id);
 
-        const String &name = config->get("chargers")->get(client_id)->get("name")->asString();
+    if (v1->esp32_uid != 0 && v1->esp32_uid != cfg->get("uid")->asUint()) {
+        cfg->get("uid")->updateUint(v1->esp32_uid);
+
+        const String &name = cfg->get("name")->asString();
         charge_manager.rename_charger(v1->esp32_uid, name);
+
+        // Write config after all_charger_names file to be robust against power-cycles.
+        api.writeConfig("charge_manager/config", config);
     }
 
     target.uid = v1->esp32_uid;
