@@ -159,6 +159,19 @@ class WARP4TestBox(TestBox):
 
         return d[gpio]
 
+    def set_emulated_card_id(self, tag_id: list[int] | None):
+        if tag_id is None:
+            self.H.register_callback(self.H.CALLBACK_CARDEMU_STATE_CHANGED, None)
+            self.H.set_mode(self.H.MODE_OFF)
+            return
+
+        if len(tag_id) != 7:
+            raise ValueError("ID must be 7 bytes long")
+
+        self.H.register_callback(self.H.CALLBACK_CARDEMU_STATE_CHANGED, lambda state, idle: self._cb_cardemu_state_changed(state, idle, self.H))
+        self.H.cardemu_set_tag_id(7, tag_id)
+        self.H.set_mode(self.H.MODE_CARDEMU)
+
     def reset(self):
         self.set_cp('A')
         self.connect_contactor_aux(0, 'real')
@@ -166,7 +179,7 @@ class WARP4TestBox(TestBox):
         self.set_button_pressed(False)
         self.set_dc_faulted(False)
         self.connect_meter('real')
-
+        self.set_emulated_card_id(None)
 
     def start(self, host, port):
         self.ipcon = IPConnection()
@@ -232,6 +245,17 @@ class WARP4TestBox(TestBox):
 
     def _cb_connected(self, reason):
         self.ipcon.enumerate()
+
+    def _cb_cardemu_state_changed(self, state: int, idle: bool, nfc: BrickletNFC):
+        if state == nfc.CARDEMU_STATE_INITIALIZATION:
+            pass
+        elif state == nfc.CARDEMU_STATE_IDLE:
+            nfc.cardemu_start_discovery()
+        elif state == nfc.CARDEMU_STATE_DISCOVER_READY:
+            # Reset mode because of emulated cards can only be detected once.
+            nfc.set_mode(nfc.MODE_CARDEMU)
+        else:
+            nfc.set_mode(nfc.MODE_CARDEMU)
 
     def _get_led_state(self):
         return 'unknown'
