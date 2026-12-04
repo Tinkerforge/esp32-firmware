@@ -172,7 +172,7 @@ void ChargeManager::pre_setup()
         {"ac", Config::Uint16(0)},      // "allocated_current" - last current limit send to the charger
         {"ap", Config::Uint(0, 0, 3)},  // "allocated_phases" - last phase limit send to the charger
         {"sc", Config::Uint16(0)},      // "supported_current" - maximum current supported by the charger
-        {"sp", Config::Uint(0, 0, 3)},  // "supported_phases" - maximum phases supported by the charger. Is 1 or 3 for a not phase-switchable charger. Bit 2 is set if it can be switched.
+        {"sp", Config::Uint(0, 0, 7)},  // "supported_phases" - maximum phases supported by the charger. Is 1 or 3 for a not phase-switchable charger. Bit 2 is set if it can be switched.
         {"lu", Config::Uptime()},       // "last_update" - The last time we received a CM packet from this charger
         {"n",  Config::Str("", 0, 32)}, // "name" - Configured display name. Has to be duplicated in case the config was written but we didn't reboot.
         {"uid",  Config::Uint32(0)},      // "uid" - The ESP's UID
@@ -194,7 +194,7 @@ void ChargeManager::pre_setup()
     // -> Be stingy with the key names. If we need more space we could switch to an array for all numbers.
     // This API only exists to communicate with the web interface and is not documented.
     state = Config::Object({
-        {"state", Config::Uint8(0)}, // 0 - not configured, 1 - active, 2 - shutdown
+        {"state", Config::Uint8(0, 2)}, // 0 - not configured, 1 - active, 2 - shutdown
         {"l_raw", Config::Tuple(4, Config::Int32(0))},
         {"l_min", Config::Tuple(4, Config::Int32(0))},
         {"l_spread", Config::Tuple(4, Config::Int32(0))},
