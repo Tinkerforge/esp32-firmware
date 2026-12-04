@@ -996,10 +996,12 @@ export class Users extends ConfigComponent<"users/config", {}, UsersState> {
                                     },
                                     onRemoveClick: async () => {
                                         await remove_user(user.id);
+//#if MODULE_EVSE_COMMON_AVAILABLE
                                         if (API.get("users/config").users.filter(x => x.id != user.id && x.id != 0 /*anonymous*/).length == 0) {
                                             await API.save("evse/user_enabled", { enabled: false });
                                             this.setState({showUserSlotInvalidFeedback: true});
                                         }
+//#endif
                                         return true;
                                     },
                                 };
