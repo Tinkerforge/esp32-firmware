@@ -2953,31 +2953,36 @@ struct PDFStats {
     }
 
     void ensure_unique_display_names(const GenerationParams *params) {
-        for (size_t i = 0; i < users.count - 1; ++i) {
-            char name_a[DISPLAY_NAME_LENGTH + 4];
-            char name_b[DISPLAY_NAME_LENGTH + 4];
-            params->display_name_cache[users.items[i + 0].id].get(name_a);
-            params->display_name_cache[users.items[i + 1].id].get(name_b);
 
-            // We've sorted users with identical names by the last_seen_charge_end timestamp.
-            // Every user with the same name except for the last needs disambiguation.
-            if (strncmp(name_a, name_b, std::size(name_a)) == 0) {
-                users.items[i + 0].stats.disambiguate = true;
-                users.items[i + 1].stats.disambiguate = false;
+        if (users.count >= 2) {
+            for (size_t i = 0; i < users.count - 1; ++i) {
+                char name_a[DISPLAY_NAME_LENGTH + 4];
+                char name_b[DISPLAY_NAME_LENGTH + 4];
+                params->display_name_cache[users.items[i + 0].id].get(name_a);
+                params->display_name_cache[users.items[i + 1].id].get(name_b);
+
+                // We've sorted users with identical names by the last_seen_charge_end timestamp.
+                // Every user with the same name except for the last needs disambiguation.
+                if (strncmp(name_a, name_b, std::size(name_a)) == 0) {
+                    users.items[i + 0].stats.disambiguate = true;
+                    users.items[i + 1].stats.disambiguate = false;
+                }
             }
         }
 
-        for (size_t i = 0; i < chargers.count - 1; ++i) {
-            char name_a[DISPLAY_NAME_LENGTH + 4];
-            char name_b[DISPLAY_NAME_LENGTH + 4];
-            params->get_charger_display_name(chargers.items[i + 0].id, name_a);
-            params->get_charger_display_name(chargers.items[i + 1].id, name_b);
+        if (chargers.count >= 2) {
+            for (size_t i = 0; i < chargers.count - 1; ++i) {
+                char name_a[DISPLAY_NAME_LENGTH + 4];
+                char name_b[DISPLAY_NAME_LENGTH + 4];
+                params->get_charger_display_name(chargers.items[i + 0].id, name_a);
+                params->get_charger_display_name(chargers.items[i + 1].id, name_b);
 
-            // We've sorted chargers with identical names by the last_seen_charge_end timestamp.
-            // Every charger with the same name except for the last needs disambiguation.
-            if (strncmp(name_a, name_b, std::size(name_a)) == 0) {
-                chargers.items[i + 0].stats.disambiguate = true;
-                chargers.items[i + 1].stats.disambiguate = false;
+                // We've sorted chargers with identical names by the last_seen_charge_end timestamp.
+                // Every charger with the same name except for the last needs disambiguation.
+                if (strncmp(name_a, name_b, std::size(name_a)) == 0) {
+                    chargers.items[i + 0].stats.disambiguate = true;
+                    chargers.items[i + 1].stats.disambiguate = false;
+                }
             }
         }
     }
