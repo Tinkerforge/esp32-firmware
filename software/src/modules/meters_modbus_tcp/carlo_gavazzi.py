@@ -1671,11 +1671,10 @@ specs = [
                 'value_type': 'S16',
             },
             {
-                'name': 'Hz [0.1 Hz]',
+                'name': 'Hz [Hz]',
                 'value_id': 'FrequencyLAvg',
                 'start_address': 0x33,
                 'value_type': 'U16',
-                'scale_factor': 0.1,
             },
             {
                 'name': 'kWh Positive Total [0.1 kWh]',
