@@ -275,6 +275,7 @@ for spec in specs:
         last_start_address = None
         last_register_count = 0
         adjacent_register_count = 0
+        unconfirmed_gap_filler_addresses = []
         max_register_count = METER_MODBUS_TCP_REGISTER_BUFFER_SIZE
 
         if table_id.space in table_lookup_extras:
@@ -368,10 +369,20 @@ for spec in specs:
 
                 start_addresses.add(start_address)
 
+                register_count = int(''.join([c for c in value.get('value_type', 'None') if c >= '0' and c <= '9'])) // 16
+
                 if duplicate:
                     address_name += '_Duplicate'
                     start_address_gap = ''
                 else:
+                    if value['value_id'].startswith('VALUE_ID_GAP_FILLER'):
+                        address_name += '_GapFiller'
+
+                    if value['value_id'] == 'VALUE_ID_GAP_FILLER_UNCONFIRMED':
+                        unconfirmed_gap_filler_addresses.append(f'    // [{address_name.replace(" ", "")}] = {start_address} /* {register_count} */')
+                        unconfirmed_gap_filler_addresses[-1] += f'{" " * (84 - len(unconfirmed_gap_filler_addresses[-1]))} //      unconfirmed'
+                        continue
+
                     if last_start_address == None:
                         start_address_gap = 0
                     else:
@@ -391,25 +402,21 @@ for spec in specs:
                         value_addresses[-1] += f'{" " * (84 - len(value_addresses[-1]))} // {adjacent_register_count:>4} {"adjacent register" + ("s" if adjacent_register_count > 1 else ""):<18} // {repeat("+", adjacent_register_count)}{adjacent_register_count_blocks}'
                         adjacent_register_count = 0
 
-                        value_addresses.append(f'    // {"=" * 77} // {start_address_gap:>4} {"register" + ("s gap" if start_address_gap > 1 else " gap"):<18} // {repeat("-", start_address_gap)}')
+                        value_addresses += unconfirmed_gap_filler_addresses
+                        value_addresses.append(f'    // {("=^" * 38 + "=") if len(unconfirmed_gap_filler_addresses) > 0 else ("=" * 77)} // {start_address_gap:>4} {"register" + ("s gap" if start_address_gap > 1 else " gap"):<18} // {repeat("-", start_address_gap)}')
+                        unconfirmed_gap_filler_addresses = []
 
-                register_count = int(''.join([c for c in value.get('value_type', 'None') if c >= '0' and c <= '9'])) // 16
                 adjacent_register_count += register_count
 
                 last_start_address = start_address
                 last_register_count = register_count
 
-            if value['value_id'].startswith('VALUE_ID_GAP_FILLER'):
-                value_addresses.append(f'    // [{address_name.replace(" ", "")}]')
-
-                if value['value_id'] == 'VALUE_ID_GAP_FILLER_UNCONFIRMED':
-                    value_addresses[-1] += f'{" " * (84 - len(value_addresses[-1]))} //      unconfirmed'
-
-                continue
-
             value['_address_name'] = address_name
 
-            value_addresses.append(f'    {address_name.replace(" ", "")} = {start_address},')
+            value_addresses.append(f'    {address_name.replace(" ", "")} = {start_address} /* {register_count} */,')
+
+            if value['value_id'] == 'VALUE_ID_GAP_FILLER':
+                value_addresses[-1] += f'{" " * (84 - len(value_addresses[-1]))} //      confirmed'
 
             scale_factor = value.get('scale_factor', 1.0)
 
@@ -460,6 +467,8 @@ for spec in specs:
                 adjacent_register_count_blocks = f'\n    // {" " * 77} // ^^^^ {" + ".join(adjacent_register_count_blocks)}'
 
             value_addresses[-1] += f'{" " * (84 - len(value_addresses[-1]))} // {adjacent_register_count:>4} {"adjacent register" + ("s" if adjacent_register_count > 1 else ""):<18} // {repeat("+", adjacent_register_count)}{adjacent_register_count_blocks}'
+
+        value_addresses += unconfirmed_gap_filler_addresses
 
         specs_h.append(f'namespace {spec_name.camel}Address {{\n\n'
                        f'enum {{\n{"\n".join(value_addresses)}\n}};\n\n'
