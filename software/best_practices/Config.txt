@@ -1,0 +1,52 @@
+==========================================
+Best practices for using the Config system
+==========================================
+
+
+-------------------------
+Reuse intermediate values
+-------------------------
+tl;dr: Don't descent the same path multiple times.
+
+Try to avoid:
+    if (config->get("chargers")->get(client_id)->get("uid")->asUint() == 0) {
+        config->get("chargers")->get(client_id)->get("uid")->updateUint(new_uid);
+
+        const String &name = config->get("chargers")->get(client_id)->asString();
+        charge_manager.rename_charger(new_uid, name);
+    }
+
+Do this instead:
+    auto cfg = config->get("chargers")->get(client_id);
+    if (cfg.get("uid")->asUint() == 0) {
+        cfg.get("uid")->updateUint(new_uid);
+
+        const String &name = cfg.asString();
+        charge_manager.rename_charger(new_uid, name);
+    }
+
+Rationale:
+
+    Traversing the config trees is not cheap, especially when keys are not string literals.
+    Accessing the config is only allowed in the main thread, so there's no need to descent multiple times.
+    Don't depend on the compiler to understand this! LICM won't help.
+
+
+---------------------------
+Storing intermediate values
+---------------------------
+
+Try to avoid:
+    auto &cfg = config->get("chargers")->get(client_id);
+Do this instead:
+    auto cfg = config->get("chargers")->get(client_id);
+
+Rationale:
+
+    Don't store intermediate values (i.e. ConfigWrap instances) by reference or pointer:
+    ConfigWrap already has pointer semantics.
+
+Check:
+    Use this regex to find possible violators of this rule: auto &.* = .*(\.|->)get\([^\)]*\);
+    Beware of false positives. There are other objects with a get function!
+

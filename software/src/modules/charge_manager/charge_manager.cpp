@@ -657,7 +657,7 @@ static bool update_authentication(
 }
 
 static void update_uid(uint8_t client_id, cm_state_v1 *v1, Config *config, ChargerState &target) {
-    auto &cfg = config->get("chargers")->get(client_id);
+    auto cfg = config->get("chargers")->get(client_id);
 
     if (v1->esp32_uid != 0 && v1->esp32_uid != cfg->get("uid")->asUint()) {
         cfg->get("uid")->updateUint(v1->esp32_uid);

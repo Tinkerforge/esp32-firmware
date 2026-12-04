@@ -1424,7 +1424,7 @@ bool GenerationParams::init() {
         }
 
         {
-            const auto &c = api.getState("users/config")->get("users");
+            const auto c = api.getState("users/config")->get("users");
             for (const auto &cfg : c) {
                 auto user_id = cfg.get("id")->asUint();
                 auto length = cfg.get("display_name")->asString().length();
@@ -1490,7 +1490,7 @@ bool GenerationParams::init() {
         }
 
         {
-            const auto &c = api.getState("charge_manager/config")->get("chargers");
+            const auto c = api.getState("charge_manager/config")->get("chargers");
             for (const auto &cfg : c) {
                 auto uid = cfg.get("uid")->asUint();
                 auto length = cfg.get("name")->asString().length();
