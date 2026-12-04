@@ -732,7 +732,7 @@ for spec_name, values in calculations.items():
                 calculate_values_inc +=  '            ++voltage_count;\n'
                 calculate_values_inc +=  '        }\n'
 
-            calculate_values_inc += '\n        value = voltage_sum / voltage_count;\n'
+            calculate_values_inc += '\n        value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;\n'
         elif value[0]['value_id'] == 'CurrentPVSumExport':
             calculate_values_inc += '        float current_sum = 0.0f;\n\n'
 
