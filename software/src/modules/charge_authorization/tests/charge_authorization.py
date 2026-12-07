@@ -8,13 +8,14 @@ from tinkerforge.bricklet_nfc import BrickletNFC
 import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, 'software')
-from software.test_runner.test_context import JSON, TestContext, random_nfc_tag_id, run_testsuite
+from software.test_runner.test_context import JSON, MeterValueID, TestContext, random_nfc_tag_id, run_testsuite
 from software.test_runner.testbox.testbox import TestBox
 
 
 AUTH_HISTORY = 'charge_authorization/last_seen'
 CURRENT_CHARGE = 'charge_tracker/current_charge'
 USER_SLOT = 'evse/slots/6'
+REQUIRE_METER_SLOT = 'evse/slots/13'
 IEC_STATE = 'evse/state/iec61851_state'
 HISTORY_LENGTH = 3
 INJECTED_NFC = 3
@@ -26,6 +27,16 @@ NO_CHARGE_USER = -1
 TEST_CURRENT_MA = 6000
 EV_START_DEADTIME_MS = 3000
 NFC_STOP_DEBOUNCE_MS = 3000
+METER_READY_TIMEOUT = 30
+# Value IDs the firmware reads the charger meter's energy from when a charge starts.
+CHARGER_ENERGY_VALUE_IDS = (
+    MeterValueID.EnergyActiveLSumImport,
+    MeterValueID.EnergyDCImport,
+    MeterValueID.EnergyDCCharge,
+    MeterValueID.EnergyActiveLSumImExSum,
+    MeterValueID.EnergyDCImExSum,
+    MeterValueID.EnergyDCChaDisSum,
+)
 
 
 def suite_setup(tc: TestContext) -> None:
@@ -58,6 +69,20 @@ def wait_for_iec_state_age(tc: TestContext, age_ms: int) -> None:
     )
 
 
+def assert_charger_meter_ready(tc: TestContext) -> None:
+    require_meter = tc.api(REQUIRE_METER_SLOT)
+    if not require_meter['active']:
+        return
+
+    # Starting a charge without a meter reading blocks charging until the meter reports again.
+    tc.assert_gt(0, require_meter['max_current'])
+    meter_slot = tc.api('evse/meter_config/slot')
+    value_ids = tc.api(f'meters/{meter_slot}/value_ids')
+    values = tc.api(f'meters/{meter_slot}/values')
+    tc.assert_eq(len(value_ids), len(values))
+    tc.assert_true(any(values[value_ids.index(v)] is not None for v in CHARGER_ENERGY_VALUE_IDS if v in value_ids))
+
+
 @contextmanager
 def charge_testbox(tc: TestContext, *, require_ev: bool = False) -> Generator[TestBox, None, None]:
     modules = tc.require_modules('charge_tracker')
@@ -65,6 +90,7 @@ def charge_testbox(tc: TestContext, *, require_ev: bool = False) -> Generator[Te
         tc.skip('The EV module is not available')
 
     testbox = tc.get_testbox()
+    tc.wait_for(lambda: assert_charger_meter_ready(tc), timeout=METER_READY_TIMEOUT)
     tc.assert_eq('A', testbox.get_cp())
     tc.wait_for_iec_state(IEC_STATE_A)
     tc.assert_eq(NO_CHARGE_USER, tc.api(f'{CURRENT_CHARGE}/user_id'))
