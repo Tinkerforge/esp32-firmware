@@ -380,6 +380,15 @@ void Users::setup()
     const uint8_t cstate = get_charger_state();
     bool charging = cstate == 2 || cstate == 3
                     || (user_slot->get("active")->asBool() && user_slot->get("max_current")->asUint() == 32000);
+    bool paused = !charging && charge_start_tracked && cstate == CHARGER_STATE_WAITING_FOR_RELEASE;
+
+    UserSlotInfo info;
+    bool info_valid = (charging || paused) && read_user_slot_info(&info);
+
+    // Keep a charge that is blocked by another slot, for example the charge manager.
+    // The user slot info is lost if the EVSE was power cycled too. End the charge in this case.
+    if (paused && info_valid)
+        charging = true;
 
     if (charge_start_tracked && !charging) {
         float override_value = get_energy();
@@ -389,19 +398,13 @@ void Users::setup()
     }
 
     if (charging) {
-        // If the EVSE is already charging, read back the user slot info, in case the ESP just power cycled.
-        UserSlotInfo info;
-        bool success = read_user_slot_info(&info);
-        if (success) {
+        // If the EVSE is already charging, use the user slot info, in case the ESP just power cycled.
+        if (info_valid) {
             if (!charge_start_tracked) {
                 charge_tracker.startCharge(info.timestamp_minutes, info.meter_start, info.user_id, info.evse_uptime_on_start, CMAuthType::Lost, Config::Null()->value);
             } else {
                 // Don't track a start, but restore the current_charge API anyway.
-                charge_tracker.current_charge.get("user_id")->updateInt(info.user_id);
-                charge_tracker.current_charge.get("meter_start")->updateFloat(info.meter_start);
-                charge_tracker.current_charge.get("evse_uptime_start")->updateUint(info.evse_uptime_on_start);
-                charge_tracker.current_charge.get("timestamp_minutes")->updateUint(info.timestamp_minutes);
-                charge_tracker.current_charge.get("authorization_type")->updateEnum(CMAuthType::Lost);
+                charge_tracker.setCurrentCharge(info.timestamp_minutes, info.meter_start, info.user_id, info.evse_uptime_on_start, CMAuthType::Lost, Config::Null()->value);
             }
         } else if (!charge_start_tracked)
             this->start_charging(0, 32000, CMAuthType::None, Config::Null()->value);
@@ -840,6 +843,11 @@ bool Users::stop_charging(uint8_t user_id, bool force, float meter_abs)
 #endif
 
     return true;
+}
+
+void Users::remember_charge_start(uint8_t user_id, uint32_t evse_uptime, uint32_t timestamp_minutes, float meter_start)
+{
+    write_user_slot_info(user_id, evse_uptime, timestamp_minutes, meter_start);
 }
 #endif
 

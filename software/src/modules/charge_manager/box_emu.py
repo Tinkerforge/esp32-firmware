@@ -267,11 +267,17 @@ class Charger:
 
         magic, length, seq_num, version, allocated_current, command_flags, allocated_phases = struct.unpack(command_format, data)
 
-        if version != self.expected_command_version:
+        # Newer command versions only append fields.
+        if version < self.expected_command_version:
             return False
 
         self.req_seq_num = seq_num
         self.req_version = version
+
+        # Ignore allocation flag, added with command version 3. Sent by a manager that just rebooted.
+        if version >= 3 and (command_flags & 0x80) != 0:
+            return True
+
         self.req_allocated_current = allocated_current
         self.req_should_disconnect_cp = ((command_flags & 0x40) >> 6) == 1
         self.req_allocated_phases = allocated_phases

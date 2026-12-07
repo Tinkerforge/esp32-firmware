@@ -78,6 +78,7 @@ public:
 
     bool startCharge(uint32_t timestamp_minutes, float meter_start, uint8_t user_id, uint32_t evse_uptime, CMAuthType auth_method, const Config::ConfVariant &auth_info, const char *directory = nullptr);
     void endCharge(uint32_t charge_duration_seconds, float meter_end, const char *directory = nullptr);
+    void setCurrentCharge(uint32_t timestamp_minutes, float meter_start, uint8_t user_id, uint32_t evse_uptime, CMAuthType auth_method, const Config::ConfVariant &auth_info);
     bool removeOldRecords();
     bool setupRecords(const char *directory = nullptr);
     bool is_user_tracked(uint8_t user_id);

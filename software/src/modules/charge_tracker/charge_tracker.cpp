@@ -406,6 +406,12 @@ bool ChargeTracker::startCharge(uint32_t timestamp_minutes, float meter_start, u
 
     logger.printfln("Tracked start of charge for local charger.");
 
+    setCurrentCharge(timestamp_minutes, meter_start, user_id, evse_uptime, auth_method, auth_info);
+    return true;
+}
+
+void ChargeTracker::setCurrentCharge(uint32_t timestamp_minutes, float meter_start, uint8_t user_id, uint32_t evse_uptime, CMAuthType auth_method, const Config::ConfVariant &auth_info)
+{
     current_charge.get("user_id")->updateInt(user_id);
     current_charge.get("meter_start")->updateFloat(meter_start);
     current_charge.get("evse_uptime_start")->updateUint(evse_uptime);
@@ -413,8 +419,7 @@ bool ChargeTracker::startCharge(uint32_t timestamp_minutes, float meter_start, u
     current_charge.get("authorization_type")->updateEnum(auth_method);
     current_charge.get("authorization_info")->value = auth_info;
     current_charge.get("authorization_info")->value.updated = 0xFF;
-    current_charge.get("charger_name")->updateString(get_charger_display_name_from_host(directory));
-    return true;
+    current_charge.get("charger_name")->updateString(get_charger_display_name_from_host(nullptr));
 }
 
 void ChargeTracker::endCharge(uint32_t charge_duration_seconds, float meter_end, const char *directory)

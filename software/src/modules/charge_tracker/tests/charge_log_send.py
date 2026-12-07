@@ -25,6 +25,7 @@ from software.test_runner.testbox.testbox import TestBox
 from software.src.modules.remote_access.tests.remote_access import (
     WG_CONTAINER_NAME, WG_MTU, WireGuardTestPeer,
 )
+from software.src.modules.charge_tracker.tests._common import make_standalone_charger, unplug_test_vehicle
 
 
 CERT_ID = 2
@@ -35,9 +36,6 @@ PACKET_METADATA = 3
 PACKET_REQUEST = 4
 NACK_BUSY = 0
 NACK_ALREADY_SENT = 6
-
-# A phase switch can delay unplug detection by about a minute.
-VEHICLE_DISCONNECT_TIMEOUT_S = 90
 
 # Both sockets use the relay's random link-local address. Discovery also runs
 # after reboots, which replace the device's address during monthly upload tests.
@@ -504,15 +502,16 @@ def _tracked_test_charge(tc: TestContext) -> Iterator[TestBox]:
         tc.skip("Scheduler task accounting is unavailable")
     testbox = tc.get_testbox()
 
-    tc.assert_eq("A", testbox.get_cp())
-    _wait_for_charge_user(tc, -1)
+    unplug_test_vehicle(tc, testbox)
     with ExitStack() as cleanup:
+        cleanup.callback(_wait_for_management_connection, tc, timeout=60)
+        make_standalone_charger(tc, cleanup)
         for path, config in (
             ("evse/auto_start_charging", {"auto_start_charging": True}),
             ("evse/user_enabled", {"enabled": False}),
         ):
             tc.override_config(cleanup, path, config, timeout=5)
-        cleanup.callback(tc.unplug_test_vehicle, testbox, disconnect_timeout=VEHICLE_DISCONNECT_TIMEOUT_S)
+        cleanup.callback(unplug_test_vehicle, tc, testbox)
         cleanup.callback(tc.api, "charge_tracker/config_update", _original_charge_config, timeout=5)
         testbox.set_cp("C")
         _wait_for_charge_user(tc, 0)

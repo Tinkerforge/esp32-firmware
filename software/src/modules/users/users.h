@@ -68,6 +68,7 @@ public:
 #if MODULE_EVSE_COMMON_AVAILABLE()
     bool start_charging(uint8_t user_id, uint16_t current_limit, CMAuthType auth_method, const Config::ConfVariant &auth_info);
     bool stop_charging(uint8_t user_id, bool force, float meter_abs = 0);
+    void remember_charge_start(uint8_t user_id, uint32_t evse_uptime, uint32_t timestamp_minutes, float meter_start);
 #endif
 
     ConfigRoot config;

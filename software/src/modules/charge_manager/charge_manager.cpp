@@ -473,13 +473,22 @@ static void update_charge_tracking(
             if (rtc.clock_synced(&_timeval))
                 charge_start = rtc.timestamp_minutes();
 
-            charge_tracker.startCharge(charge_start,
-                                       v1->energy_abs,
-                                       target.authenticated_user_id,
-                                       v1->evse_uptime,
-                                       CMAuthType::None,
-                                       Config::ConfVariant(),
-                                       is_local_charger ? nullptr : uid_str);
+            bool started = charge_tracker.startCharge(charge_start,
+                                                      v1->energy_abs,
+                                                      target.authenticated_user_id,
+                                                      v1->evse_uptime,
+                                                      CMAuthType::None,
+                                                      Config::ConfVariant(),
+                                                      is_local_charger ? nullptr : uid_str);
+
+#if MODULE_USERS_AVAILABLE() && MODULE_EVSE_COMMON_AVAILABLE()
+            // Allows Users::setup to restore the current charge after a reboot.
+            if (started && is_local_charger)
+                users.remember_charge_start(target.authenticated_user_id, v1->evse_uptime, charge_start, v1->energy_abs);
+#else
+            (void)started;
+#endif
+
             set_currently_charging(true, charger_idx, cache);
             target.charge_start_tracked = now;
         }
