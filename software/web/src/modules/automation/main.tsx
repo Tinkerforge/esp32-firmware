@@ -230,9 +230,6 @@ export class Automation extends ConfigComponent<"automation/config", {}, Automat
     assembleTable() {
         let rows: TableRow[] = [];
 
-        let uptime = API.get("info/keep_alive").uptime;
-        let now = new Date().valueOf();
-
         this.state.tasks.forEach((task, idx) => {
             let trigger_id: number = task.trigger[0];
             let action_id: number = task.action[0];
@@ -262,10 +259,12 @@ export class Automation extends ConfigComponent<"automation/config", {}, Automat
                 last_run_timestamp = __("automation.content.not_yet_triggered");
             } else if (last_run == 0) {
                 last_run_timestamp = __("automation.content.never")
-            } else if (last_run > uptime) {
-                last_run_timestamp =  util.format_timespan((last_run - uptime) / 1000);
+            } else if (last_run > util.estimated_uptime_ms()) {
+                let countdown_uptime = API.get("info/keep_alive").uptime;
+
+                last_run_timestamp =  util.format_timespan((last_run - countdown_uptime) / 1000);
             } else {
-                last_run_timestamp =  util.timestamp_sec_to_date((now - (uptime - last_run)) / 1000);
+                last_run_timestamp =  util.timestamp_sec_to_date(util.uptime_ms_to_date_ms(last_run) / 1000);
             }
 
             let row: TableRow = {
@@ -307,6 +306,7 @@ export class Automation extends ConfigComponent<"automation/config", {}, Automat
     }
 
     render(props: {}, state: AutomationState) {
+        console.log("render automation");
         if (!util.render_allowed())
             return <SubPage name="automation" />;
 

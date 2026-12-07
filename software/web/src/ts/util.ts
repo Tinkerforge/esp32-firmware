@@ -347,6 +347,26 @@ function iFrameSocketInit(first: boolean, keep_as_first: boolean, continuation: 
 
 let last_features: any = null;
 
+let boot_time_ms: number = null;
+
+// Network latency only makes the estimate later. Keep the earliest one
+// unless it jumps forward by more than a second (reboot, clock change or drift).
+function update_boot_time(uptime_ms: number) {
+    const estimate = Date.now() - uptime_ms;
+
+    if (boot_time_ms === null || estimate < boot_time_ms || estimate > boot_time_ms + 1000) {
+        boot_time_ms = estimate;
+    }
+}
+
+export function uptime_ms_to_date_ms(uptime_ms: number) {
+    return boot_time_ms + uptime_ms;
+}
+
+export function estimated_uptime_ms() {
+    return Date.now() - boot_time_ms;
+}
+
 // Copy of keep_as_first parameter of setupEventSource
 let k_a_f: boolean;
 const wsOnMessageCallback = (e: MessageEvent) => {
@@ -402,6 +422,10 @@ const wsOnMessageCallback = (e: MessageEvent) => {
                     }
                 }
                 last_features = obj["payload"];
+            }
+
+            if (obj["topic"] == "info/keep_alive") {
+                update_boot_time(obj["payload"].uptime);
             }
 
             topics.push(obj["topic"]);
