@@ -1,0 +1,8 @@
+[package]
+name = "rust_example"
+edition = "2021"
+version = "0.1.0"
+publish = false
+
+[lib]
+path = "lib.rs"

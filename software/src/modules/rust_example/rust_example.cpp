@@ -18,7 +18,9 @@
  */
 
 #include "rust_example.h"
-#include "modules.h"
+#include "event_log_prefix.h"
+
+#include "generated/module_dependencies.h"
 
 /**
  * Functions from the rust library can be prototyped via the
@@ -26,25 +28,18 @@
 */
 extern "C" void rust_println();
 
-void RustExample::pre_setup() {}
-
-void RustExample::setup() {
+void RustExample::setup()
+{
     rust_println();
     included_in_header();
     takes_int(5);
     logger.printfln("%s", returns_cstring());
     call_c_func();
+    logger.printfln("Sum computed in a Rust thread: %lu", sum_in_thread(100));
     initialized = true;
 }
 
-void RustExample::register_urls() {}
-
-void RustExample::loop() {}
-
-extern "C" void c_function() {
+extern "C" void c_function()
+{
     logger.printfln("This function was called from rust");
-}
-
-extern "C" void rust_logger(const char *str) {
-    logger.printfln(str);
 }

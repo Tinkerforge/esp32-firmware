@@ -1,18 +1,23 @@
 [package]
-name = "software"
+name = "firmware-rust"
 edition = "2021"
 version = "0.1.0"
+publish = false
 
 [lib]
 path = "src/lib.rs"
-name = "rs_test"
-edition = "2021"
 crate-type = ["staticlib"]
-required-features = []
+
+[workspace]
 
 [dependencies]
-esp-println = { version = "0.3.1", features = ["esp32"] }
-cxx = "1.0"
+rust_example = { path = "src/modules/rust_example", optional = true }
 
-[build-dependencies]
-cxx-build = "1.0"
+[features]
+rust_example = ["dep:rust_example"]
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"

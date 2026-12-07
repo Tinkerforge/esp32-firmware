@@ -16,6 +16,7 @@ import tree_sitter
 import tree_sitter_typescript
 import tinkerforge_util as tfutil
 import util
+import pio_rust
 from pyphen import Pyphen
 from hyphenations import hyphenations, allowed_missing
 from web.tfpp import tfpp_lines, tfpp_paths
@@ -1416,6 +1417,8 @@ def main():
                 break
         else:
             backend_modules.append(util.FlavoredName("Debug").get())
+
+    pio_rust.add_rust_build(env, backend_modules)
 
     with tfutil.ChangedDirectory('src'):
         excluded_bindings = [pathlib.PurePath(x).as_posix() for x in glob.glob('bindings/brick_*') + glob.glob('bindings/bricklet_*')]

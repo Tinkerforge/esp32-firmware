@@ -28,3 +28,23 @@ Build instructions
 - The built firmwares can be found in build/ folder
 - You can also run "pio run -e warp3 -t upload -t monitor" to build and
   upload the firmware to a connected ESP32 and start the serial monitor
+
+Rust modules
+------------
+
+- Install the ESP Rust toolchain with espup: https://github.com/esp-rs/espup
+- "uv run pio run -e esp32_rust_example" builds the ESP32 Brick firmware
+  with the Rust example module.
+- All Rust modules are linked into one static library built from
+  Cargo.toml in this folder. It is only built if an enabled backend module
+  contains a Cargo.toml.
+- Rust modules can use std. It runs on the FreeRTOS, newlib and lwip of
+  the firmware's ESP-IDF. Crates that bundle their own ESP-IDF, like
+  esp-idf-sys, esp-idf-hal or esp-idf-svc, can not be used. The build
+  fails if the Rust library defines symbols of the ESP-IDF libraries.
+- To add a Rust module foo:
+  - Create src/modules/foo/ with Cargo.toml, lib.rs, foo.h, foo.cpp and
+    module.ini. See src/modules/rust_example/.
+  - Add foo as an optional dependency and as a feature to Cargo.toml.
+  - Add "#[cfg(feature = "foo")] use foo as _;" to src/lib.rs.
+  - Add "Foo" to custom_backend_modules of the environment.

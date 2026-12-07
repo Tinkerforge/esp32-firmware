@@ -1,6 +1,6 @@
 [build]
 target = "xtensa-esp32-espidf"
+rustflags = ["--cfg", "espidf_time64"]
 
 [unstable]
-build-std = ["core", "panic_abort"]
-build-std-features = ["panic_immediate_abort"]
+build-std = ["std", "panic_abort"]
