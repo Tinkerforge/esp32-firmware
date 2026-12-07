@@ -117,20 +117,29 @@ specs = [
             },
             {
                 'name': 'Phase 1 power factor',
-                'value_id': 'PowerFactorL1Directional',
+                'value_id': 'PowerFactorL1',
                 'start_number': 31,
+                'drop_sign': True,  # FIXME: for SDM630-TCP: negative values correspond to inductive load, positive value correspond to capacitive load
+                                    #        for SDM630 behind RS485/TCP converter: negative values correspond to reverse current, positive value correspond to forward current
+                                    #        drop sign to work in both situations
                 'value_type': 'F32BE',
             },
             {
                 'name': 'Phase 2 power factor',
-                'value_id': 'PowerFactorL2Directional',
+                'value_id': 'PowerFactorL2',
                 'start_number': 33,
+                'drop_sign': True,  # FIXME: for SDM630-TCP: negative values correspond to inductive load, positive value correspond to capacitive load
+                                    #        for SDM630 behind RS485/TCP converter: negative values correspond to reverse current, positive value correspond to forward current
+                                    #        drop sign to work in both situations
                 'value_type': 'F32BE',
             },
             {
                 'name': 'Phase 3 power factor',
-                'value_id': 'PowerFactorL3Directional',
+                'value_id': 'PowerFactorL3',
                 'start_number': 35,
+                'drop_sign': True,  # FIXME: for SDM630-TCP: negative values correspond to inductive load, positive value correspond to capacitive load
+                                    #        for SDM630 behind RS485/TCP converter: negative values correspond to reverse current, positive value correspond to forward current
+                                    #        drop sign to work in both situations
                 'value_type': 'F32BE',
             },
             {
@@ -213,8 +222,11 @@ specs = [
             },
             {
                 'name': 'Total system power factor',
-                'value_id': 'PowerFactorLSumDirectional',
+                'value_id': 'PowerFactorLSum',
                 'start_number': 63,
+                'drop_sign': True,  # FIXME: for SDM630-TCP: negative values correspond to inductive load, positive value correspond to capacitive load
+                                    #        for SDM630 behind RS485/TCP converter: negative values correspond to reverse current, positive value correspond to forward current
+                                    #        drop sign to work in both situations
                 'value_type': 'F32BE',
             },
             {
