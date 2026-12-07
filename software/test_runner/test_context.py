@@ -324,8 +324,12 @@ class TestContext:
                         else:
                             return result
                 except HTTPError as e:
-                    e.msg += ":" + e.read().decode('utf-8')
-                    exc = e
+                    # Non-redirect HTTP errors imply that this schema/port combination works.
+                    if e.code == 307:
+                        e.msg += ":" + e.read().decode('utf-8')
+                        exc = e
+                    else:
+                        raise
                 except URLError as e:
                     if exc is None or not isinstance(e.reason, ConnectionRefusedError):
                         exc = e
