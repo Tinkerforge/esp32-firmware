@@ -51,10 +51,10 @@ git clone https://github.com/Tinkerforge/esp32-firmware
 
 ```bash
 cd ~
-git clone https://github.com/espressif/esp32-arduino-lib-builder
+git clone -b release/v5.5 https://github.com/espressif/esp32-arduino-lib-builder
 cd esp32-arduino-lib-builder
 ../esp32-firmware/software/lib-builder/apply_patches.py . ../esp32-firmware/software/patches/lib-builder-pre
-AR_SOURCE_BRANCH="tf-3-3-12" ./build.sh -t esp32 -b reconfigure # Replace branch name with the one you want to build from the arduino-esp32 git.
+AR_SOURCE_BRANCH=tf-3-3-13 ./build.sh -t esp32 -b reconfigure # Replace branch name with the one you want to build from the arduino-esp32 git.
 cp sdkconfig sdkconfig.vanilla
 ```
 

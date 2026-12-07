@@ -1,0 +1,25 @@
+From 4e0d28080e53f0bcf608a3458cee32d846b1abcf Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Mattias=20Sch=C3=A4ffersmann?= <mattias@tinkerforge.com>
+Date: Fri, 4 Dec 2026 18:37:20 +0100
+Subject: [PATCH] Faster AES
+
+---
+ libsodium/src/libsodium/crypto_core/softaes/softaes.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/libsodium/src/libsodium/crypto_core/softaes/softaes.c b/libsodium/src/libsodium/crypto_core/softaes/softaes.c
+index 990cf2c..8502f5b 100644
+--- a/libsodium/src/libsodium/crypto_core/softaes/softaes.c
++++ b/libsodium/src/libsodium/crypto_core/softaes/softaes.c
+@@ -6,7 +6,7 @@
+ #include "private/common.h"
+ #include "private/softaes.h"
+ 
+-#if defined(__wasm__) && !defined(FAVOR_PERFORMANCE)
++#if /*defined(__wasm__) &&*/ !defined(FAVOR_PERFORMANCE)
+ #    define FAVOR_PERFORMANCE
+ #endif
+ 
+-- 
+2.47.3
+

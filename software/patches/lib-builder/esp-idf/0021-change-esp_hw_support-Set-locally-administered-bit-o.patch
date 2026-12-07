@@ -1,0 +1,27 @@
+From dff03408c5b19b75d3c294e223bcc8960c328c74 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Mattias=20Sch=C3=A4ffersmann?= <mattias@tinkerforge.com>
+Date: Mon, 30 Nov 2026 14:13:59 +0100
+Subject: [PATCH] change(esp_hw_support): Set 'locally administered' bit on
+ corrupt MACs
+
+---
+ components/esp_hw_support/mac_addr.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/components/esp_hw_support/mac_addr.c b/components/esp_hw_support/mac_addr.c
+index 6059a92aafc..bde1072e394 100644
+--- a/components/esp_hw_support/mac_addr.c
++++ b/components/esp_hw_support/mac_addr.c
+@@ -291,6 +291,9 @@ static esp_err_t get_efuse_factory_mac(uint8_t *mac)
+             ESP_LOGE(TAG, "Base MAC address from BLK0 of EFUSE CRC error, efuse_crc = 0x%02x; calc_crc = 0x%02x", efuse_crc, calc_crc);
+ #ifdef CONFIG_ESP_MAC_IGNORE_MAC_CRC_ERROR
+             ESP_LOGW(TAG, "Ignore MAC CRC error");
++            // Clear multicast bit and set "locally administered" bit
++            // to get a working MAC that probably doesn't cause a collision.
++            mac[0] = (mac[0] & ~0x01) | 0x02;
+ #else
+             return ESP_ERR_INVALID_CRC;
+ #endif
+-- 
+2.47.3
+

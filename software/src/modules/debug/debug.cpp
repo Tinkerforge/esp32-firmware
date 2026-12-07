@@ -236,6 +236,14 @@ static void (*const slot_debug_info_fns[CONFIG_TYPES])(SlotDebugInfo *slot_info)
     &get_slot_debug_info<Config>,
 };
 
+// Magic function added to multi_heap component
+extern "C" void tf_enable_multi_heap_fill_free();
+
+Debug::Debug()
+{
+    tf_enable_multi_heap_fill_free();
+}
+
 void Debug::pre_setup()
 {
     heap_caps_register_failed_alloc_callback(malloc_failed_hook);
