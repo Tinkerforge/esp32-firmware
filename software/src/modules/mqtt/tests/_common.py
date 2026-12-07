@@ -31,6 +31,16 @@ TRIGGER_MQTT = 3
 ACTION_MQTT = 2
 
 
+class _Broker(AmqttBroker):
+    # amqtt leaves the socket open if a client disconnects before sending a valid CONNECT.
+    # Server.wait_closed() then blocks shutdown() forever.
+    async def stream_connected(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, listener_name: str) -> None:
+        try:
+            await super().stream_connected(reader, writer, listener_name)
+        finally:
+            writer.close()
+
+
 class TestMQTTBroker: # uses tls when certfile/keyfile are provided
     """Runs an amqtt broker in a background thread with its own event loop."""
 
@@ -68,7 +78,7 @@ class TestMQTTBroker: # uses tls when certfile/keyfile are provided
                 },
             },
         }
-        self.broker = AmqttBroker(config)
+        self.broker = _Broker(config)
         await self.broker.start()
 
     def stop(self) -> None:
