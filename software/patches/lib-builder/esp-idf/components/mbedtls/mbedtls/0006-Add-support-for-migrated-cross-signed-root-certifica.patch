@@ -1,4 +1,4 @@
-From 30262842ebb4d1572a69205350674f92bc45aa10 Mon Sep 17 00:00:00 2001
+From f3b8027a1ef0ac3eed51cbffa1cf77743eafdd1d Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Mattias=20Sch=C3=A4ffersmann?= <mattias@tinkerforge.com>
 Date: Tue, 17 Nov 2026 21:36:16 +0100
 Subject: [PATCH] Add support for migrated cross-signed root certificates
@@ -24,14 +24,14 @@ validated via the trust store, chain validation ultimately fails.
  1 file changed, 10 insertions(+), 3 deletions(-)
 
 diff --git a/library/x509_crt.c b/library/x509_crt.c
-index 32c36272c4..a02d8540d0 100644
+index 32c36272c4..9d90871e2b 100644
 --- a/library/x509_crt.c
 +++ b/library/x509_crt.c
 @@ -3036,21 +3036,28 @@ static int x509_crt_merge_flags_with_cb(
      unsigned i;
      uint32_t cur_flags;
      const mbedtls_x509_crt_verify_chain_item *cur;
-+    uint32_t force_validation_flag = MBEDTLS_X509_BADCERT_NOT_TRUSTED;
++    uint32_t force_validation_flag = f_vrfy == NULL ? 0 : MBEDTLS_X509_BADCERT_NOT_TRUSTED;
  
      for (i = ver_chain->len; i != 0; --i) {
          cur = &ver_chain->items[i-1];
