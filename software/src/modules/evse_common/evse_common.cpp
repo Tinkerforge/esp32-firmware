@@ -131,6 +131,10 @@ void EvseCommon::pre_setup()
             else
                 apply_slot_default(CHARGING_SLOT_CHARGE_MANAGER, 32000, false, false);
 
+#if MODULE_AUTOMATION_AVAILABLE()
+            automation.set_enabled(AutomationActionID::EVSEChargeMode, cfg.get("enabled")->asBool());
+#endif
+
     #if MODULE_EVSE_V2_AVAILABLE()
             if (!enabled) {
                 constexpr uint16_t h_0[] {
