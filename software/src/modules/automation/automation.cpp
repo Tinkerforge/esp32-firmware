@@ -298,50 +298,62 @@ void Automation::register_trigger(AutomationTriggerID id, const Config &cfg, Val
 
 void Automation::set_enabled(AutomationActionID id, bool enable)
 {
+    auto enabled_actions = state.get("enabled_actions");
+
+    // Use a range-based loop to elide a lot of config sanity checks.
+    size_t i = 0;
+    for (const auto &a : enabled_actions) {
+        if (a.asEnum<AutomationActionID>() == id) {
+            if (!enable) {
+                enabled_actions->remove(i);
+            }
+            return;
+        }
+
+        ++i;
+    }
+
+    if (!enable)
+        return;
+
+    // Not already in enabled_actions -> add now.
+
     if (action_map.find(id) == action_map.end()) {
         logger.printfln("Action %u is not registered", static_cast<uint>(id));
         return;
     }
 
-    auto enabled_actions = state.get("enabled_actions");
-
-    for (size_t i = 0; i < enabled_actions->count(); ++i) {
-        if (enabled_actions->get(i)->asEnum<AutomationActionID>() == id) {
-            if (!enable) {
-                enabled_actions->remove(i);
-            }
-
-            return;
-        }
-    }
-
-    if (enable) {
-        enabled_actions->add()->updateEnum(id);
-    }
+    enabled_actions->add()->updateEnum(id);
 }
 
 void Automation::set_enabled(AutomationTriggerID id, bool enable)
 {
+    auto enabled_triggers = state.get("enabled_triggers");
+
+    // Use a range-based loop to elide a lot of config sanity checks.
+    size_t i = 0;
+    for (const auto &t : enabled_triggers) {
+        if (t.asEnum<AutomationTriggerID>() == id) {
+            if (!enable) {
+                enabled_triggers->remove(i);
+            }
+            return;
+        }
+
+        ++i;
+    }
+
+    if (!enable)
+        return;
+
+    // Not already in enabled_actions -> add now.
+
     if (trigger_map.find(id) == trigger_map.end()) {
         logger.printfln("Trigger %u is not registered", static_cast<uint>(id));
         return;
     }
 
-    auto enabled_triggers = state.get("enabled_triggers");
-
-    for (size_t i = 0; i < enabled_triggers->count(); ++i) {
-        if (enabled_triggers->get(i)->asEnum<AutomationTriggerID>() == id) {
-            if (!enable) {
-                enabled_triggers->remove(i);
-            }
-
-            return;
-        }
-    }
-
-    if (enable) {
-        enabled_triggers->add()->updateEnum(id);
-    }
+    enabled_triggers->add()->updateEnum(id);
 }
 
 bool Automation::trigger(AutomationTriggerID number, void *data, IAutomationBackend *backend)
