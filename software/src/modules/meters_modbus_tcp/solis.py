@@ -93,7 +93,7 @@ specs = [
                 'name': 'Inverter temperature [0.1 °C]',
                 'value_id': 'Temperature',
                 'start_address': 33093,
-                'value_type': 'U16',
+                'value_type': 'S16',
                 'scale_factor': 0.1,
             },
             {
