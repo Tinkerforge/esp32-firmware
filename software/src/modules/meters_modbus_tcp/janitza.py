@@ -163,19 +163,19 @@ specs = [
             },
             {
                 'name': 'Power factor L1',
-                'value_id': 'PowerFactorL1',
+                'value_id': 'PowerFactorL1Directional',
                 'start_address': 19044,
                 'value_type': 'F32BE',
             },
             {
                 'name': 'Power factor L2',
-                'value_id': 'PowerFactorL2',
+                'value_id': 'PowerFactorL2Directional',
                 'start_address': 19046,
                 'value_type': 'F32BE',
             },
             {
                 'name': 'Power factor L3',
-                'value_id': 'PowerFactorL3',
+                'value_id': 'PowerFactorL3Directional',
                 'start_address': 19048,
                 'value_type': 'F32BE',
             },
