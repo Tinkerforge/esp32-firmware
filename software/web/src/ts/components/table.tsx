@@ -19,7 +19,7 @@
 
 import { __ } from "../translation";
 import { h, Component, Fragment, ComponentChild, ComponentChildren } from "preact";
-import { Card, Button, Collapse } from "react-bootstrap";
+import { Card, Button, Collapse, Spinner } from "react-bootstrap";
 import { Plus, Edit3, Trash2, ChevronRight } from "react-feather";
 import { FormRow } from "./form_row";
 import { ItemModal } from "./item_modal";
@@ -85,6 +85,7 @@ interface TableState {
     showAddModal: boolean;
     showEditModal: number;
     showRowExtra: boolean[/*row_index*/];
+    removingRow: number;
 }
 
 function value_is_empty(value: ComponentChild) {
@@ -100,6 +101,8 @@ function value_or_else(value: ComponentChild, replacement: ComponentChild) {
 };
 
 export class Table extends Component<TableProps, TableState> {
+    removeInProgress = false;
+
     constructor() {
         super();
 
@@ -107,7 +110,43 @@ export class Table extends Component<TableProps, TableState> {
             showAddModal: false,
             showEditModal: null,
             showRowExtra: [],
+            removingRow: null,
         } as any;
+    }
+
+    async remove_row(row: TableRow, i: number) {
+        if (this.removeInProgress) {
+            return;
+        }
+
+        this.removeInProgress = true;
+        this.setState({removingRow: i});
+
+        try {
+            if (await row.onRemoveClick()) {
+                let showRowExtra = this.state.showRowExtra.concat();
+                showRowExtra.splice(i, 1);
+                this.setState({showRowExtra: showRowExtra});
+            }
+        } finally {
+            this.removeInProgress = false;
+            this.setState({removingRow: null});
+        }
+    }
+
+    render_remove_button(row: TableRow, i: number, className: string) {
+        const removing = this.state.removingRow === i;
+
+        return <Button variant="danger"
+                       size="sm"
+                       className={className}
+                       onClick={() => this.remove_row(row, i)}
+                       disabled={!row.onRemoveClick || this.state.removingRow !== null}
+                       hidden={row.hideRemoveButton}>
+            {removing ?
+                <Spinner animation="border" size="sm" as="span" role="status" style="width: 24px; height: 24px;"/>
+                : <Trash2/>}
+        </Button>;
     }
 
     get_card_fields(row: TableRow) {
@@ -180,23 +219,11 @@ export class Table extends Component<TableProps, TableState> {
                                                 await row.onEditShow();
                                                 this.setState({showEditModal: i});
                                             }}
-                                            disabled={!row.onEditShow}
+                                            disabled={!row.onEditShow || state.removingRow === i}
                                             hidden={!row.onEditShow}>
                                         <Edit3/>
                                     </Button>
-                                    <Button variant="danger"
-                                            size="sm"
-                                            onClick={async () => {
-                                                if (await row.onRemoveClick()) {
-                                                    let showRowExtra = state.showRowExtra.concat();
-                                                    showRowExtra.splice(i, 1);
-                                                    this.setState({showRowExtra: showRowExtra});
-                                                }
-                                            }}
-                                            disabled={!row.onRemoveClick}
-                                            hidden={row.hideRemoveButton}>
-                                        <Trash2/>
-                                    </Button>
+                                    {this.render_remove_button(row, i, undefined)}
                                 </td>
                                 : undefined}
                             </tr>
@@ -273,24 +300,11 @@ export class Table extends Component<TableProps, TableState> {
                                             await row.onEditShow();
                                             this.setState({showEditModal: i});
                                         }}
-                                        disabled={!row.onEditShow}
+                                        disabled={!row.onEditShow || state.removingRow === i}
                                         hidden={!row.onEditShow}>
                                     <Edit3/>
                                 </Button>
-                                <Button variant="danger"
-                                        size="sm"
-                                        className="ms-2"
-                                        onClick={async () => {
-                                            if (await row.onRemoveClick()) {
-                                                let showRowExtra = state.showRowExtra.concat();
-                                                showRowExtra.splice(i, 1);
-                                                this.setState({showRowExtra: showRowExtra});
-                                            }
-                                        }}
-                                        disabled={!row.onRemoveClick}
-                                        hidden={row.hideRemoveButton}>
-                                    <Trash2/>
-                                </Button>
+                                {this.render_remove_button(row, i, "ms-2")}
                             </div>
                         </div>
                         {needs_body ?
