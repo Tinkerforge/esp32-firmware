@@ -315,6 +315,7 @@ private:
 
         // Growatt hybrid inverter
         struct {
+            float ipf_raw;
             float grid_forward_power;
             float grid_reverse_power;
             float battery_current;

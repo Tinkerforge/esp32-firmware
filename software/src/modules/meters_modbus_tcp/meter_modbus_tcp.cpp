@@ -2006,6 +2006,21 @@ bool MeterModbusTCP::parse()
                   + solis_hybrid_inverter.dc_current_4;
         }
     }
+    else if (is_growatt_hybrid_inverter_inverter_meter()) {
+        if (spec->start_address == GrowattHybridInverterAddress::IPFRaw) {
+            growatt_hybrid_inverter.ipf_raw = value;
+        }
+        else if (spec->start_address == GrowattHybridInverterAddress::IPF_Virtual) {
+            // ipf_raw has a range of [0..20000], while [0..10000] is underexcited and [10000..20000] is overexcited
+            value = growatt_hybrid_inverter.ipf_raw;
+
+            if (growatt_hybrid_inverter.ipf_raw > 10000.0f) {
+                value = growatt_hybrid_inverter.ipf_raw - 10000.0f;
+            }
+
+            value *= 0.0001f;
+        }
+    }
     else if (is_growatt_hybrid_inverter_grid_meter()) {
         if (spec->start_address == GrowattHybridInverterGridAddress::PtouserTotalTotalForwardPower) {
             growatt_hybrid_inverter.grid_forward_power = value;
