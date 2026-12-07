@@ -347,16 +347,18 @@ specs = [
                 'value_type': 'U32BE',
             },
             {
-                'name': 'Today battery charge [kWh]',
+                'name': 'Today battery charge [0.1 kWh]',
                 'value_id': 'VALUE_ID_GAP_FILLER',
                 'start_address': 33163,
                 'value_type': 'U16',
+                'scale_factor': 0.1,
             },
             {
-                'name': 'Yesterday battery charge [kWh]',
+                'name': 'Yesterday battery charge [0.1 kWh]',
                 'value_id': 'VALUE_ID_GAP_FILLER',
                 'start_address': 33164,
                 'value_type': 'U16',
+                'scale_factor': 0.1,
             },
             {
                 'name': 'Total battery discharge [kWh]',
