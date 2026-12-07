@@ -1144,6 +1144,9 @@ def test_keba(tc: TestContext):
         tc.wait_for(lambda: tc.assert_eq(0, holding['error_code']()))
         testbox.set_cp('A')
         tc.wait_for(lambda: tc.assert_eq(1, holding['charging_state']()))  # Back to IEC A.
+        # Wait for the charge tracker to also clear the current charge
+        tc.wait_for(lambda: tc.assert_eq(-1, tc.api('charge_tracker/current_charge/user_id')))
+        tc.wait_for(lambda: tc.assert_eq(0, tc.api('charge_limits/state/start_timestamp_ms')))
 
         verify_keba_writes(tc, client, holding, can_switch, phases)
 
