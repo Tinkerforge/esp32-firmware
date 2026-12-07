@@ -571,6 +571,14 @@ def generate_enum(source_file_name: str,
 
     write_generated_file(os.path.join(frontend_mod_path, 'generated', enum_name.under + '.enum.ts'), frontend_source)
 
+    py_source = ""
+    py_source += f'# WARNING: This file is generated from "{source_file_name}" in backend {mod_path} by pio_hooks.py\n\n'
+    py_source += 'from enum import IntEnum\n\n\n'
+    py_source += f'class {enum_name.camel}(IntEnum):\n'
+    py_source += ''.join([f'    {v.name.upper} = {v.number}{v.comment.replace("//", "#")}\n' for v in values])
+
+    write_generated_file(os.path.join(root_dir, mod_path, 'generated', enum_name.under + '_enum.py'), py_source)
+
 #endregion
 
 #region union generator
