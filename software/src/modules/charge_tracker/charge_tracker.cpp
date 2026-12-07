@@ -399,8 +399,6 @@ bool ChargeTracker::startCharge(uint32_t timestamp_minutes, float meter_start, u
 
     file.write(buf, sizeof(cs));
 
-    set_ongoing_charge(directory, timestamp_minutes);
-
     if (directory != nullptr) {
         logger.printfln("Tracked start of charge for %s", directory);
         return true;
@@ -426,8 +424,6 @@ void ChargeTracker::endCharge(uint32_t charge_duration_seconds, float meter_end,
 
     uint32_t last_record = 1;
     getChargerChargeRecords(directory, nullptr, &last_record);
-
-    clear_ongoing_charge(directory);
 
     {
         File file = LittleFS.open(chargeRecordFilename(last_record, directory), "a");
@@ -780,15 +776,6 @@ bool ChargeTracker::setupRecords(const char *directory)
 
     this->total_charge_log_entries += ((found_blob_counter - 1) * CHARGE_RECORD_MAX_FILE_SIZE + last_file_size) / CHARGE_RECORD_SIZE;
 
-    if ((last_file_size % CHARGE_RECORD_SIZE) == sizeof(ChargeStart)) {
-        ChargeStart cs;
-        File f = LittleFS.open(last_file_name, "r");
-        f.seek(-sizeof(ChargeStart), SeekMode::SeekEnd);
-        if (f.read(reinterpret_cast<uint8_t *>(&cs), sizeof(cs)) == sizeof(cs)) {
-            set_ongoing_charge(directory, cs.timestamp_minutes);
-        }
-    }
-
     return true;
 }
 
@@ -810,62 +797,6 @@ bool ChargeTracker::currentlyCharging(const char *directory, ChargeStart *cs)
     }
 
     return result;
-}
-
-static bool charger_key_from_directory(const char *directory, uint32_t *key)
-{
-    if (directory == nullptr) {
-        *key = 0;
-        return true;
-    }
-
-    return tf_base58_decode(directory, key) == 0;
-}
-
-void ChargeTracker::set_ongoing_charge(const char *directory, uint32_t start_min)
-{
-    uint32_t key;
-    if (!charger_key_from_directory(directory, &key)) {
-        return;
-    }
-
-    for (OngoingCharge &charge : ongoing_charges) {
-        if (charge.charger_key == key) {
-            charge.start_min = start_min;
-            return;
-        }
-    }
-
-    ongoing_charges.push_back({key, start_min});
-}
-
-void ChargeTracker::clear_ongoing_charge(const char *directory)
-{
-    uint32_t key;
-    if (!charger_key_from_directory(directory, &key)) {
-        return;
-    }
-
-    for (size_t i = 0; i < ongoing_charges.size(); ++i) {
-        if (ongoing_charges[i].charger_key == key) {
-            ongoing_charges[i] = ongoing_charges.back();
-            ongoing_charges.pop_back();
-            return;
-        }
-    }
-}
-
-bool ChargeTracker::has_ongoing_charge_in_range(uint32_t start_min, uint32_t end_min)
-{
-    std::lock_guard<std::mutex> lock{records_mutex};
-
-    for (const OngoingCharge &charge : ongoing_charges) {
-        if (charge.start_min >= start_min && charge.start_min < end_min) {
-            return true;
-        }
-    }
-
-    return false;
 }
 
 bool ChargeTracker::getChargerChargeRecords(const char *directory, uint32_t *first_record, uint32_t *last_record)
@@ -2133,11 +2064,27 @@ void ChargeTracker::register_urls()
                 return;
             }
 
+            // Only send when no charge is in progress. This avoids not sending a charge that started at the end of the last month.
+            if (this->currentlyCharging()) {
+                task_scheduler.updateCurrentTaskDelay(10_s);
+                return;
+            }
+
             // The management connection is established only some time after boot.
             if (!remote_access.is_mgmt_connected()) {
                 task_scheduler.updateCurrentTaskDelay(10_s);
                 return;
             }
+
+            task_scheduler.updateCurrentTaskDelay(4_h); // Reset to default delay in case we changed it to 10_s above.
+
+            // Acquire generation lock
+            auto lock = ChargeLogGenerationLockHelper::try_lock(GenerationState::RemoteSend);
+            if (lock == nullptr) {
+                logger.printfln("Could not acquire charge log generation lock for remote upload. Another charge log generation (PDF/CSV download or upload) is already in progress.");
+                return;
+            }
+            pending_generation_lock = std::move(lock);
 
             // Compute last month timestamps
             tm last_month_start;
@@ -2164,23 +2111,6 @@ void ChargeTracker::register_urls()
 
             monthly_upload_start_timestamp_min = static_cast<uint32_t>(mktime(&last_month_start)) / 60;
             monthly_upload_end_timestamp_min = static_cast<uint32_t>(mktime(&last_month_end)) / 60;
-
-            // Wait for charges on any charger that started last month, so that they are included in the charge log once they end.
-            if (has_ongoing_charge_in_range(monthly_upload_start_timestamp_min, monthly_upload_end_timestamp_min)) {
-                task_scheduler.updateCurrentTaskDelay(10_s);
-                return;
-            }
-
-            task_scheduler.updateCurrentTaskDelay(4_h); // Reset to default delay in case we changed it to 10_s above.
-
-            // Acquire generation lock
-            auto lock = ChargeLogGenerationLockHelper::try_lock(GenerationState::RemoteSend);
-            if (lock == nullptr) {
-                logger.printfln("Could not acquire charge log generation lock for remote upload. Another charge log generation (PDF/CSV download or upload) is already in progress.");
-                return;
-            }
-            pending_generation_lock = std::move(lock);
-
             monthly_upload_config_count = config.get("remote_upload_configs")->count();
 
             // Switch to fast polling while upload is in progress
@@ -2201,7 +2131,7 @@ void ChargeTracker::register_urls()
         // Delay so that all other start-up tasks can finish, because sending the protocols causes high load for quite some time.
         // Check only once every four hours, to avoid a stampede event at midnight on the 2nd of a month.
         // Protocols will thus be uploaded between midnight and 4:00 on the 2nd of a month.
-        // If the clock is not synced yet, or an upload is due but a charge that started last month is still in progress
+        // If the clock is not synced yet, or an upload is due but charging is in progress
         // or the management connection is not established, retry every 10 seconds.
         // While actively uploading, the interval is decreased to 1 second.
     }
