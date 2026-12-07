@@ -2047,6 +2047,7 @@ void ChargeTracker::register_urls()
             timeval tv;
             bool is_synced = rtc.clock_synced(&tv);
             if (!is_synced) {
+                task_scheduler.updateCurrentTaskDelay(10_s);
                 return;
             }
 
@@ -2065,6 +2066,12 @@ void ChargeTracker::register_urls()
 
             // Only send when no charge is in progress. This avoids not sending a charge that started at the end of the last month.
             if (this->currentlyCharging()) {
+                task_scheduler.updateCurrentTaskDelay(10_s);
+                return;
+            }
+
+            // The management connection is established only some time after boot.
+            if (!remote_access.is_mgmt_connected()) {
                 task_scheduler.updateCurrentTaskDelay(10_s);
                 return;
             }
@@ -2124,7 +2131,8 @@ void ChargeTracker::register_urls()
         // Delay so that all other start-up tasks can finish, because sending the protocols causes high load for quite some time.
         // Check only once every four hours, to avoid a stampede event at midnight on the 2nd of a month.
         // Protocols will thus be uploaded between midnight and 4:00 on the 2nd of a month.
-        // If an upload is due but charging is in progress, retry every 10 seconds.
+        // If the clock is not synced yet, or an upload is due but charging is in progress
+        // or the management connection is not established, retry every 10 seconds.
         // While actively uploading, the interval is decreased to 1 second.
     }
 
