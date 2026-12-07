@@ -99,9 +99,10 @@ inverter_values = [
     },
     {
         'name': 'Power Factor [0.001]',
-        'value_id': 'PowerFactorLSumDirectional',
+        'value_id': 'PowerFactorLSum',
         'start_number': 5035,
         'value_type': 'S16',
+        'drop_sign': True,  # negative values correspond to lagging, positive value correspond to leading
         'scale_factor': 0.001,
     },
     {
