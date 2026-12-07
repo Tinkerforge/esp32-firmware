@@ -306,7 +306,6 @@ export class Automation extends ConfigComponent<"automation/config", {}, Automat
     }
 
     render(props: {}, state: AutomationState) {
-        console.log("render automation");
         if (!util.render_allowed())
             return <SubPage name="automation" />;
 
