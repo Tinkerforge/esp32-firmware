@@ -13,9 +13,11 @@ import time
 import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
+from datetime import datetime, timedelta, timezone
 from functools import partial
 
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from tinkerforge.ip_connection import base58encode
 import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, "software")
@@ -531,28 +533,58 @@ def _wait_for_monthly_run(tc: TestContext, previous: int, *, timeout: float = 13
     return tc.wait_for(lambda: tc.assert_gt(previous, _monthly_upload_runs(tc)), timeout=timeout, poll_delay=0.25)
 
 
-def _assert_no_upload_while_charging(tc: TestContext):
+def _assert_no_upload_yet(tc: TestContext):
     assert _relay is not None
-    tc.assert_eq(0, _current_charge_user(tc))
     tc.assert_true(_relay.events.empty())
 
 
-def test_monthly_upload_retries_after_charging(tc: TestContext):
+def test_monthly_upload_not_blocked_by_charge_started_this_month(tc: TestContext):
     tc.set_test_timeout(180)
-    with _tracked_test_charge(tc) as testbox:
+    with _tracked_test_charge(tc):
+        _boot_with_monthly_upload(tc, file_type=1)
+        # This month's charges are not part of last month's charge log and must not delay the upload.
+        _expect_monthly_upload(tc, file_type=1)
+        tc.assert_eq(0, _current_charge_user(tc))
+        _receive_file(tc)
+        _finish_monthly_upload(tc)
+        tc.assert_eq(0, _current_charge_user(tc))
+
+
+FAKE_MANAGED_CHARGER_DIR = f"/charge-records/{base58encode(4242)}"
+
+
+def _last_month_timestamp_min() -> int:
+    # Ten days before the start of this month (UTC) is in the last month in every timezone.
+    month_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return int((month_start - timedelta(days=10)).timestamp()) // 60
+
+
+def test_monthly_upload_waits_for_managed_charger_charge_from_last_month(tc: TestContext):
+    tc.set_test_timeout(300)
+    tc.require_modules("debug")
+    charge_start = struct.pack("<IfB", _last_month_timestamp_min(), 1.0, 0)
+    charge_end = (3600).to_bytes(3, "little") + struct.pack("<f", 2.0)
+
+    with ExitStack() as cleanup:
+        cleanup.callback(tc.api, "charge_tracker/config_update", _original_charge_config, timeout=5)
+        # Charges of managed chargers are tracked in per-charger subdirectories on central managers.
+        tc.create_directory("/charge-records")
+        tc.create_directory(FAKE_MANAGED_CHARGER_DIR)
+        cleanup.callback(tc.remove_file, FAKE_MANAGED_CHARGER_DIR, missing_ok=True)
+        tc.upload_file(f"{FAKE_MANAGED_CHARGER_DIR}/charge-record-1.bin", charge_start)
+
         _boot_with_monthly_upload(tc, file_type=1)
         tc.wait_for_clock_synced(timeout=15)
-        first = _wait_for_monthly_run(tc, 0, timeout=20)
-        # The first run may predate the first sample. Time two observed runs instead.
-        second = _wait_for_monthly_run(tc, first)
+        _wait_for_management_connection(tc, timeout=30)
+        first = _wait_for_monthly_run(tc, _monthly_upload_runs(tc), timeout=20)
         observed_at = time.monotonic()
-        tc.assert_eq(second + 1, _wait_for_monthly_run(tc, second))
+        tc.assert_eq(first + 1, _wait_for_monthly_run(tc, first))
         tc.assert_epsilon(10, 1.5, time.monotonic() - observed_at)
-        _assert_no_upload_while_charging(tc)
+        _assert_no_upload_yet(tc)
 
-        _wait_for_management_connection(tc, timeout=15)
-        tc.unplug_test_vehicle(testbox, disconnect_timeout=VEHICLE_DISCONNECT_TIMEOUT_S)
-        _expect_monthly_upload(tc, file_type=1, timeout=12)
+        tc.upload_file(f"{FAKE_MANAGED_CHARGER_DIR}/charge-record-1.bin", charge_start + charge_end)
+        tc.reboot()
+        _expect_monthly_upload(tc, file_type=1)
         _receive_file(tc)
         _finish_monthly_upload(tc)
 
@@ -565,7 +597,8 @@ def test_monthly_upload_already_sent_does_not_retry_while_charging(tc: TestConte
         _wait_for_monthly_run(tc, 0, timeout=20)
         time.sleep(12)
         tc.assert_eq(1, _monthly_upload_runs(tc))
-        _assert_no_upload_while_charging(tc)
+        tc.assert_eq(0, _current_charge_user(tc))
+        _assert_no_upload_yet(tc)
 
 
 if __name__ == "__main__":

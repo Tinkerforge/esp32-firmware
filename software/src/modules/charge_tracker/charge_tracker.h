@@ -144,6 +144,19 @@ private:
 
     void update_first_charge_timestamp();
 
+    struct OngoingCharge {
+        uint32_t charger_key;
+        uint32_t start_min;
+    };
+
+    // Start timestamps of all tracked charges that have not ended yet.
+    // Kept in RAM to avoid scanning all charge record directories.
+    std::vector<OngoingCharge> ongoing_charges;
+
+    void set_ongoing_charge(const char *directory, uint32_t start_min);
+    void clear_ongoing_charge(const char *directory);
+    bool has_ongoing_charge_in_range(uint32_t start_min, uint32_t end_min);
+
     uint32_t total_charge_log_files = 0;
     uint32_t total_charge_log_entries = 0;
 
