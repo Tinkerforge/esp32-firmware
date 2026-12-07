@@ -64,6 +64,7 @@ from software.src.modules.modbus_tcp.tests.modbus_constants import (
     PHASE_CONTROL_READY,
     PHASE_SWITCH_TIMEOUT_S,
     SINGLE_PHASE,
+    STATE_C_REENTRY_TIMEOUT_S,
     THREE_PHASE,
     UINT16_BITS,
     UINT16_MAX,
@@ -670,7 +671,7 @@ def verify_warp_charge_control(tc, client, testbox, regs):
         wait_for_slot_current(tc, MODBUS_RELEASE_SLOT, NO_CURRENT_LIMIT_MA)
         tc.wait_for(lambda: tc.assert_eq(current, holding['allowed_current']()))
         tc.wait_for(partial(verify_slots, tc, inputs['slots']))
-        tc.wait_for(lambda: tc.assert_eq(iec_state, inputs['iec_state']()))
+        tc.wait_for(lambda: tc.assert_eq(iec_state, inputs['iec_state']()), timeout=STATE_C_REENTRY_TIMEOUT_S)
 
     # The deprecated charge-release register interprets even a current-limit value as a flag.
     for value, enabled_current, iec_state in (
@@ -683,7 +684,7 @@ def verify_warp_charge_control(tc, client, testbox, regs):
         wait_for_slot_current(tc, MODBUS_RELEASE_SLOT, enabled_current)
         tc.wait_for(lambda: tc.assert_eq(enabled_current, holding['enable_charging_deprecated']()))
         tc.wait_for(partial(verify_slots, tc, inputs['slots']))
-        tc.wait_for(lambda: tc.assert_eq(iec_state, inputs['iec_state']()))
+        tc.wait_for(lambda: tc.assert_eq(iec_state, inputs['iec_state']()), timeout=STATE_C_REENTRY_TIMEOUT_S)
 
     # Coil 1001 toggles the autostart button slot between blocked (0 mA) and released (32 A).
     try:
