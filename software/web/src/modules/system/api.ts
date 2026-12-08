@@ -1,4 +1,4 @@
-import { Language } from "../../ts/language";
+import { Language } from "../../generated/language.enum";
 import { ColorScheme } from "./generated/color_scheme.enum";
 import { Country } from "./generated/country.enum";
 

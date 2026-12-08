@@ -17,17 +17,8 @@
  * Boston, MA 02111-1307, USA.
  */
 
-#include <stdint.h>
-
 #pragma once
 
-enum class Language : int8_t {
-    Default = -1,
-    German = 0,
-    English = 1,
-
-    _min = Default,
-    _max = English,
-};
+#include "generated/language.enum.h"
 
 extern Language default_language;

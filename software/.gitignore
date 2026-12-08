@@ -13,6 +13,7 @@ src/esp32.egg-info
 src/index_html.digest
 src/index_html.embedded.h
 src/index_html.embedded.cpp
+src/generated/
 src/modules/*/generated/
 src/modules.cpp
 src/modules/iso15118/qca_firmware/*.nvm
@@ -36,6 +37,7 @@ web/src/ts/api_defs.ts
 web/src/ts/branding.ts
 web/src/ts/translation.tsx
 web/src/ts/translation.json
+web/src/generated/
 web/src/modules/*/generated/
 web/src_tfpp/
 coredump_py_gdb_cmds

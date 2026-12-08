@@ -4,7 +4,7 @@
 import { FileType } from "./generated/file_type.enum";
 import { CSVFlavor } from "./generated/csv_flavor.enum";
 //#endif
-import { Language } from "../../ts/language";
+import { Language } from "../../generated/language.enum";
 import { GenerationState } from "./generated/generation_state.enum";
 import { CMAuthType } from "../cm_networking/generated/cm_auth_type.enum";
 

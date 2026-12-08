@@ -497,14 +497,20 @@ def parse_enum_spec(path):
     return enum_name, enum_type, enum_values, enum_comments
 
 def generate_enum(source_file_name: str,
-                  backend_module: NameFlavors,
+                  backend_module: NameFlavors | None,
                   enum_name: NameFlavors,
                   underlying_type: str,
                   values: list[EnumValue],
                   comment: str | None = None,
                   require_stable_api: bool = True):
     root_dir = os.path.split(os.path.realpath(__file__))[0]
-    mod_path = os.path.join('src', 'modules', backend_module.under)
+
+    if backend_module == None:
+        backend_dir = 'src'
+        frontend_dir = os.path.join(root_dir, 'web', 'src')
+    else:
+        backend_dir = os.path.join('src', 'modules', backend_module.under)
+        frontend_dir = os.path.join(root_dir, 'web', 'src', 'modules', backend_module.under)
 
     enum_values = [f'    {v.name.camel} = {v.number},{v.comment}\n' for v in values]
     enum_cases = [f'    case {enum_name.camel}::{v.name.camel}: return "{v.name.space}";\n' for v in values]
@@ -515,7 +521,7 @@ def generate_enum(source_file_name: str,
 
     if require_stable_api:
         try:
-            with open(os.path.join(root_dir, mod_path, 'generated', source_file_name + '.previous'), 'r', encoding='utf-8') as f:
+            with open(os.path.join(root_dir, backend_dir, 'generated', source_file_name + '.previous'), 'r', encoding='utf-8') as f:
                 enum_previous_raw_values = json.loads(f.read())
         except FileNotFoundError:
             enum_previous_raw_values = None
@@ -523,17 +529,19 @@ def generate_enum(source_file_name: str,
         if enum_previous_raw_values != None:
             for value_name, value_number in enum_raw_values.items():
                 if value_name in enum_previous_raw_values and enum_previous_raw_values[value_name] != value_number:
-                    print(f'Error: Invalid change to value "{value_name}" in enum file "{source_file_name}" in backend {mod_path}')
+                    print(f'Error: Invalid change to value "{value_name}" in enum file "{source_file_name}" in backend {backend_dir}')
                     sys.exit(1)
 
-        write_generated_file(os.path.join(root_dir, mod_path, 'generated', source_file_name + '.previous'), json.dumps(enum_raw_values))
+        write_generated_file(os.path.join(root_dir, backend_dir, 'generated', source_file_name + '.previous'), json.dumps(enum_raw_values))
 
     enum_header = ""
-    enum_header += f'// WARNING: This file is generated from "{source_file_name}" in backend {mod_path} by pio_hooks.py\n\n'
+    enum_header += f'// WARNING: This file is generated from "{source_file_name}" in backend {backend_dir} by pio_hooks.py\n\n'
     enum_header += '#include <stdint.h>\n\n'
     enum_header += '#pragma once\n\n'
+
     if comment:
         enum_header += comment
+
     enum_header += f'enum class {enum_name.camel} : {underlying_type} {{\n'
     enum_header += ''.join(enum_values)
     enum_header += '\n'
@@ -543,10 +551,10 @@ def generate_enum(source_file_name: str,
     enum_header += f'#define {enum_name.upper}_COUNT {len(values)}\n\n'
     enum_header += f'const char *get_{enum_name.under}_name({enum_name.camel} value);\n'
 
-    write_generated_file(os.path.join(root_dir, mod_path, 'generated', enum_name.under + '.enum.h'), enum_header)
+    write_generated_file(os.path.join(root_dir, backend_dir, 'generated', enum_name.under + '.enum.h'), enum_header)
 
     enum_source = ""
-    enum_source += f'// WARNING: This file is generated from "{source_file_name}" in backend {mod_path} by pio_hooks.py\n\n'
+    enum_source += f'// WARNING: This file is generated from "{source_file_name}" in backend {backend_dir} by pio_hooks.py\n\n'
     enum_source += f'#include "{enum_name.under}.enum.h"\n\n'
     enum_source += f'const char *get_{enum_name.under}_name({enum_name.camel} value)\n'
     enum_source += '{\n'
@@ -556,10 +564,10 @@ def generate_enum(source_file_name: str,
     enum_source += '    }\n'
     enum_source += '}\n'
 
-    write_generated_file(os.path.join(root_dir, mod_path, 'generated', enum_name.under + '.enum.cpp'), enum_source)
+    write_generated_file(os.path.join(root_dir, backend_dir, 'generated', enum_name.under + '.enum.cpp'), enum_source)
 
     frontend_source = ""
-    frontend_source += f'// WARNING: This file is generated from "{source_file_name}" in backend {mod_path} by pio_hooks.py\n\n'
+    frontend_source += f'// WARNING: This file is generated from "{source_file_name}" in backend {backend_dir} by pio_hooks.py\n\n'
     frontend_source += f'export const enum {enum_name.camel} {{\n'
     frontend_source += ''.join(enum_values)
     frontend_source += '\n'
@@ -567,17 +575,15 @@ def generate_enum(source_file_name: str,
     frontend_source += f'    _max = {value_number_max_name.camel},\n'
     frontend_source += '}\n'
 
-    frontend_mod_path = os.path.join(root_dir, 'web', 'src', 'modules', backend_module.under)
-
-    write_generated_file(os.path.join(frontend_mod_path, 'generated', enum_name.under + '.enum.ts'), frontend_source)
+    write_generated_file(os.path.join(frontend_dir, 'generated', enum_name.under + '.enum.ts'), frontend_source)
 
     py_source = ""
-    py_source += f'# WARNING: This file is generated from "{source_file_name}" in backend {mod_path} by pio_hooks.py\n\n'
+    py_source += f'# WARNING: This file is generated from "{source_file_name}" in backend {backend_dir} by pio_hooks.py\n\n'
     py_source += 'from enum import IntEnum\n\n\n'
     py_source += f'class {enum_name.camel}(IntEnum):\n'
     py_source += ''.join([f'    {v.name.upper} = {v.number}{v.comment.replace("//", "#")}\n' for v in values])
 
-    write_generated_file(os.path.join(root_dir, mod_path, 'generated', enum_name.under + '_enum.py'), py_source)
+    write_generated_file(os.path.join(root_dir, backend_dir, 'generated', enum_name.under + '_enum.py'), py_source)
 
 #endregion
 

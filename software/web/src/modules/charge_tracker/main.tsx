@@ -43,7 +43,7 @@ import { NavbarItem } from "../../ts/components/navbar_item";
 import { StatusSection } from "../../ts/components/status_section";
 import { BatteryCharging, Calendar, Clock, Download, User, List, Send, Mail, Zap } from "react-feather";
 import { CSVFlavor } from "./generated/csv_flavor.enum";
-import { Language } from "../../ts/language";
+import { Language } from "../../generated/language.enum";
 import { GenerationState } from "./generated/generation_state.enum";
 import { FileType } from "./generated/file_type.enum";
 import { CMAuthType } from "../cm_networking/generated/cm_auth_type.enum";
