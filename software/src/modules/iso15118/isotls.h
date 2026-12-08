@@ -42,6 +42,8 @@
 
 #include "TFTools/Micros.h"
 
+class IIso15118CredentialProvider;
+
 // =============================================================================
 // TLS Configuration for ISO 15118
 // =============================================================================
@@ -248,7 +250,7 @@ private:
     iso2_candidate_t iso2_candidates[ISO2_CANDIDATE_MAX];
     size_t iso2_candidate_count = 0;
     size_t selected_iso2_candidate = 0;
-    bool certificate_store_live = false;
+    IIso15118CredentialProvider *certificate_provider = nullptr; // Source of the loaded candidates
     bool iso2_status_v2_requested = false;
 
     // ISO 15118-20 certificates and their anchoring roots. The roots are used

@@ -92,12 +92,11 @@ void ISO2::offer_pnc(struct iso2_ServiceDiscoveryResType *res)
     if (!iso15118.supports_pnc()) {
         return;
     }
-#if MODULE_OCPP_AVAILABLE()
-    if (ocpp.is_iso15118_enabled() && iso15118.common.tls.is_session_active() && ocpp.is_iso15118_store_live()) {
+    IIso15118CredentialProvider &credentials = iso15118.credentials();
+    if (credentials.is_iso15118_enabled() && iso15118.common.tls.is_session_active() && credentials.is_pnc_available()) {
         pnc_offered = true;
-        cert_service_offered = ocpp.is_iso15118_contract_install_enabled();
+        cert_service_offered = credentials.is_contract_install_enabled();
     }
-#endif
 
     if (pnc_offered) {
         res->PaymentOptionList.PaymentOption.array[1] = iso2_paymentOptionType_Contract;
@@ -174,11 +173,10 @@ void ISO2::handle_certificate_update_req()
 // result arrives (EV message timeout 5 s per Table 109).
 void ISO2::start_cert_forward(bool update)
 {
-#if MODULE_OCPP_AVAILABLE()
     if (cert_service_offered) {
         size_t rx_len = 0;
         const uint8_t *rx = iso15118.common.get_rx_exi(&rx_len);
-        if (rx != nullptr && ocpp.request_iso15118_ev_certificate(false, update, rx, rx_len, -1)) {
+        if (rx != nullptr && iso15118.credentials().request_ev_certificate(false, update, rx, rx_len, -1)) {
             state = ISO2State::CertificateInstallation;
             poll_cert_forward(update, iso15118.common.get_active_socket(), 0);
             return;
@@ -187,36 +185,32 @@ void ISO2::start_cert_forward(bool update)
     } else {
         iso15118.trace("ISO2: Certificate%sReq but service not offered", update ? "Update" : "Installation");
     }
-#endif
     send_cert_forward_result(update, true);
 }
 
 void ISO2::poll_cert_forward(bool update, int socket, uint8_t attempts)
 {
-#if MODULE_OCPP_AVAILABLE()
     if ((iso15118.common.get_active_socket() != socket) || (iso15118.common.exi_in_use != Common::ExiType::Iso2)) {
         return;
     }
 
-    if ((ocpp.get_iso15118_ev_cert_status() == Ocpp::EvCertStatus::Pending) && (attempts < 40)) {
+    if ((iso15118.credentials().get_ev_cert_status() == IIso15118CredentialProvider::EvCertStatus::Pending) && (attempts < 40)) {
         task_scheduler.scheduleOnce([this, update, socket, attempts]() {
             poll_cert_forward(update, socket, attempts + 1);
         }, 100_ms);
         return;
     }
 
-    send_cert_forward_result(update, ocpp.get_iso15118_ev_cert_status() != Ocpp::EvCertStatus::Accepted);
-#endif
+    send_cert_forward_result(update, iso15118.credentials().get_ev_cert_status() != IIso15118CredentialProvider::EvCertStatus::Accepted);
 }
 
 void ISO2::send_cert_forward_result(bool update, bool failed)
 {
-#if MODULE_OCPP_AVAILABLE()
     if (!failed) {
         std::unique_ptr<uint8_t[]> exi;
         size_t exi_len = 0;
         int32_t remaining = 0;
-        if (ocpp.take_iso15118_ev_cert_response(&exi, &exi_len, &remaining)) {
+        if (iso15118.credentials().take_ev_cert_response(&exi, &exi_len, &remaining)) {
             exi_bitstream bs;
             exi_bitstream_init(&bs, exi.get(), exi_len, 0, nullptr);
             auto response = static_cast<struct iso2_exiDocument *>(calloc_psram_or_dram(1, sizeof(struct iso2_exiDocument)));
@@ -234,7 +228,6 @@ void ISO2::send_cert_forward_result(bool update, bool failed)
         }
         failed = true;
     }
-#endif
 
     iso15118.trace("ISO2: Certificate%s failed", update ? "Update" : "Installation");
     auto &body = iso2DocEnc->V2G_Message.Body;
@@ -272,7 +265,6 @@ void ISO2::handle_payment_details_req()
     }
     res->EVSETimeStamp = now.tv_sec;
 
-#if MODULE_OCPP_AVAILABLE()
     if (!contract_selected) {
         res->ResponseCode = iso2_responseCodeType_FAILED_SequenceError;
     } else {
@@ -302,8 +294,9 @@ void ISO2::handle_payment_details_req()
         if (!copy_ok) {
             res->ResponseCode = iso2_responseCodeType_FAILED_CertChainError;
         } else {
-            auto mo_roots = ocpp.get_iso15118_root_bundle(Ocpp::RootGroup::MO);
-            auto v2g_roots = ocpp.get_iso15118_root_bundle(Ocpp::RootGroup::V2G);
+            IIso15118CredentialProvider &credentials = iso15118.credentials();
+            auto mo_roots = credentials.get_root_bundle(IIso15118CredentialProvider::RootGroup::MO);
+            auto v2g_roots = credentials.get_root_bundle(IIso15118CredentialProvider::RootGroup::V2G);
             char emaid_cn[64];
             PncVerifyResult result = pnc_validate_chain(chain_buf.get(), cert_len, cert_count, mo_roots.get(), v2g_roots.get(), emaid_cn, sizeof(emaid_cn));
             switch (result) {
@@ -329,9 +322,6 @@ void ISO2::handle_payment_details_req()
             }
         }
     }
-#else
-    res->ResponseCode = iso2_responseCodeType_FAILED;
-#endif
 
     iso15118.common.send_exi(Common::ExiType::Iso2);
     state = ISO2State::PaymentDetails;

@@ -9,15 +9,16 @@
 #include "mbedtls/md.h"
 #include "vehicle_certificate.h"
 
+struct CredentialPolicy {
+    bool required = true;
+    bool is_vehicle_ocsp_required() const { return required; }
+};
+inline CredentialPolicy credential_policy;
 struct Trace {
     template<typename... Args> void trace(const char *, Args...) {}
+    CredentialPolicy &credentials() { return credential_policy; }
 };
 inline Trace iso15118;
-struct OcppPolicy {
-    bool required = true;
-    bool is_iso20_ocsp_required() const { return required; }
-};
-inline OcppPolicy ocpp;
 using BaseType_t = int;
 constexpr int pdPASS_nowarn = 1;
 inline int xTaskCreatePinnedToCore(void (*fn)(void *), const char *, int, void *ctx, int, void *, int)

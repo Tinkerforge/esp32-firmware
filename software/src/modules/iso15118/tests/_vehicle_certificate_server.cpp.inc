@@ -119,7 +119,7 @@ int main(int argc, char **argv)
     mbedtls_ssl_conf_ca_chain(&conf, &root, nullptr);
     ISOTLS policy;
     policy.trusted_ca_iso20 = &root;
-    ocpp.required = atoi(argv[4]) != 0;
+    credential_policy.required = atoi(argv[4]) != 0;
     mbedtls_ssl_conf_verify(&conf, verify, &policy);
     mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &rng);
     mbedtls_ssl_conf_new_session_tickets(&conf, 0);

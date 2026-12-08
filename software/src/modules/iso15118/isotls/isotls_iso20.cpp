@@ -434,16 +434,14 @@ bool ISOTLS::parse_iso20_candidates()
             ret = mbedtls_pk_check_pair(&candidate.cert_chain->pk, candidate.private_key,
                                         mbedtls_ctr_drbg_random, ctr_drbg);
         }
-#if MODULE_OCPP_AVAILABLE()
-        if (ret == 0 && certificate_store_live) {
-            const OcppCurve21 curve = (mbedtls_pk_get_type(&candidate.cert_chain->pk) == MBEDTLS_PK_ED448) ? OcppCurve21::Ed448 : OcppCurve21::Secp521r1;
-            if (!ocpp.is_iso20_suite_enabled(curve)) {
-                iso15118.trace("ISOTLS: Ignoring disabled ISO20 %s candidate %zu", curve == OcppCurve21::Ed448 ? "ed448" : "ecdsa", i);
+        if (ret == 0 && certificate_provider != nullptr) {
+            const bool ed448 = mbedtls_pk_get_type(&candidate.cert_chain->pk) == MBEDTLS_PK_ED448;
+            if (!certificate_provider->is_iso20_suite_enabled(ed448 ? IIso15118CredentialProvider::Iso20Suite::Ed448 : IIso15118CredentialProvider::Iso20Suite::Secp521r1)) {
+                iso15118.trace("ISOTLS: Ignoring disabled ISO20 %s candidate %zu", ed448 ? "ed448" : "ecdsa", i);
                 free_iso20_candidate(i);
                 continue;
             }
         }
-#endif
         if (ret != 0) {
             iso15118.trace("ISOTLS: Ignoring invalid ISO20 candidate %zu: -0x%04x", i, static_cast<unsigned>(-ret));
             free_iso20_candidate(i);

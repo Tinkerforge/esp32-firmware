@@ -303,12 +303,10 @@ bool ISOTLS::apply_group_policy()
     const bool tls13 = iso20_allowed && (result == ClientHelloVersion::Tls13);
     bool secp521 = true;
     bool ed448 = true;
-#if MODULE_OCPP_AVAILABLE()
-    if (certificate_store_live) {
-        secp521 = ocpp.is_iso20_suite_enabled(OcppCurve21::Secp521r1);
-        ed448 = ocpp.is_iso20_suite_enabled(OcppCurve21::Ed448);
+    if (certificate_provider != nullptr) {
+        secp521 = certificate_provider->is_iso20_suite_enabled(IIso15118CredentialProvider::Iso20Suite::Secp521r1);
+        ed448 = certificate_provider->is_iso20_suite_enabled(IIso15118CredentialProvider::Iso20Suite::Ed448);
     }
-#endif
     // Mutate stable per-connection storage rather than replacing the config
     // pointer: Mbed TLS may already have cached it during setup/session_reset.
     make_group_policy(groups, tls13, secp521, ed448);

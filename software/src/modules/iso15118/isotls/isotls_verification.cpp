@@ -57,7 +57,6 @@ bool cert_signature_is_valid(const mbedtls_x509_crt *child, mbedtls_x509_crt *pa
 
 void ISOTLS::hand_off_vehicle_chain()
 {
-#if MODULE_OCPP_AVAILABLE()
     // HUB20-432-001/002: The vehicle chain status request is sent right
     // after the handshake completes, the -20 authorization loop polls the
     // result. A missing anchor fails the request, which the poll reports
@@ -91,17 +90,16 @@ void ISOTLS::hand_off_vehicle_chain()
         return;
     }
 
-    Ocpp::VehicleChainCertDer chain[CERTS_MAX_VERIFY];
+    IIso15118CredentialProvider::CertDer chain[CERTS_MAX_VERIFY];
 
     for (size_t i = 0; i < chain_len; i++) {
         chain[i] = {certs[i]->raw.p, certs[i]->raw.len};
     }
 
-    bool ok = ocpp.request_iso15118_vehicle_chain_status(chain, chain_len,
-                                                         root != nullptr ? root->raw.p : nullptr,
-                                                         root != nullptr ? root->raw.len : 0);
+    bool ok = iso15118.credentials().request_vehicle_chain_status(chain, chain_len,
+                                                                  root != nullptr ? root->raw.p : nullptr,
+                                                                  root != nullptr ? root->raw.len : 0);
     iso15118.trace("ISOTLS: Vehicle chain status check %s (%zu certificates)", ok ? "started" : "not started", chain_len);
-#endif
 }
 
 void ISOTLS::verify_intermediate_certs()
@@ -196,11 +194,7 @@ int ISOTLS::cert_verify(void *ctx, mbedtls_x509_crt *cert, int index, uint32_t *
         }
     }
     if (!anchor) {
-        bool require_ocsp = true;
-#if MODULE_OCPP_AVAILABLE()
-        require_ocsp = ocpp.is_iso20_ocsp_required();
-#endif
-        *flags |= ISOVehicleCertificate::verify(*cert, index == 0, require_ocsp);
+        *flags |= ISOVehicleCertificate::verify(*cert, index == 0, iso15118.credentials().is_vehicle_ocsp_required());
     }
 
     if (index > 0) {

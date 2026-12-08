@@ -148,7 +148,7 @@ bool ISOTLS::parse_iso2_candidates()
             ++candidate.cert_count;
         }
 
-        candidate.ocsp_complete = certificate_store_live && candidate.cert_count > 0 && candidate.cert_count <= ISO2_OCSP_MAX;
+        candidate.ocsp_complete = candidate.cert_count > 0 && candidate.cert_count <= ISO2_OCSP_MAX;
         size_t response_list_len = 0;
         for (size_t cert_idx = 0; cert_idx < candidate.cert_count && cert_idx < ISO2_OCSP_MAX; ++cert_idx) {
             if (candidate.ocsp_der[cert_idx] == nullptr || candidate.ocsp_der_len[cert_idx] == 0 ||

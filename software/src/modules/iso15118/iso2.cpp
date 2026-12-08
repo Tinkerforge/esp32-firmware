@@ -477,21 +477,20 @@ void ISO2::handle_authorization_req()
     }
 
     bool close_session = false;
-#if MODULE_OCPP_AVAILABLE()
     // HUB20-538-002 / HUB20-432-004: selecting ISO-2 after mutual TLS 1.3
     // must preserve the vehicle-chain revocation gate used by ISO-20.
     if (res->ResponseCode == iso2_responseCodeType_OK && iso15118.common.tls.is_mutual_auth_session()) {
-        switch (ocpp.get_iso15118_vehicle_chain_check()) {
-            case Ocpp::VehicleChainCheck::NotRequired:
-            case Ocpp::VehicleChainCheck::Good:
+        switch (iso15118.credentials().get_vehicle_chain_check()) {
+            case IIso15118CredentialProvider::VehicleChainCheck::NotRequired:
+            case IIso15118CredentialProvider::VehicleChainCheck::Good:
                 break;
 
-            case Ocpp::VehicleChainCheck::Pending:
+            case IIso15118CredentialProvider::VehicleChainCheck::Pending:
                 res->EVSEProcessing = iso2_EVSEProcessingType_Ongoing;
                 break;
 
-            case Ocpp::VehicleChainCheck::Revoked:
-            case Ocpp::VehicleChainCheck::Unknown:
+            case IIso15118CredentialProvider::VehicleChainCheck::Revoked:
+            case IIso15118CredentialProvider::VehicleChainCheck::Unknown:
             default:
                 iso15118.trace("ISO2: Vehicle chain status invalid, failing authorization");
                 res->ResponseCode = iso2_responseCodeType_FAILED;
@@ -499,7 +498,6 @@ void ISO2::handle_authorization_req()
                 break;
         }
     }
-#endif
 
     iso15118.common.send_exi(Common::ExiType::Iso2);
 

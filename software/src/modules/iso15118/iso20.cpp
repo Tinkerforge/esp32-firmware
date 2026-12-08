@@ -368,29 +368,28 @@ void ISO20::handle_authorization_req()
 
     bool close_session = false;
 
-#if MODULE_OCPP_AVAILABLE()
     // [HUB20-432-004][HUB20-536-002] After a mutual TLS handshake the
     // authorization stays Ongoing until the vehicle chain OCSP status is
     // verified. Revoked or Unknown fail the authorization and close the
     // TLS session (HUB20-432-008/009/010, missing status entries and
     // failed requests count as Unknown).
     if (res->ResponseCode == iso20_responseCodeType_OK && iso15118.common.tls.is_mutual_auth_session()) {
-        switch (ocpp.get_iso15118_vehicle_chain_check()) {
-            case Ocpp::VehicleChainCheck::NotRequired:
-            case Ocpp::VehicleChainCheck::Good:
+        switch (iso15118.credentials().get_vehicle_chain_check()) {
+            case IIso15118CredentialProvider::VehicleChainCheck::NotRequired:
+            case IIso15118CredentialProvider::VehicleChainCheck::Good:
                 break;
 
-            case Ocpp::VehicleChainCheck::Pending:
+            case IIso15118CredentialProvider::VehicleChainCheck::Pending:
                 res->EVSEProcessing = iso20_processingType_Ongoing;
                 break;
 
-            case Ocpp::VehicleChainCheck::Revoked:
+            case IIso15118CredentialProvider::VehicleChainCheck::Revoked:
                 iso15118.trace("ISO20: Vehicle chain revoked, failing authorization");
                 res->ResponseCode = iso20_responseCodeType_FAILED;
                 close_session = true;
                 break;
 
-            case Ocpp::VehicleChainCheck::Unknown:
+            case IIso15118CredentialProvider::VehicleChainCheck::Unknown:
             default:
                 iso15118.trace("ISO20: Vehicle chain status unknown, failing authorization");
                 res->ResponseCode = iso20_responseCodeType_FAILED;
@@ -398,7 +397,6 @@ void ISO20::handle_authorization_req()
                 break;
         }
     }
-#endif
 
     iso15118.common.send_exi(Common::ExiType::Iso20);
     state = ISO20State::Authorization;

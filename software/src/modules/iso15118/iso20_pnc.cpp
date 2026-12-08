@@ -39,13 +39,12 @@ void ISO20::reset_pnc_session()
     if (pnc_job != nullptr && pnc_job->result != PncVerifyResult::Running) {
         pnc_job->result = PncVerifyResult::Idle;
     }
-#if MODULE_OCPP_AVAILABLE()
     // A terminal result belongs to the previous V2G session. Pending requests
-    // remain owned by their OCPP callback until they complete.
-    if (ocpp.get_iso15118_ev_cert_status() != Ocpp::EvCertStatus::Pending) {
-        ocpp.reset_iso15118_ev_cert_response();
+    // remain owned by the credential provider until they complete.
+    IIso15118CredentialProvider &credentials = iso15118.credentials();
+    if (credentials.get_ev_cert_status() != IIso15118CredentialProvider::EvCertStatus::Pending) {
+        credentials.reset_ev_cert_response();
     }
-#endif
 }
 
 // PnC is offered after a mutual TLS handshake with a live OCPP
@@ -59,12 +58,11 @@ void ISO20::offer_pnc(struct iso20_AuthorizationSetupResType *res)
     if (!iso15118.supports_pnc()) {
         return;
     }
-#if MODULE_OCPP_AVAILABLE()
-    if (ocpp.is_iso15118_enabled() && iso15118.common.tls.is_mutual_auth_session() && ocpp.is_iso15118_store_live()) {
+    IIso15118CredentialProvider &credentials = iso15118.credentials();
+    if (credentials.is_iso15118_enabled() && iso15118.common.tls.is_mutual_auth_session() && credentials.is_pnc_available()) {
         pnc_offered = true;
-        cert_install_offered = ocpp.is_iso15118_contract_install_enabled();
+        cert_install_offered = credentials.is_contract_install_enabled();
     }
-#endif
 
     if (!pnc_offered) {
         return;
@@ -94,7 +92,6 @@ void ISO20::offer_pnc(struct iso20_AuthorizationSetupResType *res)
 // The crypto runs in a task, the authorization loop polls the result.
 bool ISO20::start_pnc_verify(const struct iso20_AuthorizationReqType *req)
 {
-#if MODULE_OCPP_AVAILABLE()
     const iso20_PnC_AReqAuthorizationModeType *mode = &req->PnC_AReqAuthorizationMode;
     const iso20_MessageHeaderType *header = &req->Header;
 
@@ -129,8 +126,9 @@ bool ISO20::start_pnc_verify(const struct iso20_AuthorizationReqType *req)
         job->cert_count++;
     }
 
-    job->mo_roots = ocpp.get_iso15118_root_bundle(Ocpp::RootGroup::MO);
-    job->v2g_roots = ocpp.get_iso15118_root_bundle(Ocpp::RootGroup::V2G);
+    IIso15118CredentialProvider &credentials = iso15118.credentials();
+    job->mo_roots = credentials.get_root_bundle(IIso15118CredentialProvider::RootGroup::MO);
+    job->v2g_roots = credentials.get_root_bundle(IIso15118CredentialProvider::RootGroup::V2G);
 
     const auto *reference = &header->Signature.SignedInfo.Reference.array[0];
     if ((reference->DigestValue.bytesLen == 0) || (reference->DigestValue.bytesLen > PNC_DIGEST_MAX)) {
@@ -196,10 +194,6 @@ bool ISO20::start_pnc_verify(const struct iso20_AuthorizationReqType *req)
     job->signed_info_exi_len = exi_bitstream_get_length(&si_exi);
 
     return pnc_verify_start(job);
-#else
-    (void)req;
-    return false;
-#endif
 }
 
 // PnC authorization: The GenChallenge must match, then the contract chain
@@ -289,23 +283,23 @@ void ISO20::handle_certificate_installation_req()
     iso20DocEnc->CertificateInstallationRes_isUsed = 1;
     prepare_header(&res->Header);
 
-#if MODULE_OCPP_AVAILABLE()
     iso20_CertificateInstallationReqType *req = &iso20DocDec->CertificateInstallationReq;
+    IIso15118CredentialProvider &credentials = iso15118.credentials();
 
     if (!cert_install_offered) {
         iso15118.trace("ISO20: CertificateInstallationReq but service not offered");
         fill_cert_installation_dummy(res, iso20_responseCodeType_FAILED, iso20_processingType_Finished);
     } else {
-        switch (ocpp.get_iso15118_ev_cert_status()) {
-            case Ocpp::EvCertStatus::Pending:
+        switch (credentials.get_ev_cert_status()) {
+            case IIso15118CredentialProvider::EvCertStatus::Pending:
                 fill_cert_installation_dummy(res, iso20_responseCodeType_OK, iso20_processingType_Ongoing);
                 break;
 
-            case Ocpp::EvCertStatus::Accepted: {
+            case IIso15118CredentialProvider::EvCertStatus::Accepted: {
                 std::unique_ptr<uint8_t[]> exi;
                 size_t exi_len = 0;
                 int32_t remaining = 0;
-                ocpp.take_iso15118_ev_cert_response(&exi, &exi_len, &remaining);
+                credentials.take_ev_cert_response(&exi, &exi_len, &remaining);
 
                 exi_bitstream bs;
                 exi_bitstream_init(&bs, exi.get(), exi_len, 0, nullptr);
@@ -324,17 +318,17 @@ void ISO20::handle_certificate_installation_req()
                 break;
             }
 
-            case Ocpp::EvCertStatus::Failed:
+            case IIso15118CredentialProvider::EvCertStatus::Failed:
                 iso15118.trace("ISO20: Get15118EVCertificate failed");
                 fill_cert_installation_dummy(res, iso20_responseCodeType_WARNING_NoCertificateAvailable, iso20_processingType_Finished);
                 break;
 
-            case Ocpp::EvCertStatus::Idle:
+            case IIso15118CredentialProvider::EvCertStatus::Idle:
             default: {
                 size_t rx_len = 0;
                 const uint8_t *rx = iso15118.common.get_rx_exi(&rx_len);
                 // M01.FR.01/03: action Install, maximumContractCertificateChains from the EV request
-                if (rx != nullptr && ocpp.request_iso15118_ev_certificate(true, false, rx, rx_len, req->MaximumContractCertificateChains)) {
+                if (rx != nullptr && credentials.request_ev_certificate(true, false, rx, rx_len, req->MaximumContractCertificateChains)) {
                     fill_cert_installation_dummy(res, iso20_responseCodeType_OK, iso20_processingType_Ongoing);
                 } else {
                     iso15118.trace("ISO20: Get15118EVCertificate request refused");
@@ -344,9 +338,6 @@ void ISO20::handle_certificate_installation_req()
             }
         }
     }
-#else
-    fill_cert_installation_dummy(res, iso20_responseCodeType_FAILED, iso20_processingType_Finished);
-#endif
 
     iso15118.common.send_exi(Common::ExiType::Iso20);
     state = ISO20State::CertificateInstallation;

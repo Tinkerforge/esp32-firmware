@@ -18,8 +18,8 @@ make -C "$BUILD/mbedtls" lib -j"$(nproc)" > /dev/null
 g++ -Wall -Wextra -Werror -std=c++17 -I "$BUILD/mbedtls/include" -I ../../.. \
     -x c++ _certificate_time.cpp.inc -o "$BUILD/certificate-time"
 "$BUILD/certificate-time"
-# Compile the production verification callback/worker with a small RTOS/OCPP
-# adapter. Only the post-handshake OCPP handoff is excluded in this host harness.
+# Compile the production verification callback/worker with a small RTOS and
+# credential provider adapter. Only the post-handshake handoff is excluded in this host harness.
 python3 - "$BUILD/verification.inc" <<'PY'
 from pathlib import Path
 import sys
@@ -28,7 +28,7 @@ text = '\n'.join(line for line in text.splitlines() if not line.startswith('#inc
 start = text.index('void ISOTLS::hand_off_vehicle_chain()')
 end = text.index('void ISOTLS::verify_intermediate_certs()', start)
 text = text[:start] + text[end:]
-Path(sys.argv[1]).write_text('#define MODULE_OCPP_AVAILABLE() 1\n' + text)
+Path(sys.argv[1]).write_text(text)
 PY
 g++ -Wall -Wextra -Werror -std=c++17 -O1 -g \
     -I "$BUILD/mbedtls/include" -I ../isotls -I ../../.. -I "$BUILD" \

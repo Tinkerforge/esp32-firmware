@@ -32,6 +32,7 @@
 #include "debug_mode.h"
 #include "pib_manager.h"
 #include "modem_firmware.h"
+#include "credential_provider.h"
 #include "bindings/bricklet_evse_v2.h"
 
 #include "options.h"
@@ -86,6 +87,8 @@ private:
     bool is_setup = false;
     uint64_t state_machine_task = 0;
 
+    IIso15118CredentialProvider *credential_providers[static_cast<size_t>(IIso15118CredentialProvider::Priority::_COUNT)] = {};
+
 public:
     ConfigRoot config;
 #if OPTIONS_ISO15118_ENABLE_TESTING_OPTIONS()
@@ -104,7 +107,15 @@ public:
     [[gnu::format(__printf__, 2, 3)]] void trace(const char *fmt, ...);
     void trace_packet(const uint8_t *packet, const size_t packet_size);
 
-    // Local product configuration, before applying the OCPP master gate.
+    void register_credential_provider(IIso15118CredentialProvider *provider, IIso15118CredentialProvider::Priority priority);
+
+    // The provider that currently answers. Never use the result across calls that can change the availability.
+    IIso15118CredentialProvider &credentials() const;
+
+    // Reloads the certificates before the next handshake. reset_session also closes a running session.
+    void credentials_changed(bool reset_session);
+
+    // Local product configuration, before applying the switch of the credential provider.
     bool is_configured() const {
         return config.get("autocharge")->asBool() ||
                config.get("read_soc")->asBool() ||
@@ -146,8 +157,8 @@ public:
     // retrying C_SEQU_RETRY times with State E/F cycling.
     bool is_fast_timeout() const { return config.get("fast_timeout")->asBool(); }
 
-    // TT_EVSE_SLAC_init value: ISO15118Ctrlr.PWMChargingFallbackTimeout while
-    // the OCPP 2.1 client runs (HUB20-51-002)
+    // TT_EVSE_SLAC_init value: the fallback timeout of the credential provider
+    // if it has one (HUB20-51-002: ISO15118Ctrlr.PWMChargingFallbackTimeout)
     seconds_t get_slac_init_timeout() const;
 
     // Returns true if TLS may be offered in the SDP response. TLS is tied to

@@ -217,9 +217,24 @@
 #include "esp_mac.h"
 #include "esp_netif.h"
 #include "bindings/bricklet_evse_v2.h"
+#include "dev_credential_provider.h"
 
 #include "options.h"
 #include "gcc_warnings.h"
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wsuggest-attribute=const"
+class NoCredentialProvider final : public IIso15118CredentialProvider
+{
+public:
+    const char *get_name() const override { return "none"; }
+    bool is_available() override { return false; }
+    size_t get_secc_chains(bool /*iso20*/, SeccChain * /*chains_out*/, size_t /*capacity*/) override { return 0; }
+    std::unique_ptr<char[]> get_root_bundle(RootGroup /*group*/) override { return nullptr; }
+};
+#pragma GCC diagnostic pop
+
+static NoCredentialProvider no_credential_provider;
 
 // RFC 4648 Base32 alphabet: A-Z (0-25), 2-7 (26-31)
 static const char base32_alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -302,14 +317,43 @@ void ISO15118::trace(const char *fmt, ...)
 #endif
 }
 
+void ISO15118::register_credential_provider(IIso15118CredentialProvider *provider, IIso15118CredentialProvider::Priority priority)
+{
+    const size_t idx = static_cast<size_t>(priority);
+
+    if (idx >= ARRAY_SIZE(credential_providers) || credential_providers[idx] != nullptr) {
+        esp_system_abort("Invalid or duplicate ISO 15118 credential provider priority!");
+    }
+
+    credential_providers[idx] = provider;
+}
+
+IIso15118CredentialProvider &ISO15118::credentials() const
+{
+    for (IIso15118CredentialProvider *provider : credential_providers) {
+        if (provider != nullptr && provider->is_available()) {
+            return *provider;
+        }
+    }
+
+    return no_credential_provider;
+}
+
+void ISO15118::credentials_changed(bool reset_session)
+{
+    if (reset_session) {
+        common.reset_active_socket();
+    }
+    common.tls.certs_dirty = true;
+    task_scheduler.scheduleOnce([this]() { reconcile_enabled(); });
+}
+
 seconds_t ISO15118::get_slac_init_timeout() const
 {
-#if MODULE_OCPP_AVAILABLE()
-    Ocpp::Iso15118CtrlrValues ctrlr;
-    if (ocpp.get_iso15118_ctrlr(&ctrlr)) {
-        return seconds_t{ctrlr.pwm_charging_fallback_timeout_s < 1 ? 1 : ctrlr.pwm_charging_fallback_timeout_s};
+    IIso15118CredentialProvider::ControllerValues values;
+    if (credentials().get_controller_values(&values)) {
+        return seconds_t{values.pwm_charging_fallback_timeout_s < 1 ? 1 : values.pwm_charging_fallback_timeout_s};
     }
-#endif
     return is_fast_timeout() ? SLAC_TT_EVSE_SLAC_INIT_FAST : SLAC_TT_EVSE_SLAC_INIT;
 }
 
@@ -318,11 +362,7 @@ bool ISO15118::is_enabled() const
     if (!is_configured()) {
         return false;
     }
-#if MODULE_OCPP_AVAILABLE()
-    return ocpp.is_iso15118_enabled();
-#else
-    return true;
-#endif
+    return credentials().is_iso15118_enabled();
 }
 
 void ISO15118::reconcile_enabled()
@@ -382,21 +422,19 @@ void ISO15118::reconcile_enabled()
 }
 
 // EVSEID used in SessionSetupRes and the -2 charging loop responses.
-// ISO15118Ctrlr.ISO15118EvseId while the OCPP 2.1 client runs, the
-// default EVSE ID otherwise.
+// The EVSE ID of the credential provider if it has one (ISO15118Ctrlr.ISO15118EvseId),
+// the default EVSE ID otherwise.
 void ISO15118::refresh_evseid()
 {
-#if MODULE_OCPP_AVAILABLE()
-    Ocpp::Iso15118CtrlrValues ctrlr;
-    if (ocpp.get_iso15118_ctrlr(&ctrlr) && ctrlr.evse_id[0] != '\0') {
-        const size_t len = strlen(ctrlr.evse_id);
+    IIso15118CredentialProvider::ControllerValues values;
+    if (credentials().get_controller_values(&values) && values.evse_id[0] != '\0') {
+        const size_t len = strlen(values.evse_id);
         if (len < sizeof(evseid_iso)) {
-            memcpy(evseid_iso, ctrlr.evse_id, len + 1);
+            memcpy(evseid_iso, values.evse_id, len + 1);
             evseid_iso_len = static_cast<uint16_t>(len);
             return;
         }
     }
-#endif
     memcpy(evseid_iso, evseid_iso_default, evseid_iso_default_len + 1u);
     evseid_iso_len = evseid_iso_default_len;
 }
@@ -405,6 +443,11 @@ void ISO15118::pre_setup()
 {
     this->trace_buffer_index    = logger.alloc_trace_buffer("iso15118", 256 * 1024);
     this->trace_buffer_index_ll = logger.alloc_trace_buffer("iso15118_ll", 256 * 1024);
+
+#if OPTIONS_ISO15118_DEV_CERTS_ENABLED()
+    static DevCredentialProvider dev_credential_provider;
+    register_credential_provider(&dev_credential_provider, IIso15118CredentialProvider::Priority::Development);
+#endif
 
 #if OPTIONS_ISO15118_ENABLE_TESTING_OPTIONS()
     config_experimental = ConfigRoot{Config::Object({

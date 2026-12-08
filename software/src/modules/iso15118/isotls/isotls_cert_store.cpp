@@ -26,12 +26,6 @@
 #include "../generated/module_dependencies.h"
 #include "tools/malloc.h"
 
-#include "options.h"
-
-#if OPTIONS_ISO15118_DEV_CERTS_ENABLED()
-#include "../dev_certs.h"
-#endif
-
 namespace {
 
 uint8_t *copy_pem(const char *pem, size_t *len_out)
@@ -45,26 +39,42 @@ uint8_t *copy_pem(const char *pem, size_t *len_out)
     return buf;
 }
 
+// Number of certificates in a PEM chain. 0 if any part of it does not parse.
+size_t count_certificates(const char *pem)
+{
+    mbedtls_x509_crt crt;
+    mbedtls_x509_crt_init(&crt);
+    size_t count = 0;
+    if (mbedtls_x509_crt_parse(&crt, reinterpret_cast<const unsigned char *>(pem), strlen(pem) + 1) == 0) {
+        for (const mbedtls_x509_crt *cert = &crt; cert != nullptr; cert = cert->next) {
+            ++count;
+        }
+    }
+    mbedtls_x509_crt_free(&crt);
+    return count;
+}
+
 } // namespace
 
 bool ISOTLS::load_certificates()
 {
-    // With a live OCPP certificate store the store is authoritative.
-    // TLS 1.3 with the -20 chain is only served when the chain is time valid and its OCSP status is good.
-    // Private mode may waive OCSP only when PnC is not compiled in [HUB20-532-002].
-    // The embedded dev certificates only serve on bench and development setups.
-    std::unique_ptr<char[]> live_v2g_roots,   live_oem_roots;
-    bool store_live = false;
+    // The credential provider is authoritative for chains, roots and OCSP.
+    // TLS 1.3 with the -20 chain is only served when the provider reports the chain as ready
+    // and, if it requires OCSP, has a response for every chain certificate [HUB20-532-002].
+    IIso15118CredentialProvider &provider = iso15118.credentials();
     iso20_allowed = false;
-#if MODULE_OCPP_AVAILABLE()
-    store_live = ocpp.is_iso15118_store_live();
-    live_v2g_roots = ocpp.get_iso15118_root_bundle(Ocpp::RootGroup::V2G);
-    live_oem_roots = ocpp.get_iso15118_root_bundle(Ocpp::RootGroup::OEM);
-    if (store_live) {
-        Ocpp::Iso15118SeccChain chains[ISO20_CANDIDATE_MAX];
-        const size_t chain_count = ocpp.get_iso15118_secc_chains(true, chains, ISO20_CANDIDATE_MAX);
+
+    if (!provider.is_available()) {
+        iso15118.trace("ISOTLS: No credential provider available, TLS unavailable");
+        return false;
+    }
+
+    {
+        IIso15118CredentialProvider::SeccChain chains[ISO20_CANDIDATE_MAX];
+        const size_t chain_count = provider.get_secc_chains(true, chains, ISO20_CANDIDATE_MAX);
+        const bool ocsp_required = provider.is_secc_ocsp_required();
         for (size_t i = 0; i < chain_count; ++i) {
-            if (!ocpp.is_iso20_tls_ready(chains[i].chain_id) ||
+            if (!provider.is_iso20_chain_ready(chains[i].chain_id) ||
                 chains[i].chain_pem == nullptr || chains[i].key_pem == nullptr) {
                 continue;
             }
@@ -82,13 +92,12 @@ bool ISOTLS::load_certificates()
                 continue;
             }
 
-            const size_t cert_count = platform_cert_count21(chains[i].chain_pem.get());
-            const bool ocsp_required = ocpp.is_iso20_ocsp_required();
+            const size_t cert_count = count_certificates(chains[i].chain_pem.get());
             bool staples_complete = !ocsp_required || (cert_count > 0 && cert_count <= OCSP_STAPLE_MAX);
             for (size_t cert_idx = 0; cert_idx < cert_count && cert_idx < OCSP_STAPLE_MAX; ++cert_idx) {
                 std::unique_ptr<uint8_t[]> der;
                 size_t der_len = 0;
-                if (!ocpp.get_iso15118_ocsp_staple(candidate.chain_id, static_cast<uint8_t>(cert_idx), &der, &der_len) || der_len == 0) {
+                if (!provider.get_ocsp_staple(candidate.chain_id, static_cast<uint8_t>(cert_idx), &der, &der_len) || der_len == 0) {
                     if (ocsp_required) {
                         staples_complete = false;
                         break;
@@ -114,36 +123,6 @@ bool ISOTLS::load_certificates()
         }
         iso20_allowed = iso20_candidate_count > 0;
     }
-#endif
-
-    const char *fallback_chain_iso20 = nullptr;
-    const char *fallback_key_iso20 = nullptr;
-    const char *fallback_oem_roots = nullptr;
-    const char *fallback_v2g_roots = nullptr;
-#if OPTIONS_ISO15118_DEV_CERTS_ENABLED()
-    fallback_chain_iso20 = dev_cert_chain_pem_iso20;
-    fallback_key_iso20 = dev_private_key_pem_iso20;
-    fallback_oem_roots = dev_oem_root_ca_pem_iso20;
-    fallback_v2g_roots = dev_v2g_root_ca_pem_iso20;
-#else
-    if (!store_live) {
-        iso15118.trace("ISOTLS: Development certificates disabled and OCPP store unavailable, TLS unavailable");
-        return false;
-    }
-#endif
-
-    if (!store_live && fallback_chain_iso20 != nullptr && fallback_key_iso20 != nullptr) {
-        iso20_candidate_t &candidate = iso20_candidates[0];
-        candidate.cert_chain_pem = copy_pem(fallback_chain_iso20, &candidate.cert_chain_pem_len);
-        candidate.private_key_pem = copy_pem(fallback_key_iso20, &candidate.private_key_pem_len);
-        candidate.root_pem = copy_pem(fallback_v2g_roots, &candidate.root_pem_len);
-        if ((candidate.cert_chain_pem != nullptr) && (candidate.private_key_pem != nullptr) && (candidate.root_pem != nullptr)) {
-            iso20_candidate_count = 1;
-            iso20_allowed = true;
-        } else {
-            free_iso20_candidate(0);
-        }
-    }
 
     // ISO 15118-2 chain selection depends on the EVCC's ClientHello, so a
     // single preselected chain is insufficient. The EVCC indicates its V2G
@@ -160,12 +139,11 @@ bool ISOTLS::load_certificates()
     // - ISO 15118-2 uses status_request_v2 with a standalone CertificateStatus message.
     // - ISO 15118-20 uses status_request, with the OCSP response attached to each TLS 1.3 CertificateEntry.
 
-    // For -20 see get_iso15118_secc_chain [V2G20-2379] [V2G20-2399]
-    certificate_store_live = store_live;
-#if MODULE_OCPP_AVAILABLE()
-    if (store_live) {
-        Ocpp::Iso15118SeccChain chains[ISO2_CANDIDATE_MAX];
-        const size_t chain_count = ocpp.get_iso15118_secc_chains(false, chains, ISO2_CANDIDATE_MAX);
+    // For -20 see IIso15118CredentialProvider::get_secc_chains [V2G20-2379] [V2G20-2399]
+    certificate_provider = &provider;
+    {
+        IIso15118CredentialProvider::SeccChain chains[ISO2_CANDIDATE_MAX];
+        const size_t chain_count = provider.get_secc_chains(false, chains, ISO2_CANDIDATE_MAX);
 
         for (size_t i = 0; i < chain_count; ++i) {
             iso2_candidate_t &candidate = iso2_candidates[iso2_candidate_count];
@@ -184,7 +162,7 @@ bool ISOTLS::load_certificates()
             for (size_t cert_idx = 0; cert_idx < ISO2_OCSP_MAX; ++cert_idx) {
                 std::unique_ptr<uint8_t[]> der;
                 size_t der_len = 0;
-                if (!ocpp.get_iso15118_ocsp_staple(candidate.chain_id, static_cast<uint8_t>(cert_idx), &der, &der_len) || der_len == 0) {
+                if (!provider.get_ocsp_staple(candidate.chain_id, static_cast<uint8_t>(cert_idx), &der, &der_len) || der_len == 0) {
                     continue;
                 }
                 candidate.ocsp_der[cert_idx] = static_cast<uint8_t *>(calloc_psram_or_dram(der_len, 1));
@@ -196,43 +174,33 @@ bool ISOTLS::load_certificates()
             ++iso2_candidate_count;
         }
     }
-#endif
-
-#if OPTIONS_ISO15118_DEV_CERTS_ENABLED()
-    if (!store_live) {
-        iso2_candidate_t &candidate = iso2_candidates[0];
-        candidate.cert_chain_pem = copy_pem(dev_cert_chain_pem_iso2, &candidate.cert_chain_pem_len);
-        candidate.private_key_pem = copy_pem(dev_private_key_pem_iso2, &candidate.private_key_pem_len);
-        candidate.root_pem = copy_pem(dev_v2g_root_ca_pem_iso2, &candidate.root_pem_len);
-        if (candidate.cert_chain_pem != nullptr && candidate.private_key_pem != nullptr && candidate.root_pem != nullptr) {
-            iso2_candidate_count = 1;
-        }
-    }
-#endif
 
     if (iso2_candidate_count == 0) {
         iso15118.trace("ISOTLS: No usable ISO 15118-2 SECC chain available, TLS unavailable");
         return false;
     }
 
-    if (live_oem_roots || !store_live) {
-        oem_root_ca_pem_iso20 = copy_pem(live_oem_roots ? live_oem_roots.get() : fallback_oem_roots, &oem_root_ca_pem_len_iso20);
+    std::unique_ptr<char[]> oem_roots = provider.get_root_bundle(IIso15118CredentialProvider::RootGroup::OEM);
+    std::unique_ptr<char[]> v2g_roots = provider.get_root_bundle(IIso15118CredentialProvider::RootGroup::V2G);
+    if (oem_roots != nullptr) {
+        oem_root_ca_pem_iso20 = copy_pem(oem_roots.get(), &oem_root_ca_pem_len_iso20);
     }
-    if (live_v2g_roots || !store_live) {
-        v2g_root_ca_pem_iso20 = copy_pem(live_v2g_roots ? live_v2g_roots.get() : fallback_v2g_roots, &v2g_root_ca_pem_len_iso20);
+    if (v2g_roots != nullptr) {
+        v2g_root_ca_pem_iso20 = copy_pem(v2g_roots.get(), &v2g_root_ca_pem_len_iso20);
     }
 
     iso15118.trace("ISOTLS: Loaded %zu ISO 15118-2 SECC candidate(s) from %s",
-                    iso2_candidate_count, store_live ? "OCPP store" : "dev certs");
+                    iso2_candidate_count, provider.get_name());
     if (iso20_allowed) {
         iso15118.trace("ISOTLS: Loaded %zu ISO 15118-20 SECC candidate(s) from %s",
-                        iso20_candidate_count, store_live ? "OCPP store" : "dev certs");
+                        iso20_candidate_count, provider.get_name());
     } else {
         iso15118.trace("ISOTLS: -20 SECC chain missing, expired or without good OCSP status, offering TLS 1.2 only [HUB20-532-002]");
     }
-    iso15118.trace("ISOTLS: Trusted roots for ISO 15118-20 mutual TLS: OEM from %s (%zu bytes), V2G from %s (%zu bytes)",
-                    live_oem_roots ? "OCPP store" : "dev certs", oem_root_ca_pem_len_iso20 > 0 ? oem_root_ca_pem_len_iso20 - 1 : 0,
-                    live_v2g_roots ? "OCPP store" : "dev certs", v2g_root_ca_pem_len_iso20 > 0 ? v2g_root_ca_pem_len_iso20 - 1 : 0);
+    iso15118.trace("ISOTLS: Trusted roots for ISO 15118-20 mutual TLS from %s: OEM %zu bytes, V2G %zu bytes",
+                    provider.get_name(),
+                    oem_root_ca_pem_len_iso20 > 0 ? oem_root_ca_pem_len_iso20 - 1 : 0,
+                    v2g_root_ca_pem_len_iso20 > 0 ? v2g_root_ca_pem_len_iso20 - 1 : 0);
 
     return true;
 }

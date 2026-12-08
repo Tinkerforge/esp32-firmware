@@ -310,7 +310,7 @@ void ISOTLS::cleanup()
     selected_iso20_candidate = 0;
     iso20_certificate_authorities_seen = false;
     iso20_certificate_authority_matched = false;
-    certificate_store_live = false;
+    certificate_provider = nullptr;
     iso2_status_v2_requested = false;
 
     for (size_t i = 0; i < ISO20_CANDIDATE_MAX; ++i) {
