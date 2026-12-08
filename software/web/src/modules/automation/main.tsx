@@ -22,6 +22,8 @@ import * as util from "../../ts/util";
 import * as API from "../../ts/api";
 import * as options from "../../options";
 import { h, Fragment, ComponentChild } from "preact";
+import { computed } from "@preact/signals";
+import { peek } from "deepsignal";
 import { ConfigComponent } from "../../ts/components/config_component";
 import { Table, TableRow } from "../../ts/components/table";
 import { ConfigForm } from "../../ts/components/config_form";
@@ -55,6 +57,11 @@ type AutomationState = {
 
 let trigger_plugins: {[trigger_id: number]: AutomationTriggerPlugin} = {};
 let action_plugins: {[action_id: number]: AutomationActionPlugin} = {};
+
+const last_run_date_str = computed<string[]>(() => {
+    const boot_up = new Date().valueOf() - peek(API.get("info/keep_alive"), "uptime");
+    return API.get("automation/state").last_run.map(last_run => util.timestamp_sec_to_date((boot_up + last_run) / 1000));
+});
 
 export class Automation extends ConfigComponent<"automation/config", {}, AutomationState> {
     constructor() {
@@ -231,7 +238,7 @@ export class Automation extends ConfigComponent<"automation/config", {}, Automat
         let rows: TableRow[] = [];
 
         let uptime = API.get("info/keep_alive").uptime;
-        let now = new Date().valueOf();
+        let last_run_dates = last_run_date_str.value;
 
         this.state.tasks.forEach((task, idx) => {
             let trigger_id: number = task.trigger[0];
@@ -265,7 +272,7 @@ export class Automation extends ConfigComponent<"automation/config", {}, Automat
             } else if (last_run > uptime) {
                 last_run_timestamp =  util.format_timespan((last_run - uptime) / 1000);
             } else {
-                last_run_timestamp =  util.timestamp_sec_to_date((now - (uptime - last_run)) / 1000);
+                last_run_timestamp = last_run_dates[idx];
             }
 
             let row: TableRow = {
