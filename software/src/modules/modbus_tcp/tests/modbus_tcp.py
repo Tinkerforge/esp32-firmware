@@ -917,6 +917,7 @@ def test_warp_phase_switch(tc: TestContext):
         writes_enabled=True,
     ) as session:
         client = session.client
+        tc.wait_for_evse_phases_settled()
         # External control code 0 means ready; toggle between single- and three-phase charging.
         if not phase_switch_control_available(tc):
             tc.skip('External phase control is not available')
@@ -1096,6 +1097,7 @@ def test_keba(tc: TestContext):
         ignore_writes=True,
     ) as session:
         client = session.client
+        tc.wait_for_evse_phases_settled()
         verify_register_blocks(tc, client, KEBA_REGISTER_MAP)
         holding = build_register_readers(tc, client, KEBA_REGISTER_MAP)['holding']
 
@@ -1129,13 +1131,8 @@ def test_keba(tc: TestContext):
         tc.wait_for(lambda: tc.assert_eq(0, holding['rfid_tag']()))
         tc.wait_for(lambda: tc.assert_eq(0, holding['charged_energy']()))
         can_switch = 'phase_switch' in features
-        read_phases = holding['phase_switching_state_read']
         if can_switch:
-            # The readback is the actual phase count, not the KEBA write flag.
-            phases = tc.wait_for(lambda: tc.assert_in((SINGLE_PHASE, THREE_PHASE), read_phases()))
-            tc.wait_for(lambda: tc.assert_eq(phases == THREE_PHASE, tc.api('power_manager/low_level_state/is_3phase')))
-        else:
-            phases = read_phases()
+            tc.wait_for(partial(verify_keba_phase_readback, tc, holding['phase_switching_state_read']))
 
         # KEBA state 3 is IEC C; cable state 7 means connected at both ends and locked.
         testbox.set_cp('C')
@@ -1148,7 +1145,7 @@ def test_keba(tc: TestContext):
         tc.wait_for(lambda: tc.assert_eq(-1, tc.api('charge_tracker/current_charge/user_id')))
         tc.wait_for(lambda: tc.assert_eq(0, tc.api('charge_limits/state/start_timestamp_ms')))
 
-        verify_keba_writes(tc, client, holding, can_switch, phases)
+        verify_keba_writes(tc, client, holding, can_switch)
 
 
 def verify_keba_meter_values(tc, holding):
@@ -1164,12 +1161,18 @@ def verify_keba_meter_values(tc, holding):
         tc.assert_epsilon(meter_values[27] * 10, 1, holding['power_factor']())
 
 
-def verify_keba_writes(tc, client, holding, can_switch, phases):
+def verify_keba_phase_readback(tc, read_phases):
+    expected = THREE_PHASE if tc.api('power_manager/low_level_state/is_3phase') else SINGLE_PHASE
+    return tc.assert_eq(expected, read_phases())
+
+
+def verify_keba_writes(tc, client, holding, can_switch):
     energy_api = 'charge_limits/active_limits/energy_wh'
+    phase_request_api = 'power_manager/external_control/phases_wanted'
     energy = tc.api(energy_api)
     write = partial(write_keba_register, tc, client)
     check_slots = partial(check_keba_slots, tc)
-    other_phases = SINGLE_PHASE if phases == THREE_PHASE else THREE_PHASE
+    read_phases = holding['phase_switching_state_read']
 
     # Both Modbus slots default to 32000 mA (no restriction below 32 A).
     tc.wait_for(lambda: check_slots(NO_CURRENT_LIMIT_MA, NO_CURRENT_LIMIT_MA))
@@ -1179,14 +1182,19 @@ def verify_keba_writes(tc, client, holding, can_switch, phases):
     write(KEBA_ENERGY_LIMIT_HOLDING_REGISTER, KEBA_TEST_ENERGY_LIMIT)
     write(KEBA_STATION_ENABLE_HOLDING_REGISTER, KEBA_STATION_DISABLED)
     if can_switch:
-        write(KEBA_PHASE_REQUEST_HOLDING_REGISTER, KEBA_PHASE_REQUEST_VALUES[other_phases])
+        requested_phases = tc.api(phase_request_api)
+        ignored_phases = SINGLE_PHASE if requested_phases == THREE_PHASE else THREE_PHASE
+        write(KEBA_PHASE_REQUEST_HOLDING_REGISTER, KEBA_PHASE_REQUEST_VALUES[ignored_phases])
     # The write handler primes the feature cache: KEBA reports 3 with phase switching, 0 without it.
     tc.wait_for(lambda: tc.assert_eq(3 if can_switch else 0, holding['phase_switching_source_read']()))
     # Three writes are unconditional, and the phase request is the optional fourth.
     tc.wait_for(lambda: tc.assert_eq(ignored + 3 + int(can_switch), tc.api(ignored_api)))
     tc.wait_for(lambda: check_slots(NO_CURRENT_LIMIT_MA, NO_CURRENT_LIMIT_MA))
     tc.wait_for(lambda: tc.assert_eq(energy, tc.api(energy_api)))
-    tc.wait_for(lambda: tc.assert_eq(phases, holding['phase_switching_state_read']()))
+    if can_switch:
+        # The EVSE can change the physical phase count independently of the external request.
+        tc.wait_for(lambda: tc.assert_eq(requested_phases, tc.api(phase_request_api)))
+        tc.wait_for(partial(verify_keba_phase_readback, tc, read_phases))
 
     enable_writes(tc, client, holding['charging_state'])
     tc.wait_for(lambda: check_slots(NO_CURRENT_LIMIT_MA, NO_CURRENT_LIMIT_MA))
@@ -1207,7 +1215,8 @@ def verify_keba_writes(tc, client, holding, can_switch, phases):
     if not can_switch or not phase_switch_control_available(tc):
         return
 
-    read_phases = holding['phase_switching_state_read']
+    phases = tc.wait_for(partial(verify_keba_phase_readback, tc, read_phases))
+    other_phases = SINGLE_PHASE if phases == THREE_PHASE else THREE_PHASE
 
     try:
         write(KEBA_PHASE_REQUEST_HOLDING_REGISTER, KEBA_PHASE_REQUEST_VALUES[other_phases])

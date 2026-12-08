@@ -637,6 +637,72 @@ class TestContext:
         separator = ' ' if isinstance(error, _IECStateMismatch) else '\n'
         return f"{error}{separator}{message}"
 
+    def _evse_meter_voltages(self) -> list[float] | None:
+        """Return L1-L3 voltages from the EVSE's own meter, not an external meter."""
+        meter_class_evse_v2 = 2
+
+        def meter_detected() -> bool:
+            if self.api('evse/hardware_configuration/energy_meter_type') != 0:
+                return True
+            # Give the Bricklet time to detect a meter before treating it as absent.
+            self.assert_ge(30_000, self.api('evse/low_level_state/uptime'))
+            return False
+
+        slot = 0
+        while True:
+            try:
+                config = self.api(f'meters/{slot}/config')
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+                if self.wait_for(meter_detected, timeout=35, poll_delay=1):
+                    # The Bricklet has a meter, but no slot exposes its voltages.
+                    # Allow the full 10-second fallback interval plus API update time.
+                    time.sleep(11)
+                return None
+            if config[0] == meter_class_evse_v2:
+                break
+            slot += 1
+
+        def get_voltages() -> list[float] | None:
+            value_ids = self.api(f'meters/{slot}/value_ids')
+            if not value_ids and not meter_detected():
+                return None
+
+            values = self.api(f'meters/{slot}/values')
+            self.assert_eq(len(value_ids), len(values))
+            voltages = []
+            for value_id in (MeterValueID.VoltageL1N, MeterValueID.VoltageL2N, MeterValueID.VoltageL3N):
+                self.assert_in(value_ids, value_id)
+                voltage = values[value_ids.index(value_id)]
+                self.assert_ne(None, voltage)
+                voltages.append(voltage)
+            return voltages
+
+        return self.wait_for(get_voltages, timeout=35, poll_delay=1)
+
+    def wait_for_evse_phases_settled(self) -> None:
+        """Wait for the EVSE's single-phase supply fallback and any resulting switch."""
+        if self.api('evse/hardware_configuration/evse_version') < 20:
+            return  # EVSE 1.x does not report phase control.
+
+        connected_voltage = 180.0
+        voltages = self._evse_meter_voltages()
+        l1_only = voltages is not None and voltages[0] > connected_voltage and all(v <= connected_voltage for v in voltages[1:])
+        if l1_only:
+            # The Bricklet starts its 10-second timer after it has read the meter.
+            self.wait_for(lambda: self.assert_eq(1, self.api('evse/phases_connected/phases')), timeout=30, poll_delay=1)
+
+        def check() -> None:
+            state = self.api('evse/low_level_state')
+            self.assert_eq(0, state['phases_state'])
+            self.assert_eq(state['phases_requested'], state['phases_current'])
+            if l1_only:
+                self.assert_eq(1, state['phases_current'])
+
+        # A phase switch after the contactor was switched on can disconnect CP for about a minute.
+        self.wait_for(check, timeout=90, poll_delay=1)
+
     def unplug_test_vehicle(self, testbox: TestBox, *, disconnect_timeout: float = 10) -> None:
         self.require_modules('evse_common', 'charge_tracker')
         testbox.set_cp('A')

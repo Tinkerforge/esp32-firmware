@@ -21,7 +21,6 @@ from software.test_runner.test_context import run_testsuite, TestContext, MeterV
 from software.test_runner.docker_container import docker_skip_reason
 from software.src.modules.evse_common.tests._evcc import Evcc, format_state, DOCKER_IMAGES
 
-METER_CLASS_EVSE_V2 = 2
 METER_CLASS_API = 4
 METER_LOCATION_CHARGER = 2
 
@@ -42,12 +41,6 @@ METER_VALUES = [4321.0, 123.456, 6.1, 6.2, 6.3, 230.1, 231.2, 229.3]
 IEC_A = 0
 IEC_B = 1
 IEC_C = 2
-
-# The EVSE considers a phase connected if its meter measures more than this voltage.
-PHASE_CONNECTED_VOLTAGE = 180.0
-
-# A phase switch after the contactor was switched on disconnects CP for about a minute.
-PHASE_SWITCH_TIMEOUT = 90
 
 EVCC_INTERVAL = 5
 # evcc applies changes in its control loop; allow a few cycles.
@@ -100,54 +93,6 @@ def require_evse(tc: TestContext) -> None:
 def evse_phase_control(tc: TestContext) -> dict:
     state = tc.api("evse/low_level_state")
     return {k: state.get(k) for k in ("phases_current", "phases_requested", "phases_state", "phases_info")}
-
-
-def evse_meter_voltages(tc: TestContext) -> list[float] | None:
-    """Returns the L1-L3 voltages measured by the EVSE's meter, or None without an EVSE meter."""
-    slot = 0
-    while True:
-        try:
-            cfg = tc.api(f"meters/{slot}/config")
-        except HTTPError as e:
-            if e.code == 404:
-                return None
-            raise
-        if cfg[0] == METER_CLASS_EVSE_V2:
-            break
-        slot += 1
-
-    def get() -> list[float]:
-        value_ids = tc.api(f"meters/{slot}/value_ids")
-        values = tc.api(f"meters/{slot}/values")
-        voltages = []
-        for value_id in (MeterValueID.VoltageL1N, MeterValueID.VoltageL2N, MeterValueID.VoltageL3N):
-            tc.assert_true(value_id in value_ids)
-            voltage = values[value_ids.index(value_id)] if len(values) == len(value_ids) else None
-            tc.assert_true(voltage is not None)
-            voltages.append(voltage)
-        return voltages
-
-    return tc.wait_for(get, timeout=30, poll_delay=1)
-
-
-def wait_phases_settled(tc: TestContext) -> None:
-    """Waits until the EVSE does not switch phases on its own anymore.
-
-    If the EVSE's meter measures voltage only on L1 (e.g. a testbox with single-phase supply), the EVSE switches
-    to 1p about 10 s after booting. If that happens after the contactor was switched on, the EVSE disconnects CP
-    for about a minute and keeps reporting the last IEC 61851 state meanwhile, so CP changes by the testbox only
-    take effect after the switch.
-    """
-    voltages = evse_meter_voltages(tc)
-    if voltages is not None and voltages[0] > PHASE_CONNECTED_VOLTAGE and all(v <= PHASE_CONNECTED_VOLTAGE for v in voltages[1:]):
-        tc.wait_for(lambda: tc.assert_eq(1, tc.api("evse/phases_connected")["phases"]), timeout=30, poll_delay=1)
-
-    def check() -> None:
-        phase_control = evse_phase_control(tc)
-        tc.assert_eq(0, phase_control["phases_state"])
-        tc.assert_eq(phase_control["phases_requested"], phase_control["phases_current"])
-
-    tc.wait_for(check, timeout=PHASE_SWITCH_TIMEOUT, poll_delay=1)
 
 
 def connect_vehicle(tc: TestContext, cp: str, iec_state: int) -> None:
@@ -207,7 +152,7 @@ def setup(tc: TestContext) -> None:
     get_evcc().set_mode("off")
     get_evcc().set_max_current(16)
     if has_evse:
-        wait_phases_settled(tc)
+        tc.wait_for_evse_phases_settled()
     get_evcc().mark_log()
 
 

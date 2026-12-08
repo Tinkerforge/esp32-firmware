@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
-from software.test_runner.test_context import run_testsuite, TestContext
+from software.test_runner.test_context import run_testsuite, TestContext, MeterValueID
 
 def test_asserts(tc: TestContext):
     tc.assert_(True)
@@ -65,6 +65,37 @@ def test_wait_for_iec_state(tc: TestContext):
             else:
                 tc.fail("Expected IEC state wait to time out")
     diagnostics.assert_called_once_with()
+
+
+def test_wait_for_evse_phases_settled(tc: TestContext):
+    connected_phases = Mock(side_effect=[3, 1])
+    three_phase_state = {"phases_current": 3, "phases_requested": 3, "phases_state": 0}
+    phase_state = Mock(side_effect=[three_phase_state, {"phases_current": 1, "phases_requested": 1, "phases_state": 0}])
+    responses = {
+        "evse/hardware_configuration/evse_version": lambda: 40,
+        "meters/0/config": lambda: [2, {}],
+        "meters/0/value_ids": lambda: [MeterValueID.VoltageL1N, MeterValueID.VoltageL2N, MeterValueID.VoltageL3N],
+        "meters/0/values": lambda: [230.0, 0.0, 0.0],
+        "evse/phases_connected/phases": connected_phases,
+        "evse/low_level_state": phase_state,
+    }
+    with patch.object(tc, "api", side_effect=lambda path: responses[path]()):
+        tc.wait_for_evse_phases_settled()
+        tc.assert_eq(2, connected_phases.call_count)
+        tc.assert_eq(2, phase_state.call_count)
+
+        responses["meters/0/values"] = lambda: [230.0, 230.0, 230.0]
+        responses["evse/low_level_state"] = lambda: three_phase_state
+        del responses["evse/phases_connected/phases"]
+        tc.wait_for_evse_phases_settled()
+
+        uptime = Mock(side_effect=[1_000, 30_000])
+        responses["meters/0/value_ids"] = lambda: []
+        responses["evse/hardware_configuration/energy_meter_type"] = lambda: 0
+        responses["evse/low_level_state/uptime"] = uptime
+        del responses["meters/0/values"]
+        tc.wait_for_evse_phases_settled()
+        tc.assert_eq(2, uptime.call_count)
 
 
 if __name__ == '__main__':
