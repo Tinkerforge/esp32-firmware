@@ -1,0 +1,49 @@
+From 35c6eb8daeb3ba5c060a9ec6a82b1772e94ff1d3 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Olaf=20L=C3=BCke?= <olaf@tinkerforge.com>
+Date: Tue, 8 Dec 2026 12:36:23 +0100
+Subject: [PATCH] Keep verify callback semantics for trusted chains
+
+The cross-signed root support forces the NOT_TRUSTED flag on every
+chain item when a verify callback is set and expects the callback
+to clear it. Only the certificate bundle callback does that. Any
+other callback then fails a chain that was already validated
+against the configured CA chain.
+
+Only force the flag if the chain did not end at a trust anchor.
+Only skip a certificate rejected by the callback while the search
+for a trusted certificate is still running.
+---
+ library/x509_crt.c | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/library/x509_crt.c b/library/x509_crt.c
+index 9d90871e2b..10aa3da917 100644
+--- a/library/x509_crt.c
++++ b/library/x509_crt.c
+@@ -3036,7 +3036,13 @@ static int x509_crt_merge_flags_with_cb(
+     unsigned i;
+     uint32_t cur_flags;
+     const mbedtls_x509_crt_verify_chain_item *cur;
+-    uint32_t force_validation_flag = f_vrfy == NULL ? 0 : MBEDTLS_X509_BADCERT_NOT_TRUSTED;
++    uint32_t force_validation_flag = 0;
++
++    // Only look for a promoted cross-signed root if the chain did not end at a trust anchor.
++    if (f_vrfy != NULL && ver_chain->len != 0 &&
++        (ver_chain->items[ver_chain->len - 1].flags & MBEDTLS_X509_BADCERT_NOT_TRUSTED) != 0) {
++        force_validation_flag = MBEDTLS_X509_BADCERT_NOT_TRUSTED;
++    }
+ 
+     for (i = ver_chain->len; i != 0; --i) {
+         cur = &ver_chain->items[i-1];
+@@ -3044,7 +3050,7 @@ static int x509_crt_merge_flags_with_cb(
+ 
+         if (NULL != f_vrfy) {
+             ret = f_vrfy(p_vrfy, cur->crt, (int) i-1, &cur_flags);
+-            if (ret == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) {
++            if (ret == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED && force_validation_flag != 0) {
+                 continue;
+             }
+             if (ret != 0) {
+-- 
+2.53.0
+
