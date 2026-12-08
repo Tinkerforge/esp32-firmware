@@ -59,14 +59,6 @@ iso15118-tests = [
     "websockets==15.0.1",
 ]
 
-[tool.uv]
-conflicts = [
-    [
-        { group = "tests" },          # amqtt==0.11.3 requires psutil>=7.
-        { group = "iso15118-tests" }, # iso15118==0.31.2 requires psutil>=6.1.1,<7
-    ],
-]
-
 [tool.pio-hooks]
 requires-node = "24.14.0"
 requires-npm = "11.12.0"
@@ -79,3 +71,9 @@ extraPaths = [".."]
 
 [tool.uv]
 exclude-newer = "7 days"
+conflicts = [
+    [
+        { group = "tests" },          # amqtt==0.11.3 requires psutil>=7.
+        { group = "iso15118-tests" }, # iso15118==0.31.2 requires psutil>=6.1.1,<7
+    ],
+]
