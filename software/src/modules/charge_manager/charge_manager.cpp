@@ -460,9 +460,11 @@ static void update_charge_tracking(
         }
     }
 
-    // If tracking, a vehicle is plugged in and we are authenticated, track a start if not done already.
+    bool start_tracked = currently_charging(charger_idx, target.uid, cache);
+
+    // If a vehicle is plugged in and we are authenticated, track a start if not done already.
     if (v1->charger_state != 0 && target.authenticated_user_id != NOT_AUTHORIZED && target.authenticated_user_id != UNKNOWN_NFC_TAG) {
-        if (!currently_charging(charger_idx, target.uid, cache)) {
+        if (!start_tracked) {
             char uid_str[15];
             bool is_local_charger = get_uid_str(target.uid, uid_str);
 
@@ -481,11 +483,8 @@ static void update_charge_tracking(
             set_currently_charging(true, charger_idx, cache);
             target.charge_start_tracked = now;
         }
-    }
-
-    // If tracking and no vehicle is plugged in track a stop if not done already.
-    if (v1->charger_state == 0) {
-        if (currently_charging(charger_idx, target.uid, cache)) {
+    } else { // If a start was tracked but either the vehicle or the authorization is missing, track a stop.
+        if (start_tracked) {
             char uid_str[15];
             bool is_local_charger = get_uid_str(target.uid, uid_str);
 
