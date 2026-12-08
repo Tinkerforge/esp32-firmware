@@ -34,6 +34,7 @@
 #include "generated/module_dependencies.h"
 #if MODULE_ISO15118_AVAILABLE()
 #include "modules/iso15118/isotls/vehicle_certificate.h"
+#include "iso15118_credential_provider.h"
 #endif
 
 Ocpp::Iso15118SeccChain::~Iso15118SeccChain()
@@ -93,6 +94,11 @@ void Ocpp::mark_remote_reset()
 
 void Ocpp::pre_setup()
 {
+#if MODULE_ISO15118_AVAILABLE()
+    static OcppIso15118CredentialProvider iso15118_credential_provider;
+    iso15118.register_credential_provider(&iso15118_credential_provider, IIso15118CredentialProvider::Priority::Backend);
+#endif
+
     // Consume at boot, including when OCPP is disabled. Only a software reset
     // with our marker is a remote reset. Power loss/watchdog must not inherit it.
     if ((esp_reset_reason() == ESP_RST_SW) && (remote_reset_marker == REMOTE_RESET_MARKER)) {
@@ -285,6 +291,8 @@ void Ocpp::apply_config() {
 
     cp = nullptr;
     cp21 = nullptr;
+    // A result of the stopped client must not reach a later ISO 15118 session.
+    reset_iso15118_ev_cert_response();
     platform_cert_store_changed21(nullptr);
 
     if (!config.get("enable")->asBool() || config.get("url")->asString().length() == 0) {
