@@ -781,14 +781,6 @@ static void boot_other_partition(const char *other_partition_label, String &errm
         return;
     }
 
-#if MODULE_KEY_STORE_AVAILABLE()
-    // Nothing is known about the firmware in the other partition.
-    if (key_store.has_protected_key()) {
-        errmsg = "Not possible while a protected key is stored";
-        return;
-    }
-#endif
-
     esp_err_t err = esp_ota_set_boot_partition(other_partition);
 
     if (err == ESP_ERR_OTA_VALIDATE_FAILED) {

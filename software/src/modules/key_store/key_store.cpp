@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <ArduinoJson.h>
+#include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <esp_wifi.h>
 #include <LittleFS.h>
@@ -724,6 +725,37 @@ static bool build_subject(JsonVariantConst subject, char out[MAX_SUBJECT_LENGTH]
     return !subject["common_name"].isNull();
 }
 
+static bool has_protected_key(fs::LittleFSFS &fs)
+{
+    return std::any_of(std::begin(slots), std::end(slots), [&fs](const Slot &slot) {
+        return slot.is_protected && fs.exists(slot.key_path);
+    });
+}
+
+// The bootloader cannot start a firmware without its first sector.
+static bool other_firmware_is_erased()
+{
+    const esp_partition_t *partition = esp_ota_get_next_update_partition(nullptr);
+
+    if (partition == nullptr) {
+        return false;
+    }
+
+    uint32_t buf[64];
+
+    for (uint32_t offset = 0; offset < partition->erase_size; offset += sizeof(buf)) {
+        if (esp_partition_read_raw(partition, offset, buf, sizeof(buf)) != ESP_OK) {
+            return false;
+        }
+
+        if (std::any_of(std::begin(buf), std::end(buf), [](uint32_t value) { return value != 0xFFFFFFFFUL; })) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 static Status generate_key(const Slot &slot, const char *subject, bool force, char *csr_pem, size_t csr_pem_len)
 {
     if (!has_rf_entropy()) {
@@ -735,6 +767,13 @@ static Status generate_key(const Slot &slot, const char *subject, bool force, ch
 
     if (!factory.mounted) {
         return {500, "Could not mount factorydata partition"};
+    }
+
+    // The bootloader can start the firmware in the other partition at any time, for example to
+    // roll back an update. While a key exists the firmware update only writes firmware there
+    // that protects keys. Nothing is known about a firmware that was written before the first key.
+    if (slot.is_protected && !has_protected_key(factory.fs) && !other_firmware_is_erased()) {
+        return {409, "The other firmware partition must be erased before the first key is generated"};
     }
 
     if (!rng.seed()) {

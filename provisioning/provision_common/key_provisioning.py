@@ -106,6 +106,16 @@ def _server(config, path, payload, token=None):
     return status, response
 
 
+# The charger only creates its first key if the bootloader cannot fall back
+# to a firmware that was installed before.
+def _erase_other_firmware(host):
+    print('Erasing other firmware partition')
+    status, body = _charger_request(host, 'firmware_update/erase_other')
+
+    if status != 200:
+        raise KeyProvisioningError(f'Charger answered firmware_update/erase_other with {status}: {body}')
+
+
 def _fingerprint(pem):
     body = ''.join(line for line in pem.splitlines() if not line.startswith('-----'))
     return hashlib.sha256(base64.b64decode(body)).hexdigest()
@@ -168,6 +178,9 @@ def needs_provisioning_firmware(host, config):
 def provision_keys(host, config, esp_uid, sku=None, serial=None):
     state = _charger(host, 'key_store/state')
     result = {'environment': config['environment']}
+
+    if not state['device']['key'] and not state['pe']['key']:
+        _erase_other_firmware(host)
 
     request = {'esp_uid': esp_uid, 'csr': _csr(host, state, 'device')}
     if sku is not None:

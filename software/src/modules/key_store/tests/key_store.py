@@ -105,6 +105,15 @@ class PKI:
 device_pki = None
 pe_pki = None
 
+# None if the other firmware partition was already erased before the tests.
+first_key_error = None
+
+
+# Returns False if there was nothing to erase.
+def erase_other_firmware(tc):
+    result = tc.http_request("GET", "/firmware_update/erase_other", timeout=120).decode()
+    return "already erased" not in result
+
 
 def generate(tc, slot, subject=None, force=True):
     payload = {"slot": slot, "force": force}
@@ -136,6 +145,23 @@ def suite_setup(tc: TestContext):
     device_pki = PKI(ec.SECP384R1(), 1)
     pe_pki = PKI(ec.SECP521R1(), 2)
 
+    # The first key is only generated if the bootloader cannot fall back to another firmware.
+    # Later tests erase all keys, so the other firmware has to go here.
+    global first_key_error
+
+    tc.api("key_store/erase_protected", {})
+
+    try:
+        tc.api("key_store/generate", {"slot": "device"})
+        error = ""
+    except HTTPError as e:
+        error = f"{e.code} {e}"
+
+    if erase_other_firmware(tc):
+        first_key_error = error
+    else:
+        tc.assert_eq("", error)
+
 
 def test_generate_device_key(tc: TestContext):
     csr = generate(tc, "device")
@@ -151,6 +177,14 @@ def test_generate_device_key(tc: TestContext):
     tc.assert_eq(public_key_sha256(csr.public_key()), state["public_key_sha256"])
     tc.assert_eq(f"CN={uid}", state["csr_subject"])
     tc.assert_eq("", state["fingerprint_sha256"])
+
+
+def test_first_key_needs_erased_other_firmware(tc: TestContext):
+    if first_key_error is None:
+        tc.skip("The other firmware partition was already erased")
+
+    tc.assert_contains("409", first_key_error)
+    tc.assert_contains("other firmware partition", first_key_error)
 
 
 def test_generate_keeps_existing_key(tc: TestContext):
@@ -188,7 +222,8 @@ def test_install_device_chain(tc: TestContext):
     tc.assert_(state["certificate"])
     tc.assert_eq("device under test", state["common_name"])
     tc.assert_eq(TEST_CA_PREFIX + "sub 1", state["issuer_common_name"])
-    tc.assert_eq(format(leaf.serial_number, "X"), state["serial"])
+    serial = format(leaf.serial_number, "X")
+    tc.assert_eq("0" * (len(serial) % 2) + serial, state["serial"])
     tc.assert_eq(leaf.fingerprint(hashes.SHA256()).hex(), state["fingerprint_sha256"])
     tc.assert_eq(device_pki.root.cert.fingerprint(hashes.SHA256()).hex(), state["root_fingerprint_sha256"])
     tc.assert_eq(leaf.not_valid_before_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), state["not_before"])
