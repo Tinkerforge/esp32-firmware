@@ -332,6 +332,7 @@ test-runner = [
 ]
 tests = [
     { name = "amqtt" },
+    { name = "cryptography" },
     { name = "junit-xml" },
     { name = "numpy" },
     { name = "ocpp" },
@@ -366,6 +367,7 @@ sun-spec-model-generator = [{ name = "xlsx2csv" }]
 test-runner = [{ name = "junit-xml" }]
 tests = [
     { name = "amqtt" },
+    { name = "cryptography" },
     { name = "junit-xml" },
     { name = "numpy" },
     { name = "ocpp" },

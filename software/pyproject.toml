@@ -47,6 +47,7 @@ tests = [
     "websockets", # ocpp/*
     "pikepdf", # charge_tracker/pdf_chargelog
     "pymodbus == 3.12.1", # modbus_tcp/modbus_tcp
+    "cryptography", # key_store/key_store
 ]
 
 iso15118 = [
