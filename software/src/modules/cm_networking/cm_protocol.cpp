@@ -466,12 +466,12 @@ bool CMNetworking::send_command_packet(uint8_t client_id, cm_command_packet *com
     return true;
 }
 
-void CMNetworking::get_manager_ip(char buf[INET_ADDRSTRLEN])
+void CMNetworking::get_manager_ip(char buf[INET6_ADDRSTRLEN])
 {
     if (manager_addr_valid) {
-        tf_ip4addr_ntoa(&manager_addr, buf, INET_ADDRSTRLEN);
+        tf_ipaddr_ntoa(&manager_addr, buf, INET6_ADDRSTRLEN);
     } else {
-        snprintf(buf, INET_ADDRSTRLEN, "0.0.0.0");
+        snprintf(buf, INET6_ADDRSTRLEN, "0.0.0.0");
     }
 }
 

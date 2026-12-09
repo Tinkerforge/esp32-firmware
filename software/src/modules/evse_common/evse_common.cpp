@@ -72,7 +72,7 @@ void EvseCommon::pre_setup()
 
     management_state = Config::Object({
         {"central_user_management_enabled", Config::Bool(false)},
-        {"manager_ip", Config::Str("0.0.0.0", 7, 15)},
+        {"manager_ip", Config::Str("0.0.0.0", 2, INET6_ADDRSTRLEN - 1)},
     });
 
     user_current = current_cfg;
@@ -708,7 +708,7 @@ void EvseCommon::register_urls()
         if (!this->management_enabled.get("enabled")->asBool())
             return;
 
-        char manager_ip_buf[INET_ADDRSTRLEN];
+        char manager_ip_buf[INET6_ADDRSTRLEN];
         cm_networking.get_manager_ip(manager_ip_buf);
         this->management_state.get("manager_ip")->updateString(String(manager_ip_buf));
 
