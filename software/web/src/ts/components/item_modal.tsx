@@ -20,7 +20,7 @@
 import * as util from "../../ts/util";
 import { __ } from "../../ts/translation";
 import { h, Fragment, Component, ComponentChildren, createRef } from "preact";
-import { Button, Modal, ModalProps } from "react-bootstrap";
+import { Button, Modal, ModalProps, Spinner } from "react-bootstrap";
 
 interface ItemModalProps extends ModalProps {
     onCheck?: () => Promise<boolean>;
@@ -28,6 +28,8 @@ interface ItemModalProps extends ModalProps {
     onHide: () => Promise<void>;
     onImport?: (json: string) => Promise<void>;
     onExport?: () => Promise<string>;
+    runSubmit?: (submit: () => Promise<void>) => Promise<void>;
+    submitting?: boolean;
 
     show: boolean;
     size?: "sm" | "lg" | "xl";
@@ -44,7 +46,7 @@ interface ItemModalProps extends ModalProps {
 }
 
 interface ItemModalState {
-    wasValidated: boolean
+    wasValidated: boolean;
 }
 
 export class ItemModal extends Component<ItemModalProps, ItemModalState> {
@@ -52,7 +54,7 @@ export class ItemModal extends Component<ItemModalProps, ItemModalState> {
 
     constructor() {
         super();
-        this.state = {wasValidated: false}
+        this.state = {wasValidated: false};
     }
 
     async report_error(title: string, message: string) {
@@ -115,12 +117,16 @@ export class ItemModal extends Component<ItemModalProps, ItemModalState> {
     }
 
     render(props: ItemModalProps, state: ItemModalState) {
-        let {onCheck, onSubmit, onHide, onImport, onExport, show, size, title, children, no_variant, no_text, yes_variant, yes_text, additionalFooterButtons, ...p} = props;
+        let {onCheck, onSubmit, onHide, onImport, onExport, runSubmit, submitting, show, size, title, children, no_variant, no_text, yes_variant, yes_text, additionalFooterButtons, ...p} = props;
+        const dismiss = async () => {
+            if (!this.props.submitting)
+                await onHide();
+        };
 
         return (
-            <Modal size={size ?? "xl"} show={show} onHide={() => onHide()} centered {...p}>
+            <Modal size={size ?? "xl"} show={show} onHide={dismiss} centered {...p}>
                 {/* There seems to be an incompatibility between preact's and react-bootstrap's typings*/ }
-                <Modal.Header {...{closeButton: true} as any}>
+                <Modal.Header {...{closeButton: !submitting} as any}>
                     <span class="modal-title form-label">{title}</span>
                 </Modal.Header>
                 <form
@@ -130,25 +136,26 @@ export class ItemModal extends Component<ItemModalProps, ItemModalState> {
                         e.preventDefault();
                         e.stopPropagation();
 
-                        this.setState({wasValidated: false});
-
-                        if (!(e.target as HTMLFormElement).checkValidity() || (e.target as HTMLFormElement).querySelector(".is-invalid")) {
-                            this.setState({wasValidated: true});
+                        if (!this.props.show)
                             return;
-                        }
 
-                        if (onCheck && !await onCheck()) {
-                            this.setState({wasValidated: true});
-                            return;
-                        }
+                        const form = e.currentTarget as HTMLFormElement;
+                        const submit = async () => {
+                            this.setState({wasValidated: false});
 
-                        try {
+                            if (!form.checkValidity() || form.querySelector(".is-invalid") || (onCheck && !await onCheck())) {
+                                this.setState({wasValidated: true});
+                                return;
+                            }
+
                             await onSubmit();
                             await onHide();
-                        }
-                        finally {
-                            this.setState({wasValidated: false});
-                        }
+                        };
+
+                        if (runSubmit)
+                            await runSubmit(submit);
+                        else
+                            await submit();
                     }}
                 >
                     <Modal.Body className="pb-0">
@@ -170,12 +177,13 @@ export class ItemModal extends Component<ItemModalProps, ItemModalState> {
                                 <div class="me-auto" />: undefined}
                             {additionalFooterButtons}
                             {no_variant && no_text ?
-                            <Button variant={no_variant} onClick={async () => await onHide()}>
+                            <Button variant={no_variant} onClick={dismiss} disabled={submitting}>
                                 {no_text}
                             </Button>: undefined}
                             {yes_variant && yes_text ?
-                            <Button variant={yes_variant} type="submit">
+                            <Button variant={yes_variant} type="submit" disabled={submitting}>
                                 {yes_text}
+                                {submitting ? <Spinner animation="border" size="sm" as="span" className="ms-2" role="status"/> : undefined}
                             </Button> : undefined}
                         </Modal.Footer>
                         : undefined}
