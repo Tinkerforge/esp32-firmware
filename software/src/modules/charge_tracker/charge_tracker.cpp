@@ -2046,8 +2046,9 @@ void ChargeTracker::register_urls()
             monthly_upload_start_timestamp_min = static_cast<uint32_t>(mktime(&last_month_start)) / 60;
             monthly_upload_end_timestamp_min = static_cast<uint32_t>(mktime(&last_month_end)) / 60;
 
-            // Only send when no charge is in progress. This avoids not sending a charge that started at the end of the last month.
-            if (this->currentlyCharging()) {
+            ChargeStart cs;
+            // Only send when no charge is in progress that was started in the last month.
+            if (this->currentlyCharging(nullptr, &cs) && cs.timestamp_minutes != 0 && cs.timestamp_minutes < monthly_upload_end_timestamp_min) {
                 task_scheduler.updateCurrentTaskDelay(10_s);
                 return;
             }
