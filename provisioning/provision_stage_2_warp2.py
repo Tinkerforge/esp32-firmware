@@ -27,6 +27,7 @@ from provisioning.tinkerforge.bricklet_nfc import BrickletNFC, SimpleGetTagID
 from provisioning.tinkerforge.bricklet_evse_v2 import BrickletEVSEV2
 from provisioning.provision_common.provision_common import *
 from provisioning.provision_common.zbase32 import ZBASE32
+from provisioning.provision_common.key_provisioning import KeyProvisioningError, load_config as load_key_server_config, needs_provisioning_firmware, provision_keys
 from provisioning.provision_stage_3_warp2 import Stage3
 from provisioning.pib_compare import compare_data as pib_compare_data
 
@@ -1285,6 +1286,27 @@ def main(stage3, scanner, result):
                 fatal_error(f"Unexpected ESP32 security info: {security_info}")
 
             result["security_info_checked"] = True
+            result["keys_provisioned"] = False
+
+            if '--no-key-provisioning' in sys.argv:
+                print(yellow('Skipping key provisioning'))
+            else:
+                try:
+                    key_server_config = load_key_server_config()
+
+                    if not provisioning_firmware_flashed and needs_provisioning_firmware(host, key_server_config):
+                        print("Flashing provisioning firmware to provision keys")
+                        flash_firmware(provisioning_firmware_names[0], ssid, do_factory_reset=False)
+
+                        provisioning_firmware_flashed = True
+
+                    result["keys"] = provision_keys(host, key_server_config, scanner.qr_esp_uid, scanner.qr_sku, scanner.qr_serial)
+                except KeyProvisioningError as e:
+                    fatal_error(f"Failed to provision keys: {e}", other_exception=e)
+
+                result["keys_provisioned"] = True
+
+            dprint("post key provisioning")
 
         info_version = json.loads(connect_to_ethernet(ssid, "info/version").decode('utf-8'))
 
