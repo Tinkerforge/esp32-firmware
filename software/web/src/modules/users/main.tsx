@@ -145,23 +145,8 @@ interface UsersState {
 //#endif
 }
 
-// This is a bit hacky: the user modification API can take some time because it writes the changed user/display name to flash
-// The API will block up to five seconds, but just to be sure we try this twice.
-function retry_once<T>(fn: () => Promise<T>, topic: string) {
-    return fn().catch(() => {
-        util.remove_alert(topic);
-        return fn();
-    });
-}
-
 function remove_user(id: number) {
-    return retry_once(
-        () =>
-            API.call("users/remove", { id: id }, () =>
-                __("users.script.save_failed"),
-            ),
-        "users_remove_failed",
-    );
+    return API.call("users/remove", { id: id }, () => __("users.script.save_failed"));
 }
 
 function modify_user(u: User) {
@@ -176,28 +161,21 @@ function modify_user(u: User) {
         u.digest_hash = null;
 
     let { password, is_invalid, ...user } = u;
-    return retry_once(
-        () => API.call("users/modify", user, () => __("users.script.save_failed")),
-        "users_modify_failed",
-    );
+    return API.call("users/modify", user, () => __("users.script.save_failed"));
 }
 
 function modify_unknown_user(name: string) {
-    return retry_once(
-        () =>
-            API.call(
-                "users/modify",
-                {
-                    id: 0,
-                    display_name: name,
-                    username: null,
-                    current: null,
-                    digest_hash: null,
-                    roles: null,
-                },
-                () => __("users.script.save_failed"),
-            ),
-        "users_modify_failed",
+    return API.call(
+        "users/modify",
+        {
+            id: 0,
+            display_name: name,
+            username: null,
+            current: null,
+            digest_hash: null,
+            roles: null,
+        },
+        () => __("users.script.save_failed"),
     );
 }
 
@@ -210,10 +188,7 @@ function add_user(u: User) {
         : "";
 
     let { password, is_invalid, ...user } = u;
-    return retry_once(
-        () => API.call("users/add", user, () => __("users.script.save_failed")),
-        "users_add_failed",
-    );
+    return API.call("users/add", user, () => __("users.script.save_failed"));
 }
 
 //#if MODULE_NFC_AVAILABLE
