@@ -2659,34 +2659,6 @@ def test_service_token_mock_expiry_removes_monthly_charge_logs(tc: TestContext) 
         tc.assert_eq([], tc.api("charge_tracker/config")["remote_upload_configs"])
 
 
-def test_service_token_mock_cannot_receive_monthly_charge_logs(tc: TestContext) -> None:
-    """Reject service-account recipients and preserve the regular user's settings."""
-    tc.require_modules("charge_tracker")
-    tc.set_test_timeout(120)
-
-    with _mock_service_token_relay(tc, with_regular_user=True) as expected_user, ExitStack() as cleanup:
-        regular_user, = tc.api("remote_access/config")["users"]
-        regular_upload = _monthly_charge_log_config(regular_user["id"])
-        _register_service_token(tc, timeout=30)
-        config = _get_remote_access_config_with_user(tc, expected_user["uuid"])
-        tc.assert_eq(expected_user["uuid"], config["service_token_user_uuid"])
-        service_user = next(user for user in config["users"] if user["uuid"] == expected_user["uuid"])
-
-        tc.override_config(cleanup, "charge_tracker/config", {"remote_upload_configs": [regular_upload]}, timeout=5)
-        charge_config = tc.api("charge_tracker/config")
-        tc.assert_eq([regular_upload], charge_config["remote_upload_configs"])
-        for file_type in (0, 1):
-            upload = _monthly_charge_log_config(service_user["id"], file_type=file_type)
-            try:
-                tc.api("charge_tracker/config_update", {**charge_config, "remote_upload_configs": [regular_upload, upload]}, timeout=5)
-            except HTTPError as exc:
-                tc.assert_eq(400, exc.code)
-                tc.assert_contains("The remote access service account cannot receive monthly charge logs", exc.msg)
-            else:
-                raise AssertionError("The service account was accepted as a monthly charge-log recipient")
-            tc.assert_eq(charge_config, tc.api("charge_tracker/config"))
-
-
 # The following registration/removal tests use the production relay. They
 # require signed firmware with its embedded production key and a reachable
 # relay willing to issue a service token for the test device.

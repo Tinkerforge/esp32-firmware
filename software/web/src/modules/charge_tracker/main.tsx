@@ -441,20 +441,16 @@ export class ChargeTracker extends ConfigComponent<'charge_tracker/config', {sta
         return users.find(u => u.id === user_id)?.email ?? __("charge_tracker.script.deleted_user");
     }
 
-    private getMonthlyUploadUsers() {
-        const {users, service_token_user_uuid} = API.get("remote_access/config");
-        return service_token_user_uuid === "" ? users : users.filter(u => u.uuid !== service_token_user_uuid);
-    }
-
     canTestSendChargeLog() {
         return this.state.generator_state === GenerationState.Ready
-            && this.getMonthlyUploadUsers().some(u => u.id === this.state.new_remote_upload_config.user_id);
+            && API.get("remote_access/config").users.some(u => u.id === this.state.new_remote_upload_config.user_id);
     }
 
     async testSendChargeLog() {
         try {
             const config = this.state.new_remote_upload_config;
-            const user = this.getMonthlyUploadUsers().find(u => u.id === config.user_id);
+            const remote_access_config = API.get("remote_access/config");
+            const user = remote_access_config.users.find(u => u.id === config.user_id);
             if (!user) {
                 return;
             }
@@ -527,7 +523,8 @@ export class ChargeTracker extends ConfigComponent<'charge_tracker/config', {sta
     }
 
     onAddRemoteUploadConfigGetChildren(user_filter_items: [string, string][]) {
-        const remote_access_user_items: [string, string][] = this.getMonthlyUploadUsers().map(u => [u.id.toString(), u.email]);
+        const remote_access_config = API.get("remote_access/config").users;
+        const remote_access_user_items: [string, string][] = remote_access_config.map(u => [u.id.toString(), u.email]);
         const device_items: [string, string][] = (API.get('charge_manager/state').chargers || []).map(x => [x.uid.toString(), x.n]);
 
         return <>
