@@ -2068,8 +2068,6 @@ void ChargeTracker::register_urls()
                 return;
             }
 
-            task_scheduler.updateCurrentTaskDelay(4_h); // Reset to default delay in case we changed it to 10_s above.
-
             // Acquire generation lock
             auto lock = ChargeLogGenerationLockHelper::try_lock(GenerationState::RemoteSend);
             if (lock == nullptr) {
