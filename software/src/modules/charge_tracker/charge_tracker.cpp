@@ -255,13 +255,13 @@ void ChargeTracker::pre_setup()
             return {};
         }
 
-        const auto service_user_id = remote_access.get_service_token_user_id();
-        if (!service_user_id) {
+        uint8_t service_user_id;
+        if (!remote_access.get_service_token_user_id().try_unwrap(&service_user_id)) {
             return {};
         }
 
         for (const Config &upload_config : cfg.get("remote_upload_configs")) {
-            if (upload_config.get("user_id")->asInt() == *service_user_id) {
+            if (upload_config.get("user_id")->asInt() == service_user_id) {
                 return "The remote access service account cannot receive monthly charge logs";
             }
         }
@@ -2343,18 +2343,20 @@ bool ChargeTracker::try_start_monthly_upload_for_user(int user_idx)
         return false;
     }
 
+    const auto user_id = static_cast<uint8_t>(upload_config->get("user_id")->asInt());
+    const auto service_user_id = remote_access.get_service_token_user_id();
+    if (service_user_id.is_some() && user_id == service_user_id.unwrap()) {
+        return false;
+    }
+
     // Get user UUID from remote_access config
-    int user_id = upload_config->get("user_id")->asInt();
     const Config *remote_access_config = api.getState("remote_access/config");
     String user_uuid;
     for (const Config &user_cfg : remote_access_config->get("users")) {
-        if (user_cfg.get("id")->asUint8() == static_cast<uint8_t>(user_id)) {
+        if (user_cfg.get("id")->asUint8() == user_id) {
             user_uuid = user_cfg.get("uuid")->asString();
             break;
         }
-    }
-    if (!user_uuid.isEmpty() && user_uuid == remote_access_config->get("service_token_user_uuid")->asString()) {
-        return false;
     }
 
     // Parse user UUID
