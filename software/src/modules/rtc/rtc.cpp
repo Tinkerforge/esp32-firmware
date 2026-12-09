@@ -100,8 +100,12 @@ void Rtc::setup()
 
 // Allow time to be 24h older than the build timestamp,
 // in case the RTC is set by hand to test something.
-static bool timestamp_acceptable(const struct timeval &time) {
-    return time.tv_sec >= static_cast<time_t>(build_timestamp() - 25 * 60 * 60);
+bool Rtc::timestamp_acceptable(const struct timeval &t) {
+#ifdef DEBUG_FS_ENABLE
+    if (this->last_sync_quality == Rtc::Quality::Force)
+        return true;
+#endif
+    return t.tv_sec >= static_cast<time_t>(build_timestamp() - 25 * 60 * 60);
 }
 
 void Rtc::register_urls() {
@@ -122,7 +126,13 @@ void Rtc::register_urls() {
         struct timeval timeval{};
         timeval.tv_sec = timegm(&tm);
 
-        this->push_system_time(timeval, Rtc::Quality::Low);
+        this->push_system_time(timeval,
+#ifdef DEBUG_FS_ENABLE
+                               Rtc::Quality::Force
+#else
+                               Rtc::Quality::Low
+#endif
+        );
     }, true);
 
     task_scheduler.scheduleUncancelable([this]() {
@@ -240,7 +250,7 @@ bool Rtc::push_system_time(const timeval &tv, Quality quality)
     if (tv.tv_sec == 0 && tv.tv_usec == 0)
         return false;
 
-    if (!timestamp_acceptable(tv))
+    if (quality != Rtc::Quality::Force && !timestamp_acceptable(tv))
         return false;
 
     micros_t max_age;

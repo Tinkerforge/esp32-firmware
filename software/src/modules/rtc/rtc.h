@@ -87,6 +87,7 @@ private:
 
     void update_system_time_from_rtc();
     void update_rtc_from_system_time(int attempt);
+    bool timestamp_acceptable(const struct timeval &time);
 
     std::vector<IRtcBackend *> backends;
 
