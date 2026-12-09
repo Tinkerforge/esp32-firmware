@@ -448,6 +448,9 @@ static void update_charge_tracking(
                 // Car is still connected and we trust our charge tracking. Authenticate for tracked user.
                 target.authenticated_user_id = cs.user_id;
                 target.user_current = get_user_current(target.authenticated_user_id);
+                // Intentionally don't set target.charge_start_tracked here:
+                // Since we've just rebooted, it's possible that we don't have NTP sync yet.
+                // Because of this, users of target.charge_start_tracked have to handle it being == 0 anyway.
             } else {
                 // Car not connected or we've already authenticated another user than was tracked the last time.
                 // Track stop (and potentially track start below for other user)
@@ -523,6 +526,68 @@ static void update_charge_tracking(
         target.charge_start_tracked = 0_us;
     }
 #endif
+}
+
+bool ChargeManager::have_active_charges_started_before(micros_t cutoff, time_t now_unix)
+{
+    for (size_t i = 0; i < this->charger_count; ++i) {
+        if (!this->charge_tracker_cache.valid[i]) {
+            // This only happens when we did not receive a packet from this charger yet.
+            char uid_str[15];
+            bool is_local_charger = get_uid_str(this->charger_state[i].uid, uid_str);
+
+            bool charging = charge_tracker.currentlyCharging(is_local_charger ? nullptr : uid_str);
+            set_currently_charging(charging, i, this->charge_tracker_cache);
+        }
+
+        if (!this->charge_tracker_cache.currently_charging[i])
+            continue;
+
+        if (this->charger_state[i].charge_start_tracked == 0_us) {
+            char uid_str[15];
+            bool is_local_charger = get_uid_str(this->charger_state[i].uid, uid_str);
+
+            ChargeStart cs;
+
+            if (!charge_tracker.currentlyCharging(is_local_charger ? nullptr : uid_str, &cs)) {
+                dbg("BUG: charge_tracker_cache for charger %zu (%s) reported charging, but charge_tracker did not", i, is_local_charger ? "local charger" : uid_str);
+            }
+
+            if (cs.timestamp_minutes == 0)
+                // If this charge was started without time sync,
+                // we won't be able to recover when it happened.
+                // Manually downloading charge logs with a time filter
+                // skips all chargers with unknown start timestamp,
+                // so we can ignore those here too.
+                // Don't fill the charge_start_tracked timestamp
+                // in this case: When this charge is stopped,
+                // we want to track it with duration 0 (-> unknown).
+                continue;
+
+            this->charger_state[i].charge_start_tracked = now_us() - minutes_t{now_unix - cs.timestamp_minutes};
+        }
+
+        if (this->charger_state[i].charge_start_tracked >= cutoff)
+            continue;
+
+        // At this point, sending the charge log is blocked because of this charger.
+
+        if (deadline_elapsed(this->charger_state[i].last_update + 1_h)) {
+            // Charger was not reachable for one hour. Track end to make progress.
+            char uid_str[15];
+            bool is_local_charger = get_uid_str(this->charger_state[i].uid, uid_str);
+
+            charge_tracker.endCharge(
+                0, // We don't know when the car was disconnected -> unknown duration
+                NAN,
+                is_local_charger ? nullptr : uid_str);
+            set_currently_charging(false, i, this->charge_tracker_cache);
+            this->charger_state[i].authenticated_user_id = NOT_AUTHORIZED;
+            continue;
+        }
+    }
+
+    return false;
 }
 
 static bool on_auth_success(uint8_t new_user_id, ChargerState &target)

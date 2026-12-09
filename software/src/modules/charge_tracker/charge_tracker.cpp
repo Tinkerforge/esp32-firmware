@@ -2053,6 +2053,15 @@ void ChargeTracker::register_urls()
                 return;
             }
 
+            auto elapsed_in_new_month = seconds_t{tv.tv_sec - static_cast<uint32_t>(mktime(&last_month_end))};
+            auto month_cutoff = now_us() - elapsed_in_new_month;
+
+            // Same check for the charge manager
+            if (charge_manager.have_active_charges_started_before(month_cutoff, tv.tv_sec)) {
+                task_scheduler.updateCurrentTaskDelay(10_s);
+                return;
+            }
+
             // The management connection is established only some time after boot.
             if (!remote_access.is_mgmt_connected()) {
                 task_scheduler.updateCurrentTaskDelay(10_s);
