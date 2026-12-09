@@ -239,7 +239,7 @@ void ChargeTracker::pre_setup()
     });
 #endif
 
-    config = Config::Object({
+    auto config_prototype = Config::Object({
         {"electricity_price", Config::Uint16(0)},
 #if MODULE_REMOTE_ACCESS_AVAILABLE()
         {"remote_upload_configs", Config::Array(
@@ -249,6 +249,27 @@ void ChargeTracker::pre_setup()
         )},
 #endif
     });
+#if MODULE_REMOTE_ACCESS_AVAILABLE()
+    config = ConfigRoot{std::move(config_prototype), [](Config &cfg, ConfigSource source) -> String {
+        if (source == ConfigSource::File) {
+            return {};
+        }
+
+        const auto service_user_id = remote_access.get_service_token_user_id();
+        if (!service_user_id) {
+            return {};
+        }
+
+        for (const Config &upload_config : cfg.get("remote_upload_configs")) {
+            if (upload_config.get("user_id")->asInt() == *service_user_id) {
+                return "The remote access service account cannot receive monthly charge logs";
+            }
+        }
+        return {};
+    }};
+#else
+    config = std::move(config_prototype);
+#endif
 
     pdf_letterhead_config = Config::Object({
         {"letterhead", Config::Str("", 0, PDF_LETTERHEAD_MAX_SIZE)}
@@ -2331,6 +2352,9 @@ bool ChargeTracker::try_start_monthly_upload_for_user(int user_idx)
             user_uuid = user_cfg.get("uuid")->asString();
             break;
         }
+    }
+    if (!user_uuid.isEmpty() && user_uuid == remote_access_config->get("service_token_user_uuid")->asString()) {
+        return false;
     }
 
     // Parse user UUID

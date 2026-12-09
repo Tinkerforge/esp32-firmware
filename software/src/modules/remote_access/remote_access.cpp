@@ -1102,29 +1102,33 @@ void RemoteAccess::schedule_service_token_removal(millis_t delay)
 }
 
 
+std::optional<uint8_t> RemoteAccess::get_service_token_user_id() const
+{
+    const auto &uuid = config.get("service_token_user_uuid")->asString();
+    if (uuid.isEmpty()) {
+        return std::nullopt;
+    }
+
+    for (const auto &user : config.get("users")) {
+        if (user.get("uuid")->asString() == uuid) {
+            return user.get("id")->asUint8();
+        }
+    }
+    return std::nullopt;
+}
+
 void RemoteAccess::remove_service_token_user()
 {
     logger.printfln("Removing service token user");
     this->service_token_removal_task_id = 0;
 
-    const String service_uuid = config.get("service_token_user_uuid")->asString();
-    if (service_uuid.isEmpty()) {
+    if (config.get("service_token_user_uuid")->asString().isEmpty()) {
         this->service_token_removal_attempts = 0;
         return;
     }
 
-    uint8_t user_id = 0;
-    bool found = false;
-    for (const auto &user : config.get("users")) {
-        if (user.get("uuid")->asString() == service_uuid) {
-            user_id = user.get("id")->asUint8();
-            found = true;
-            break;
-        }
-    }
-
-    if (found) {
-        this->remove_user(user_id);
+    if (const auto user_id = get_service_token_user_id()) {
+        this->remove_user(*user_id);
     }
 
     this->service_token_removal_attempts++;

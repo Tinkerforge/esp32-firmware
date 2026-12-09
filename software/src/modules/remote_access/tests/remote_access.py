@@ -2681,7 +2681,7 @@ def test_service_token_mock_cannot_receive_monthly_charge_logs(tc: TestContext) 
                 tc.api("charge_tracker/config_update", {**charge_config, "remote_upload_configs": [regular_upload, upload]}, timeout=5)
             except HTTPError as exc:
                 tc.assert_eq(400, exc.code)
-                tc.assert_eq("The remote access service account cannot receive monthly charge logs", exc.read().decode())
+                tc.assert_contains("The remote access service account cannot receive monthly charge logs", exc.msg)
             else:
                 raise AssertionError("The service account was accepted as a monthly charge-log recipient")
             tc.assert_eq(charge_config, tc.api("charge_tracker/config"))

@@ -24,6 +24,7 @@
 #include <queue>
 #include <memory>
 #include <atomic>
+#include <optional>
 
 #include "module.h"
 #include "config.h"
@@ -88,6 +89,7 @@ public:
     // Returns true if the management WireGuard tunnel is up and the inner socket is available.
     bool is_mgmt_connected() const;
 
+    std::optional<uint8_t> get_service_token_user_id() const;
     bool parse_uuid_string(const char *uuid_str, uint8_t *out);
 
 #if signature_sodium_public_key_length != 0 || defined(DEBUG_FS_ENABLE)
