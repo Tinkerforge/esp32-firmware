@@ -7,13 +7,15 @@ import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext, midnight_today_minutes
 from software.src.modules.day_ahead_prices.tests._common import make_prices, SLOTS_TOTAL
+from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
+from software.src.modules.day_ahead_prices.generated.resolution_enum import Resolution
 
 
 def suite_setup(tc: TestContext):
     tc.require_modules('day_ahead_prices')
     config = tc.api('day_ahead_prices/config')
     config['enable'] = True
-    config['source'] = 1  # Push
+    config['source'] = PriceSource.PUSH
     tc.api('day_ahead_prices/config_update', config)
 
     # Zero out calendar price
@@ -24,7 +26,7 @@ def test_push_60min(tc: TestContext):
     tc.set_test_timeout(30)
 
     resolution_minutes = 60
-    resolution_enum = 1  # Min60
+    resolution_enum = Resolution.MIN60
     hours = 48
     slots_per_hour = 60 // resolution_minutes
     count = hours * slots_per_hour
@@ -51,7 +53,7 @@ def test_push_15min(tc: TestContext):
     tc.set_test_timeout(30)
 
     resolution_minutes = 15
-    resolution_enum = 0  # Min15
+    resolution_enum = Resolution.MIN15
     hours = 48
     slots_per_hour = 60 // resolution_minutes
     count = hours * slots_per_hour

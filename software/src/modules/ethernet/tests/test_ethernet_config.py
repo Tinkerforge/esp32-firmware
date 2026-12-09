@@ -25,6 +25,10 @@ import time
 import urllib.request
 import urllib.error
 
+import tinkerforge_util as tfutil
+tfutil.create_parent_module(__file__, 'software')
+from software.src.modules.ethernet.generated.ethernet_state_enum import EthernetState
+
 
 # ---------------------------------------------------------------------------
 # Device communication helpers
@@ -94,17 +98,13 @@ def wait_for_host(host, timeout=15):
     return False
 
 
-# Connected state constant (EthernetState::Connected == 3).
-CONNECTED = 3
-
-
 def wait_for_connected(host, timeout=15):
     """Poll until ethernet reaches Connected state."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
             state = get_json(host, "ethernet/state")
-            if state["connection_state"] == CONNECTED:
+            if state["connection_state"] == EthernetState.CONNECTED:
                 return True
         except Exception:
             pass

@@ -5,6 +5,8 @@
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext, midnight_today_minutes
+from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
+from software.src.modules.day_ahead_prices.generated.resolution_enum import Resolution
 
 old_calendar = None
 
@@ -20,14 +22,14 @@ def test_calendar_enabled_without_prices(tc: TestContext):
 
     config = tc.api('day_ahead_prices/config')
     config['enable'] = True
-    config['source'] = 1  # Push
+    config['source'] = PriceSource.PUSH
     config['enable_calendar'] = True
     tc.api('day_ahead_prices/config_update', config)
 
     # Clear any leftover spot prices
     tc.api('day_ahead_prices/prices_update', {
         'first_date': midnight_today_minutes(),
-        'resolution': 0,
+        'resolution': Resolution.MIN15,
         'prices': [123] * 192,
     })
 
@@ -40,7 +42,7 @@ def test_calendar_enabled_without_prices(tc: TestContext):
 
     tc.api('day_ahead_prices/prices_update', {
         'first_date': midnight_today_minutes(),
-        'resolution': 0,
+        'resolution': Resolution.MIN15,
         'prices': [123] * 192,
     })
 

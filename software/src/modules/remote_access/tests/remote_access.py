@@ -58,11 +58,12 @@ from software.test_runner.test_context import run_testsuite, TestContext
 from software.test_runner.remote_access_snapshot import RemoteAccessSnapshot
 from software.src.modules.remote_access.tests._wireguard_relay import MANAGEMENT_PORT, USER_PORT_BASE
 from software.util import load_libsodium
+from software.src.modules.remote_access.generated.connection_state_enum import ConnectionState
+from software.src.modules.remote_access.generated.registration_state_enum import RegistrationState
+from software.src.modules.charge_tracker.generated.csv_flavor_enum import CSVFlavor
+from software.src.modules.charge_tracker.generated.file_type_enum import FileType
+from software.src.generated.language_enum import Language
 
-
-# Connection state values (from remote_access.cpp)
-STATE_DISCONNECTED = 1
-STATE_CONNECTED = 2
 
 # Number of connection slots (MAX_USER_CONNECTIONS + 1 management slot)
 NUM_CONNECTION_SLOTS = 6
@@ -769,7 +770,7 @@ def _do_full_registration(tc: TestContext, *, user_tunnels: bool = False) -> Wir
     2. Set up a WireGuard interface on the test machine (acting as relay)
     3. Configure the mock HTTPS server to handle relay registration + management
     4. Call the device's /remote_access/register endpoint
-    5. Wait for the management connection to become STATE_CONNECTED
+    5. Wait for the management connection to become ConnectionState.CONNECTED
 
     The NaCl X25519 keypair used to seal charger name/note (and the relay-side
     WireGuard private key + PSK for every user-tunnel slot) is also persisted
@@ -988,9 +989,9 @@ def _do_full_registration_with_user_tunnel(
 
 
 def _wait_for_management_connected(tc: TestContext, *, timeout: float = 60.0) -> None:
-    """Wait until the management connection slot (index 0) reports STATE_CONNECTED."""
+    """Wait until the management connection slot (index 0) reports ConnectionState.CONNECTED."""
     tc.wait_for(
-        lambda: tc.assert_eq(STATE_CONNECTED, _get_connection_state(tc)[0]["state"]),
+        lambda: tc.assert_eq(ConnectionState.CONNECTED, _get_connection_state(tc)[0]["state"]),
         timeout=timeout,
     )
 
@@ -1051,9 +1052,9 @@ def _assert_all_disconnected(tc: TestContext) -> None:
     """Assert all connection slots report disconnected."""
     state = _get_connection_state(tc)
     for i, slot in enumerate(state):
-        if slot["state"] != STATE_DISCONNECTED:
+        if slot["state"] != ConnectionState.DISCONNECTED:
             raise AssertionError(
-                f"Expected slot {i} state={STATE_DISCONNECTED} (disconnected), got {slot['state']}"
+                f"Expected slot {i} state={ConnectionState.DISCONNECTED} (disconnected), got {slot['state']}"
             )
 
 
@@ -1078,12 +1079,6 @@ PRODUCTION_RELAY_PORT = 443
 # cert_id = -1 selects the system default CA bundle, which trusts the public CA
 # that signs my.warp-charger.com's certificate.
 PRODUCTION_CERT_ID = -1
-
-# Registration state values (from Registration State.uint8.enum, 0-indexed)
-REG_STATE_NONE = 0
-REG_STATE_IN_PROGRESS = 1
-REG_STATE_SUCCESS = 2
-REG_STATE_ERROR = 3
 
 
 def _point_at_production_relay(tc: TestContext, *, enable: bool = False) -> None:
@@ -1161,7 +1156,7 @@ def _register_service_token(tc: TestContext, *, timeout: float = 30.0) -> None:
     tc.http_request("PUT", "/remote_access/service_token_register", timeout=timeout)
 
     tc.wait_for(
-        lambda: tc.assert_eq(REG_STATE_SUCCESS, _get_registration_state(tc)["state"]),
+        lambda: tc.assert_eq(RegistrationState.SUCCESS, _get_registration_state(tc)["state"]),
         timeout=timeout,
     )
 
@@ -1180,7 +1175,7 @@ def _wait_for_remote_access_idle(tc: TestContext, *, timeout: float = 15.0) -> N
     reliable signal that the shared client is idle.
     """
     tc.wait_for(
-        lambda: tc.assert_ne(REG_STATE_IN_PROGRESS, _get_registration_state(tc).get("state")),
+        lambda: tc.assert_ne(RegistrationState.IN_PROGRESS, _get_registration_state(tc).get("state")),
         timeout=timeout,
     )
 
@@ -1437,7 +1432,7 @@ def test_password_login_error_messages(tc: TestContext) -> None:
         tc.api(f"remote_access/{endpoint}", payload, timeout=5)
         tc.wait_for(
             lambda: tc.assert_eq(
-                {"state": REG_STATE_ERROR, "message": message},
+                {"state": RegistrationState.ERROR, "message": message},
                 _get_registration_state(tc),
             ),
             timeout=10,
@@ -1540,12 +1535,12 @@ def test_enable_disable_enable_cycle(tc: TestContext) -> None:
 def test_states_initially_disconnected(tc: TestContext) -> None:
     """The management connection slot (index 0) should start as disconnected."""
     state = _get_connection_state(tc)
-    tc.assert_eq(STATE_DISCONNECTED, state[0]["state"])
+    tc.assert_eq(ConnectionState.DISCONNECTED, state[0]["state"])
     tc.assert_eq(255, state[0]["user"])
     tc.assert_eq(255, state[0]["connection"])
 
     for i in range(1, NUM_CONNECTION_SLOTS):
-        tc.assert_eq(STATE_DISCONNECTED, state[i]["state"])
+        tc.assert_eq(ConnectionState.DISCONNECTED, state[i]["state"])
         tc.assert_eq(255, state[i]["user"])
         tc.assert_eq(255, state[i]["connection"])
 
@@ -1659,12 +1654,12 @@ def test_full_registration_management_connected(tc: TestContext) -> None:
         tc.skip(f"WireGuard setup not available: {exc}")
         return
 
-    # Wait for the management connection to report STATE_CONNECTED
+    # Wait for the management connection to report ConnectionState.CONNECTED
     _wait_for_management_connected(tc, timeout=60)
 
     # Verify the management slot shows connected
     state = _get_connection_state(tc)
-    tc.assert_eq(STATE_CONNECTED, state[0]["state"])
+    tc.assert_eq(ConnectionState.CONNECTED, state[0]["state"])
 
     # Verify config was updated with the charger UUID
     cfg = tc.api("remote_access/config")
@@ -1719,7 +1714,7 @@ def test_full_registration_reconnect_after_disable_enable(tc: TestContext) -> No
     tc.assert_ne(previous_address, wg.device_ip)
 
     state = _get_connection_state(tc)
-    tc.assert_eq(STATE_CONNECTED, state[0]["state"])
+    tc.assert_eq(ConnectionState.CONNECTED, state[0]["state"])
 
 
 # ---------------------------------------------------------------------------
@@ -1752,21 +1747,21 @@ def _assert_all_user_slots_cleared(tc: TestContext) -> None:
     for i, slot in enumerate(_get_connection_state(tc)[1:], start=1):
         if slot["user"] != 255 or slot["connection"] != 255:
             raise AssertionError(f"Slot {i} not cleared after Disconnect: {slot}")
-        if slot["state"] != STATE_DISCONNECTED:
+        if slot["state"] != ConnectionState.DISCONNECTED:
             raise AssertionError(
                 f"Slot {i} not in Disconnected state after Disconnect: {slot}"
             )
 
 
-def _monthly_charge_log_config(user_id: int, *, file_type: int = 0) -> dict:
+def _monthly_charge_log_config(user_id: int, *, file_type: FileType = FileType.PDF) -> dict:
     return {
         "user_id": user_id,
         "file_type": file_type,
-        "language": 1,
+        "language": Language.ENGLISH,
         "letterhead": "",
         "user_filter": -2,
         "device_filter": -2,
-        "csv_delimiter": 0,
+        "csv_delimiter": CSVFlavor.EXCEL,
         "filter_empty_charges": True,
         "last_upload_timestamp_min": int(time.time() // 60),
     }
@@ -1850,7 +1845,7 @@ def _check_device_reachable_after_user_removal(tc: TestContext, *, use_password:
 
         def wait_for_registration_message():
             state = tc.api("remote_access/registration_state")
-            tc.assert_eq(2, state["state"])
+            tc.assert_eq(RegistrationState.SUCCESS, state["state"])
             tc.assert_true(state["message"])
             return base64.b64decode(state["message"])
 
@@ -1863,7 +1858,7 @@ def _check_device_reachable_after_user_removal(tc: TestContext, *, use_password:
 
         def wait_for_login():
             state = tc.api("remote_access/registration_state")
-            tc.assert_eq(2, state["state"])
+            tc.assert_eq(RegistrationState.SUCCESS, state["state"])
             tc.assert_eq("", state["message"])
 
         tc.wait_for(wait_for_login, timeout=10)
@@ -1913,7 +1908,7 @@ def _check_device_reachable_after_user_removal(tc: TestContext, *, use_password:
         slots = _get_connection_state(tc)[1:]
         connected = [slot["connection"] for slot in slots
                      if slot["user"] == remaining_user["id"] - 1
-                     and slot["state"] == STATE_CONNECTED]
+                     and slot["state"] == ConnectionState.CONNECTED]
         tc.assert_eq(expected_connections, sorted(connected))
 
     tc.wait_for(lambda: assert_remaining_user_connected([0]), timeout=10)
@@ -1924,7 +1919,7 @@ def _check_device_reachable_after_user_removal(tc: TestContext, *, use_password:
         if tc.api("info/modules").get("charge_tracker"):
             removed_upload = _monthly_charge_log_config(removed_user_id)
             remaining_upload = {**removed_upload, "user_id": remaining_user["id"]}
-            uploads = [removed_upload, remaining_upload, {**removed_upload, "file_type": 1}]
+            uploads = [removed_upload, remaining_upload, {**removed_upload, "file_type": FileType.CSV}]
             tc.override_config(cleanup, "charge_tracker/config", {"remote_upload_configs": uploads}, timeout=5)
             tc.assert_eq(uploads, tc.api("charge_tracker/config")["remote_upload_configs"])
 
@@ -1962,7 +1957,7 @@ def _check_device_reachable_after_user_removal(tc: TestContext, *, use_password:
     def assert_user_tunnels_closed():
         for slot in _get_connection_state(tc)[1:]:
             tc.assert_eq(255, slot["user"])
-            tc.assert_eq(STATE_DISCONNECTED, slot["state"])
+            tc.assert_eq(ConnectionState.DISCONNECTED, slot["state"])
 
     tc.wait_for(assert_user_tunnels_closed, timeout=10)
     tc.assert_false(wg.is_user_peer_connected(user_keys[1]["charger_public"]))
@@ -1976,7 +1971,7 @@ def _check_device_reachable_after_user_removal(tc: TestContext, *, use_password:
     tc.wait_for(lambda: assert_reachable(second_conn_no, [remaining_user]),
                 timeout=20, poll_delay=1)
     tc.wait_for(lambda: assert_remaining_user_connected([1]), timeout=10)
-    tc.assert_eq(STATE_CONNECTED, _get_connection_state(tc)[0]["state"])
+    tc.assert_eq(ConnectionState.CONNECTED, _get_connection_state(tc)[0]["state"])
     tc.assert_false(any("/api/selfdestruct" in req["path"] for req in _get_request_log()))
 
 
@@ -2020,7 +2015,7 @@ def test_user_connect_command_updates_state(tc: TestContext) -> None:
 
 def test_user_full_wg_handshake(tc: TestContext) -> None:
     """After a Connect command the user WireGuard handshake should complete and
-    the slot should transition to STATE_CONNECTED."""
+    the slot should transition to ConnectionState.CONNECTED."""
     tc.set_test_timeout(120)
 
     try:
@@ -2063,15 +2058,15 @@ def test_user_full_wg_handshake(tc: TestContext) -> None:
     # A handshake alone does not establish the IPv6 address pair or HTTP access.
     tc.assert_true(wg.get_user_tunnel_config(0)["enable"])
 
-    # Wait for the device API to reflect STATE_CONNECTED.
+    # Wait for the device API to reflect ConnectionState.CONNECTED.
     tc.wait_for(
         lambda: tc.assert_true(any(
-            s["state"] == STATE_CONNECTED for s in _get_connection_state(tc)[1:]
+            s["state"] == ConnectionState.CONNECTED for s in _get_connection_state(tc)[1:]
         )),
         timeout=15,
     )
 
-    connected = [s for s in _get_connection_state(tc)[1:] if s["state"] == STATE_CONNECTED]
+    connected = [s for s in _get_connection_state(tc)[1:] if s["state"] == ConnectionState.CONNECTED]
     tc.assert_eq(1, len(connected))
     tc.assert_eq(0, connected[0]["user"])
     tc.assert_eq(0, connected[0]["connection"])
@@ -2441,7 +2436,7 @@ def test_service_token_public_key_verification(tc: TestContext) -> None:
             _restore_service_token_key(tc, key)
             _reset_registration_state(tc)
             tc.http_request("PUT", "/remote_access/service_token_register")
-            tc.wait_for(lambda: tc.assert_eq(REG_STATE_ERROR, _get_registration_state(tc)["state"]), timeout=15)
+            tc.wait_for(lambda: tc.assert_eq(RegistrationState.ERROR, _get_registration_state(tc)["state"]), timeout=15)
             tc.assert_eq("remote_access.script.error.service_token_signature_failed", _get_registration_state(tc)["message"])
             tc.assert_false(any("/api/add_with_token" in r["path"] for r in _get_request_log()))
 
@@ -2638,7 +2633,7 @@ def test_service_token_mock_expiry_removes_monthly_charge_logs(tc: TestContext) 
         tc.assert_eq(expected_user["uuid"], config["service_token_user_uuid"])
         tc.assert_gt(0, config["service_token_timestamp_minutes"])
 
-        uploads = [_monthly_charge_log_config(user_id, file_type=file_type) for file_type in (0, 1)]
+        uploads = [_monthly_charge_log_config(user_id, file_type=file_type) for file_type in (FileType.PDF, FileType.CSV)]
         charge_config = tc.api("charge_tracker/config")
         cleanup.callback(tc.api, "charge_tracker/config_update", charge_config, timeout=5)
         tc.upload_file("/config/charge_tracker_config", json.dumps({**charge_config, "remote_upload_configs": uploads}).encode())
@@ -2893,7 +2888,7 @@ def _do_auth_token_register(tc: TestContext, *, timeout: float = 15.0) -> str:
         raise AssertionError("Device did not send registration request to mock relay")
 
     tc.wait_for(
-        lambda: tc.assert_eq(REG_STATE_SUCCESS, _get_registration_state(tc)["state"]),
+        lambda: tc.assert_eq(RegistrationState.SUCCESS, _get_registration_state(tc)["state"]),
         timeout=timeout,
     )
 
@@ -2994,7 +2989,7 @@ def test_relay_reconciliation_removes_monthly_charge_logs(tc: TestContext) -> No
     _point_at_local_relay(tc, enable=False)
 
     with ExitStack() as cleanup:
-        uploads = [_monthly_charge_log_config(user_id, file_type=file_type) for file_type in (0, 1)]
+        uploads = [_monthly_charge_log_config(user_id, file_type=file_type) for file_type in (FileType.PDF, FileType.CSV)]
         tc.override_config(cleanup, "charge_tracker/config", {"remote_upload_configs": uploads}, timeout=5)
         tc.assert_eq(uploads, tc.api("charge_tracker/config")["remote_upload_configs"])
 

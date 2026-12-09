@@ -19,11 +19,12 @@ tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
 from software.src.modules.charge_manager.box_emu import Charger
 from software.src.modules.charge_tracker.tests._common import unplug_test_vehicle
+from software.src.modules.charge_manager.generated.cm_phase_rotation_enum import CMPhaseRotation
+from software.src.modules.cm_networking.generated.config_charge_mode_enum import ConfigChargeMode
 
 CHARGER_STATE_NOT_PLUGGED_IN = 0
 CHARGER_STATE_WAITING_FOR_RELEASE = 1
 CHARGER_STATE_CHARGING = 3
-CHARGE_MODE_FAST = 0
 
 CHARGE_KEYS = ("user_id", "meter_start", "timestamp_minutes", "evse_uptime_start", "charger_name")
 
@@ -217,12 +218,12 @@ def test_local_and_simulated_charger(tc: TestContext):
             "default_available_current": 32000,
             "maximum_available_current": 32000,
             "chargers": [
-                {"host": sim_address, "name": "simulated", "rot": 0, "uid": 0},
-                {"host": "127.0.0.1", "name": "local", "rot": 0, "uid": 0},
+                {"host": sim_address, "name": "simulated", "rot": CMPhaseRotation.UNKNOWN, "uid": 0},
+                {"host": "127.0.0.1", "name": "local", "rot": CMPhaseRotation.UNKNOWN, "uid": 0},
             ],
         })
         tc.override_config(cleanup, "evse/management_enabled", {"enabled": True})
-        tc.override_config(cleanup, "power_manager/charge_mode", {"mode": CHARGE_MODE_FAST})
+        tc.override_config(cleanup, "power_manager/charge_mode", {"mode": ConfigChargeMode.FAST})
 
         tc.reboot()
         tc.wait_for(lambda: tc.assert_(all(c["lu"] != 0 for c in tc.api("charge_manager/state")["chargers"])), timeout=60, poll_delay=1)

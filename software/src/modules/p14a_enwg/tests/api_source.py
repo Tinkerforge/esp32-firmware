@@ -5,6 +5,7 @@
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
+from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
 
 
 original_config: dict | None = None
@@ -20,7 +21,7 @@ def make_api_config(
 ) -> dict:
     return {
         "enable": enable,
-        "source": [2, None],
+        "source": [P14aEnwgSource.API, None],
         "limit_charger": limit_charger,
         "limit_charge_manager": limit_charge_manager,
         "limit_heating": limit_heating,
@@ -43,7 +44,7 @@ def test_switch_to_api_source(tc: TestContext) -> None:
 
     readback = tc.api("p14a_enwg/config")
     tc.assert_true(readback["enable"])
-    tc.assert_eq([2, None], readback["source"])
+    tc.assert_eq([P14aEnwgSource.API, None], readback["source"])
 
 
 def test_disable_module(tc: TestContext) -> None:
@@ -143,7 +144,7 @@ def test_control_ignored_when_source_is_eebus(tc: TestContext) -> None:
         tc.api("eebus/config_update", eebus_config | {"enable": False})
 
     cfg = make_api_config(enable=True)
-    cfg["source"] = [1, None]  # EEBus
+    cfg["source"] = [P14aEnwgSource.EEBUS, None]
     tc.api("p14a_enwg/config_update", cfg)
 
     # Activate via control, should be ignored.

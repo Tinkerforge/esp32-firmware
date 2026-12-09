@@ -6,6 +6,7 @@ import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext, midnight_today_minutes, minutes_since_epoch
 from software.src.modules.temperatures.tests._common import make_temperatures, TEMP_COUNT
+from software.src.modules.temperatures.generated.temperature_source_enum import TemperatureSource
 
 
 def suite_setup(tc: TestContext):
@@ -15,7 +16,7 @@ def suite_setup(tc: TestContext):
 
     config = tc.api('temperatures/config')
     config['enable'] = True
-    config['source'] = 1  # Push
+    config['source'] = TemperatureSource.PUSH
     tc.api('temperatures/config_update', config)
 
 

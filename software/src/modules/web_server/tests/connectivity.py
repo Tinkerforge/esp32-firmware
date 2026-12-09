@@ -6,6 +6,7 @@ from urllib.request import HTTPError
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext
+from software.src.modules.web_server.generated.transport_mode_enum import TransportMode
 
 
 def suite_setup(tc: TestContext):
@@ -32,8 +33,8 @@ def test_http_connectivity(tc: TestContext):
     tc.assert_gt(50 * 1024, len(data))
 
     # Enable HTTP+HTTPS mode and check if the index page can be downloaded via HTTPS and is larger than 50 KiB
-    if tc.api('network/config/transport_mode') != 2:
-        tc.api('network/config/transport_mode', 2)
+    if tc.api('network/config/transport_mode') != TransportMode.INSECURE_AND_SECURE:
+        tc.api('network/config/transport_mode', TransportMode.INSECURE_AND_SECURE)
         tc.reboot()
 
     try:
@@ -44,7 +45,7 @@ def test_http_connectivity(tc: TestContext):
     tc.assert_gt(50 * 1024, len(data))
 
     # Enable HTTPS-only mode and reboot through HTTP while it is still available.
-    tc.api('network/config/transport_mode', 1)
+    tc.api('network/config/transport_mode', TransportMode.SECURE)
     tc.reboot()
 
     # tc.http_request uses urlopen

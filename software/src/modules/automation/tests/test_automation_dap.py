@@ -23,10 +23,11 @@ from software.test_runner.test_context import (
     make_automation_task as make_task,
     run_testsuite,
 )
+from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
 
 
 def make_dap_trigger_average(comparison, value_pct):
-    return [20, {'type': 0, 'comparison': comparison, 'value': value_pct}]
+    return [AutomationTriggerID.DAY_AHEAD_PRICE_NOW, {'type': 0, 'comparison': comparison, 'value': value_pct}]
 
 
 def test_01_price_gt_absolute(tc: TestContext):

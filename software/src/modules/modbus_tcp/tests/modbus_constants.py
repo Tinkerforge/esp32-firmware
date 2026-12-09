@@ -1,10 +1,5 @@
 """Constants shared by the Modbus TCP test scenarios."""
 
-# Table IDs in the firmware's RegisterTable enum.
-WARP_TABLE = 0
-BENDER_TABLE = 1
-KEBA_TABLE = 2
-
 MODBUS_CONFIG_API = 'modbus_tcp/config'
 MODBUS_WRITES_API = 'evse/modbus_tcp_enabled'
 AUTOSTART_BUTTON_SLOT = 4

@@ -12,6 +12,9 @@ import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext, TestHTTPSServer, midnight_today_minutes
 from software.src.modules.day_ahead_prices.tests._common import make_prices, SLOTS_TOTAL
+from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
+from software.src.modules.day_ahead_prices.generated.region_enum import Region
+from software.src.modules.day_ahead_prices.generated.resolution_enum import Resolution
 
 CERT_ID = 7
 
@@ -36,11 +39,11 @@ def get_server() -> TestHTTPSServer:
 def base_config(tc: TestContext, **overrides) -> dict:
     config = tc.api('day_ahead_prices/config')
     config['enable'] = False
-    config['source'] = 0 # SpotMarket (pull)
+    config['source'] = PriceSource.SPOT_MARKET
     config['api_url'] = get_server().url
     config['cert_id'] = CERT_ID
-    config['region'] = 0 # DE
-    config['resolution'] = 0 # Min15
+    config['region'] = Region.DE
+    config['resolution'] = Resolution.MIN15
     config['enable_calendar'] = False
     config.update(overrides)
     return config
@@ -89,7 +92,7 @@ def test_pull_15min(tc: TestContext):
     def check():
         state = tc.api('day_ahead_prices/prices')
         tc.assert_eq(first_date_minutes, state.get('first_date'))
-        tc.assert_eq(0, state.get('resolution')) # Min15
+        tc.assert_eq(Resolution.MIN15, state.get('resolution'))
         tc.assert_eq(count, len(state.get('prices', [])))
         tc.assert_eq(prices, state.get('prices'))
 
@@ -105,12 +108,12 @@ def test_pull_60min(tc: TestContext):
 
     server = get_server()
     set_prices(server, first_date_seconds, prices, next_date_seconds)
-    tc.api('day_ahead_prices/config_update', base_config(tc, enable=True, resolution=1)) # Min60
+    tc.api('day_ahead_prices/config_update', base_config(tc, enable=True, resolution=Resolution.MIN60))
 
     def check():
         state = tc.api('day_ahead_prices/prices')
         tc.assert_eq(first_date_minutes, state.get('first_date'))
-        tc.assert_eq(1, state.get('resolution'))  # Min60
+        tc.assert_eq(Resolution.MIN60, state.get('resolution'))
         tc.assert_eq(count, len(state.get('prices', [])))
         tc.assert_eq(prices, state.get('prices'))
 

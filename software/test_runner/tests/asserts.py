@@ -4,7 +4,9 @@ from unittest.mock import Mock, patch
 
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
-from software.test_runner.test_context import run_testsuite, TestContext, MeterValueID
+from software.test_runner.test_context import run_testsuite, TestContext
+from software.src.modules.meters.generated.meter_class_id_enum import MeterClassID
+from software.src.modules.meters.generated.meter_value_id import MeterValueID
 
 def test_asserts(tc: TestContext):
     tc.assert_(True)
@@ -73,7 +75,7 @@ def test_wait_for_evse_phases_settled(tc: TestContext):
     phase_state = Mock(side_effect=[three_phase_state, {"phases_current": 1, "phases_requested": 1, "phases_state": 0}])
     responses = {
         "evse/hardware_configuration/evse_version": lambda: 40,
-        "meters/0/config": lambda: [2, {}],
+        "meters/0/config": lambda: [MeterClassID.EVSE_V2, {}],
         "meters/0/value_ids": lambda: [MeterValueID.VoltageL1N, MeterValueID.VoltageL2N, MeterValueID.VoltageL3N],
         "meters/0/values": lambda: [230.0, 0.0, 0.0],
         "evse/phases_connected/phases": connected_phases,

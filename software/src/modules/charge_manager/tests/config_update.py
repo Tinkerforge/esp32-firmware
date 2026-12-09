@@ -6,6 +6,7 @@ import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
+from software.src.modules.charge_manager.generated.cm_phase_rotation_enum import CMPhaseRotation
 
 
 def _wait_for_charger_update(tc: TestContext, previous_update: int = 0) -> dict:
@@ -31,7 +32,7 @@ def test_empty_saved_charger_list_does_not_crash_running_manager(tc: TestContext
             "enable_watchdog": False,
             "default_available_current": 0,
             "maximum_available_current": 0,
-            "chargers": [{"host": "127.0.0.1", "name": "local", "rot": 0, "uid": 0}],
+            "chargers": [{"host": "127.0.0.1", "name": "local", "rot": CMPhaseRotation.UNKNOWN, "uid": 0}],
         })
         tc.reboot()
 

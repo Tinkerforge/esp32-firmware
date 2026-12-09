@@ -8,8 +8,10 @@ from tinkerforge.bricklet_nfc import BrickletNFC
 import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, 'software')
-from software.test_runner.test_context import JSON, MeterValueID, TestContext, random_nfc_tag_id, run_testsuite
+from software.test_runner.test_context import JSON, TestContext, random_nfc_tag_id, run_testsuite
+from software.src.modules.meters.generated.meter_value_id import MeterValueID
 from software.test_runner.testbox.testbox import TestBox
+from software.src.modules.cm_networking.generated.cm_auth_type_enum import CMAuthType
 
 
 AUTH_HISTORY = 'charge_authorization/last_seen'
@@ -18,8 +20,6 @@ USER_SLOT = 'evse/slots/6'
 REQUIRE_METER_SLOT = 'evse/slots/13'
 IEC_STATE = 'evse/state/iec61851_state'
 HISTORY_LENGTH = 3
-INJECTED_NFC = 3
-INJECTED_EV = 5
 IEC_STATE_A = 0
 IEC_STATE_B = 1
 IEC_STATE_C = 2
@@ -50,7 +50,7 @@ def new_test_tag() -> dict[str, str | int]:
 def scan_test_tag(tc: TestContext) -> dict[str, JSON]:
     tag = new_test_tag()
     tc.api('nfc/inject_tag', tag)
-    return {'auth_info': [INJECTED_NFC, tag], 'seen_at': tc.api('nfc/seen_tags_at/0/seen_at')}
+    return {'auth_info': [CMAuthType.INJECTED_NFC, tag], 'seen_at': tc.api('nfc/seen_tags_at/0/seen_at')}
 
 
 def new_test_mac() -> str:
@@ -59,7 +59,7 @@ def new_test_mac() -> str:
 
 def inject_test_ev(tc: TestContext, mac: str) -> None:
     tc.api('ev/inject_ev', {'mac': mac})
-    tc.assert_eq([INJECTED_EV, {'mac': mac}], tc.api(AUTH_HISTORY)[0]['auth_info'])
+    tc.assert_eq([CMAuthType.INJECTED_EV, {'mac': mac}], tc.api(AUTH_HISTORY)[0]['auth_info'])
 
 
 def wait_for_iec_state_age(tc: TestContext, age_ms: int) -> None:
@@ -172,13 +172,13 @@ def test_injected_ev_is_replaced_and_cleared_on_unplug(tc: TestContext) -> None:
 
         history = tc.api(AUTH_HISTORY)
         tc.assert_eq(nfc_event, history[1])
-        ev_entries = [entry['auth_info'][1] for entry in history if entry['auth_info'][0] == INJECTED_EV]
+        ev_entries = [entry['auth_info'][1] for entry in history if entry['auth_info'][0] == CMAuthType.INJECTED_EV]
         tc.assert_eq([{'mac': replacement_mac}], ev_entries)
 
     def assert_ev_event_removed() -> None:
         history = tc.api(AUTH_HISTORY)
         tc.assert_eq(nfc_event, history[0])
-        tc.assert_false(any(entry['auth_info'][0] == INJECTED_EV for entry in history))
+        tc.assert_false(any(entry['auth_info'][0] == CMAuthType.INJECTED_EV for entry in history))
 
     tc.wait_for(assert_ev_event_removed)
 
@@ -208,7 +208,7 @@ def test_only_configured_ev_authorizes_charging(tc: TestContext) -> None:
         inject_test_ev(tc, mac)
         charge = tc.api(CURRENT_CHARGE)
         tc.assert_eq(user_id, charge['user_id'])
-        tc.assert_eq(INJECTED_EV, charge['authorization_type'])
+        tc.assert_eq(CMAuthType.INJECTED_EV, charge['authorization_type'])
         tc.assert_eq({'mac': mac}, charge['authorization_info'])
         tc.wait_for(lambda: tc.assert_eq(TEST_CURRENT_MA, tc.api(f'{USER_SLOT}/max_current')))
 

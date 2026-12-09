@@ -22,6 +22,7 @@ from software.test_runner.test_context import (
     make_automation_task,
     run_testsuite,
 )
+from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
 
 
 def next_cron_time(tc: TestContext):
@@ -34,7 +35,7 @@ def next_cron_time(tc: TestContext):
 
 
 def cron_print_task(when, marker):
-    trigger = [1, {'mday': -1, 'wday': -1, 'hour': when.hour, 'minute': when.minute}]
+    trigger = [AutomationTriggerID.CRON, {'mday': -1, 'wday': -1, 'hour': when.hour, 'minute': when.minute}]
     return make_automation_task(trigger, make_automation_print_action(marker))
 
 

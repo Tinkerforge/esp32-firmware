@@ -23,6 +23,8 @@ from tinkerforge.ip_connection import base58encode
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext
+from software.src.modules.charge_tracker.generated.csv_flavor_enum import CSVFlavor
+from software.src.generated.language_enum import Language
 
 @dataclass
 class ChargeLogEntry:
@@ -289,8 +291,6 @@ def generate_test_data(tc: TestContext):
 # All tracked charges of the device under test are removed!
 # ---------------------------------------------------------------------------
 
-Language = typing.Literal['de', 'en']
-
 RECORDS_PER_FILE = 256
 UNCONFIGURED_USERS = [200, 201]  # Not configured: Shown as deleted users.
 EMPTY_CHARGE_THRESHOLD_KWH = 0.0015  # See CHARGE_TRACKER_EMPTY_CHARGE_THRESHOLD_KWH
@@ -324,8 +324,8 @@ COLOR_WHITE = (1.0, 1.0, 1.0)
 NO_VALUE = '-'
 
 # Texts of the PDF that are checked in multiple places
-TEXTS: dict[str, dict[str, str]] = {
-    'de': {
+TEXTS: dict[Language, dict[str, str]] = {
+    Language.GERMAN: {
         'title': 'Ladelog',
         'unknown': 'unbekannt',
         'unknown_user': 'Unbekannter Benutzer',
@@ -341,7 +341,7 @@ TEXTS: dict[str, dict[str, str]] = {
         'info_period': 'Zeitraum',
         'info_users': 'Benutzer',
     },
-    'en': {
+    Language.ENGLISH: {
         'title': 'Charge Log',
         'unknown': 'unknown',
         'unknown_user': 'Unknown User',
@@ -402,7 +402,7 @@ def fmt_number(value: float, decimals: int, lang: Language) -> str:
         groups.insert(0, integer[-3:])
         integer = integer[:-3]
     groups.insert(0, integer)
-    thousands, decimal = (',', '.') if lang == 'en' else ('.', ',')
+    thousands, decimal = (',', '.') if lang == Language.ENGLISH else ('.', ',')
     result = thousands.join(groups) + (decimal + frac if frac else '')
     return ('-' if neg else '') + result
 
@@ -415,12 +415,12 @@ def fmt_date_time(timestamp_min: int, tz: ZoneInfo, lang: Language) -> str:
     if timestamp_min == 0:
         return TEXTS[lang]['unknown']
     dt = datetime.fromtimestamp(timestamp_min * 60, tz)
-    return dt.strftime("%Y-%m-%d %H:%M" if lang == 'en' else "%d.%m.%Y %H:%M")
+    return dt.strftime("%Y-%m-%d %H:%M" if lang == Language.ENGLISH else "%d.%m.%Y %H:%M")
 
 
 def fmt_date(timestamp_min: int, tz: ZoneInfo, lang: Language) -> str:
     dt = datetime.fromtimestamp(timestamp_min * 60, tz)
-    return dt.strftime("%Y-%m-%d" if lang == 'en' else "%d.%m.%Y")
+    return dt.strftime("%Y-%m-%d" if lang == Language.ENGLISH else "%d.%m.%Y")
 
 
 def cost_cents(charged: float, price: int) -> int:
@@ -648,7 +648,7 @@ def request_pdf(tc: TestContext, lang: Language, *, start_min=0, end_min=0, filt
                 letterhead=DEFAULT_LETTERHEAD, timeout: float | None = None) -> bytes:
     payload = {
         "api_not_final_acked": True,
-        "language": 1 if lang == 'en' else 0,
+        "language": lang,
         "start_timestamp_min": start_min,
         "end_timestamp_min": end_min,
         "user_filter": user_filter,
@@ -801,7 +801,7 @@ def expected_subtotals(tc: TestContext, groups: list[tuple[str, list[ExpectedCha
     result = []
     for i, (name, end, charges) in enumerate(rows):
         if i + 1 < len(rows) and rows[i + 1][0] == name and end != 0:
-            name += (" to " if lang == 'en' else " bis ") + fmt_date(end, tz, lang)
+            name += (" to " if lang == Language.ENGLISH else " bis ") + fmt_date(end, tz, lang)
         result.append(subtotal_cells(charges, name, lang, price))
     return result
 
@@ -870,23 +870,23 @@ def test_content_de(tc: TestContext):
     tc.assert_eq(b"".join(e.pack() for e in entries), b"".join(e.pack() for e in fetch_charge_log(tc)))
 
     letterhead = ["Max Mustermann", "Musterstraße 12", "12345 Musterstadt", "", "Personalnummer 4711", "Kostenstelle (0815)", "Zeile 7 wird abgeschnitten"]
-    parsed = parse_pdf_v2(tc, request_pdf(tc, 'de', letterhead="\n".join(letterhead)), show_cost=False)
+    parsed = parse_pdf_v2(tc, request_pdf(tc, Language.GERMAN, letterhead="\n".join(letterhead)), show_cost=False)
     charges = expected(entries, device_display_name(tc))
 
-    verify_pages(tc, parsed, 'de')
-    verify_charges(tc, parsed, charges, tz, 'de', 0, users)
-    verify_totals(tc, parsed, charges, 'de', 0)
+    verify_pages(tc, parsed, Language.GERMAN)
+    verify_charges(tc, parsed, charges, tz, Language.GERMAN, 0, users)
+    verify_totals(tc, parsed, charges, Language.GERMAN, 0)
 
     tc.assert_eq(['Nr.', 'Start', 'Ende', 'Benutzer', 'Wallbox', 'Ladedauer', '(h:mm:ss)', 'Start-Zählerstand', 'End-Zählerstand', 'Energie', '(kWh)'],
                  parsed.table_header)
 
     # Info block. Without a date filter the period starts at the first charge with a known start time.
     first_known = min(c.entry.timestamp for c in charges if c.entry.timestamp != 0)
-    tc.assert_(parsed.info[TEXTS['de']['info_period']].startswith(fmt_date(first_known, tz, 'de') + " - "))
+    tc.assert_(parsed.info[TEXTS[Language.GERMAN]['info_period']].startswith(fmt_date(first_known, tz, Language.GERMAN) + " - "))
     name = tc.api('info/name')['name']
     display_name = device_display_name(tc)
     tc.assert_eq(display_name if display_name == name else f"{display_name} ({name})", parsed.info['Gerät'])
-    tc.assert_eq('Alle Benutzer', parsed.info[TEXTS['de']['info_users']])
+    tc.assert_eq('Alle Benutzer', parsed.info[TEXTS[Language.GERMAN]['info_users']])
     tc.assert_(re.fullmatch(r"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}", parsed.info['Erstellt am']))
     tc.assert_eq(False, 'Strompreis' in parsed.info)
     tc.assert_('Gesamtladedauer' in parsed.tiles)
@@ -900,20 +900,20 @@ def test_content_de(tc: TestContext):
     # Note
     tc.assert_in(parsed.note, "Enthalten sind alle Ladevorgänge, die im angegebenen Zeitraum begonnen haben.")
     tc.assert_in(parsed.note, "Bei einem Ladevorgang ist die Startzeit unbekannt")
-    tc.assert_in(parsed.note, TEXTS['de']['note_empty_filtered'])
+    tc.assert_in(parsed.note, TEXTS[Language.GERMAN]['note_empty_filtered'])
     tc.assert_in(parsed.note, "MID-konform")
 
     # Subtotals per user. Only one charger: No subtotals per charger.
-    tc.assert_eq([TEXTS['de']['subtotals_users']], parsed.subtotal_titles)
-    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, 'de', 0), parsed.subtotal_rows)
+    tc.assert_eq([TEXTS[Language.GERMAN]['subtotals_users']], parsed.subtotal_titles)
+    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, Language.GERMAN, 0), parsed.subtotal_rows)
 
     # Document properties and footer
     tc.assert_in(('WARP Ladelog', 'ELTAKO Ladelog'), parsed.docinfo.get('/Title'))
     tc.assert_in(parsed.docinfo.get('/Author', ''), name)
-    tc.assert_(parsed.docinfo.get('/Subject', '').startswith(TEXTS['de']['title'] + ' '))
+    tc.assert_(parsed.docinfo.get('/Subject', '').startswith(TEXTS[Language.GERMAN]['title'] + ' '))
     tc.assert_in(parsed.docinfo.get('/Creator', ''), 'Firmware')
     for footer in parsed.footers:
-        tc.assert_(footer.startswith(TEXTS['de']['title']))
+        tc.assert_(footer.startswith(TEXTS[Language.GERMAN]['title']))
         tc.assert_in(footer, 'Firmware')
 
 
@@ -923,13 +923,13 @@ def test_filter_empty_charges_off(tc: TestContext):
     entries = make_entries(tz, 60)
     upload_records(tc, entries)
 
-    parsed = parse_pdf_v2(tc, request_pdf(tc, 'de', filter_empty=False), show_cost=False)
+    parsed = parse_pdf_v2(tc, request_pdf(tc, Language.GERMAN, filter_empty=False), show_cost=False)
     charges = expected(entries, device_display_name(tc), filter_empty=False)
 
     tc.assert_gt(len(expected(entries, '', filter_empty=True)), len(charges))
-    verify_charges(tc, parsed, charges, tz, 'de', 0, users)
-    verify_totals(tc, parsed, charges, 'de', 0)
-    tc.assert_eq(False, TEXTS['de']['note_empty_filtered'] in parsed.note)
+    verify_charges(tc, parsed, charges, tz, Language.GERMAN, 0, users)
+    verify_totals(tc, parsed, charges, Language.GERMAN, 0)
+    tc.assert_eq(False, TEXTS[Language.GERMAN]['note_empty_filtered'] in parsed.note)
     tc.assert_in(parsed.note, "Die Summen sind daher unvollständig.")
 
 
@@ -942,19 +942,19 @@ def test_english_with_cost(tc: TestContext):
     entries = make_entries(tz, 40)
     upload_records(tc, entries)
 
-    parsed = parse_pdf_v2(tc, request_pdf(tc, 'en'), show_cost=True)
+    parsed = parse_pdf_v2(tc, request_pdf(tc, Language.ENGLISH), show_cost=True)
     charges = expected(entries, device_display_name(tc))
 
-    verify_pages(tc, parsed, 'en')
-    verify_charges(tc, parsed, charges, tz, 'en', price, users)
-    verify_totals(tc, parsed, charges, 'en', price)
+    verify_pages(tc, parsed, Language.ENGLISH)
+    verify_charges(tc, parsed, charges, tz, Language.ENGLISH, price, users)
+    verify_totals(tc, parsed, charges, Language.ENGLISH, price)
     tc.assert_eq(['No.', 'Start', 'End', 'User', 'Charger', 'Duration', '(h:mm:ss)', 'Start reading', 'End reading', 'Energy', '(kWh)', 'Cost', '(€)'],
                  parsed.table_header)
     tc.assert_eq("32.49 ct/kWh", parsed.info['Electricity price'])
-    tc.assert_eq('All users', parsed.info[TEXTS['en']['info_users']])
+    tc.assert_eq('All users', parsed.info[TEXTS[Language.ENGLISH]['info_users']])
     tc.assert_('Total cost' in parsed.tiles)
-    tc.assert_eq([TEXTS['en']['subtotals_users']], parsed.subtotal_titles)
-    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, 'en', price), parsed.subtotal_rows)
+    tc.assert_eq([TEXTS[Language.ENGLISH]['subtotals_users']], parsed.subtotal_titles)
+    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, Language.ENGLISH, price), parsed.subtotal_rows)
     tc.assert_in(parsed.note, "The start time of one charging session is unknown")
 
 
@@ -973,10 +973,10 @@ def test_end_date_is_inclusive(tc: TestContext):
     upload_records(tc, entries)
 
     # The web interface requests the start of the next day as (exclusive) end.
-    parsed = parse_pdf_v2(tc, request_pdf(tc, 'de', start_min=local_min(tz, 2026, 8, 15), end_min=local_min(tz, 2026, 8, 16)), show_cost=False)
+    parsed = parse_pdf_v2(tc, request_pdf(tc, Language.GERMAN, start_min=local_min(tz, 2026, 8, 15), end_min=local_min(tz, 2026, 8, 16)), show_cost=False)
 
-    verify_charges(tc, parsed, expected(entries[1:4], device_display_name(tc)), tz, 'de', 0, users)
-    tc.assert_eq("15.08.2026 - 15.08.2026", parsed.info[TEXTS['de']['info_period']])
+    verify_charges(tc, parsed, expected(entries[1:4], device_display_name(tc)), tz, Language.GERMAN, 0, users)
+    tc.assert_eq("15.08.2026 - 15.08.2026", parsed.info[TEXTS[Language.GERMAN]['info_period']])
     # Only one user and one charger: No subtotals
     tc.assert_eq([], parsed.subtotal_titles)
 
@@ -991,18 +991,18 @@ def test_user_filter(tc: TestContext):
     charger = device_display_name(tc)
 
     def check(user_filter: int, include: typing.Callable[[int], bool], users_info: str):
-        parsed = parse_pdf_v2(tc, request_pdf(tc, 'de', user_filter=user_filter), show_cost=False)
+        parsed = parse_pdf_v2(tc, request_pdf(tc, Language.GERMAN, user_filter=user_filter), show_cost=False)
         charges = [c for c in expected(entries, charger) if include(c.entry.user_id)]
         tc.assert_gt(0, len(charges))
-        verify_charges(tc, parsed, charges, tz, 'de', 0, users)
-        verify_totals(tc, parsed, charges, 'de', 0)
-        tc.assert_eq(users_info, parsed.info[TEXTS['de']['info_users']])
+        verify_charges(tc, parsed, charges, tz, Language.GERMAN, 0, users)
+        verify_totals(tc, parsed, charges, Language.GERMAN, 0)
+        tc.assert_eq(users_info, parsed.info[TEXTS[Language.GERMAN]['info_users']])
 
         user_count = len({c.entry.user_id for c in charges})
-        tc.assert_eq([TEXTS['de']['subtotals_users']] if user_count > 1 else [], parsed.subtotal_titles)
+        tc.assert_eq([TEXTS[Language.GERMAN]['subtotals_users']] if user_count > 1 else [], parsed.subtotal_titles)
 
     # A single (deleted) user
-    check(UNCONFIGURED_USERS[0], lambda u: u == UNCONFIGURED_USERS[0], TEXTS['de']['deleted_user'])
+    check(UNCONFIGURED_USERS[0], lambda u: u == UNCONFIGURED_USERS[0], TEXTS[Language.GERMAN]['deleted_user'])
     # Configured users
     check(-3, lambda u: u in users, 'Konfigurierte Benutzer')
     # Deleted users
@@ -1030,14 +1030,14 @@ def test_multiple_chargers(tc: TestContext):
 
     charges.sort(key=lambda c: c.entry.timestamp)
 
-    parsed = parse_pdf_v2(tc, request_pdf(tc, 'de'), show_cost=False)
-    verify_pages(tc, parsed, 'de')
-    verify_charges(tc, parsed, charges, tz, 'de', 0, users)
-    verify_totals(tc, parsed, charges, 'de', 0)
+    parsed = parse_pdf_v2(tc, request_pdf(tc, Language.GERMAN), show_cost=False)
+    verify_pages(tc, parsed, Language.GERMAN)
+    verify_charges(tc, parsed, charges, tz, Language.GERMAN, 0, users)
+    verify_totals(tc, parsed, charges, Language.GERMAN, 0)
 
-    tc.assert_eq([TEXTS['de']['subtotals_users'], TEXTS['de']['subtotals_chargers']], parsed.subtotal_titles)
-    charger_rows = expected_charger_subtotals(tc, charges, tz, 'de', 0)
-    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, 'de', 0) + charger_rows, parsed.subtotal_rows)
+    tc.assert_eq([TEXTS[Language.GERMAN]['subtotals_users'], TEXTS[Language.GERMAN]['subtotals_chargers']], parsed.subtotal_titles)
+    charger_rows = expected_charger_subtotals(tc, charges, tz, Language.GERMAN, 0)
+    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, Language.GERMAN, 0) + charger_rows, parsed.subtotal_rows)
     # The charger names are sorted case-sensitively.
     tc.assert_eq(sorted(['Carport', 'Garage links', 'garage rechts', local]), [row[0] for row in charger_rows])
 
@@ -1046,11 +1046,11 @@ def test_multiple_chargers(tc: TestContext):
     tc.assert_in(parsed.note, "Die Energiemengen wurden mit MID-konformen Stromzählern gemessen.")
 
     # Device filter: Only the charges of one charger
-    parsed = parse_pdf_v2(tc, request_pdf(tc, 'de', device_filter=1002), show_cost=False)
+    parsed = parse_pdf_v2(tc, request_pdf(tc, Language.GERMAN, device_filter=1002), show_cost=False)
     filtered = [c for c in charges if c.charger == others[1002]]
-    verify_charges(tc, parsed, filtered, tz, 'de', 0, users)
-    verify_totals(tc, parsed, filtered, 'de', 0)
-    tc.assert_eq([TEXTS['de']['subtotals_users']], parsed.subtotal_titles)
+    verify_charges(tc, parsed, filtered, tz, Language.GERMAN, 0, users)
+    verify_totals(tc, parsed, filtered, Language.GERMAN, 0)
+    tc.assert_eq([TEXTS[Language.GERMAN]['subtotals_users']], parsed.subtotal_titles)
 
 
 def test_duplicate_names(tc: TestContext):
@@ -1075,13 +1075,13 @@ def test_duplicate_names(tc: TestContext):
 
     charges.sort(key=lambda c: c.entry.timestamp)
 
-    parsed = parse_pdf_v2(tc, request_pdf(tc, 'en', filter_empty=False), show_cost=False)
-    verify_charges(tc, parsed, charges, tz, 'en', 0, users)
-    verify_totals(tc, parsed, charges, 'en', 0)
+    parsed = parse_pdf_v2(tc, request_pdf(tc, Language.ENGLISH, filter_empty=False), show_cost=False)
+    verify_charges(tc, parsed, charges, tz, Language.ENGLISH, 0, users)
+    verify_totals(tc, parsed, charges, Language.ENGLISH, 0)
 
-    tc.assert_eq([TEXTS['en']['subtotals_users'], TEXTS['en']['subtotals_chargers']], parsed.subtotal_titles)
-    charger_rows = expected_charger_subtotals(tc, charges, tz, 'en', 0)
-    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, 'en', 0) + charger_rows, parsed.subtotal_rows)
+    tc.assert_eq([TEXTS[Language.ENGLISH]['subtotals_users'], TEXTS[Language.ENGLISH]['subtotals_chargers']], parsed.subtotal_titles)
+    charger_rows = expected_charger_subtotals(tc, charges, tz, Language.ENGLISH, 0)
+    tc.assert_eq(expected_user_subtotals(tc, charges, users, tz, Language.ENGLISH, 0) + charger_rows, parsed.subtotal_rows)
     tc.assert_eq(['Carport', 'Garage', 'Garage to 2026-08-04', 'Garage'], [row[0] for row in charger_rows])
 
 
@@ -1091,36 +1091,36 @@ def test_pagination(tc: TestContext):
     entries = make_entries(tz, 300, unknown_start=False, empty=False, invalid=False)
     upload_records(tc, entries)
 
-    parsed = parse_pdf_v2(tc, request_pdf(tc, 'de'), show_cost=False)
+    parsed = parse_pdf_v2(tc, request_pdf(tc, Language.GERMAN), show_cost=False)
     charges = expected(entries, device_display_name(tc))
 
-    verify_pages(tc, parsed, 'de')
-    verify_charges(tc, parsed, charges, tz, 'de', 0, users)
-    verify_totals(tc, parsed, charges, 'de', 0)
+    verify_pages(tc, parsed, Language.GERMAN)
+    verify_charges(tc, parsed, charges, tz, Language.GERMAN, 0, users)
+    verify_totals(tc, parsed, charges, Language.GERMAN, 0)
     tc.assert_ge(9, parsed.page_count)
-    tc.assert_eq(False, TEXTS['de']['unknown'] in parsed.note)
+    tc.assert_eq(False, TEXTS[Language.GERMAN]['unknown'] in parsed.note)
 
 
 def test_no_charges(tc: TestContext):
     tz = device_tz(tc)
     upload_records(tc, make_entries(tz, 10))
 
-    parsed = parse_pdf_v2(tc, request_pdf(tc, 'de', start_min=local_min(tz, 2030, 1, 1), end_min=local_min(tz, 2030, 2, 1)), show_cost=False)
+    parsed = parse_pdf_v2(tc, request_pdf(tc, Language.GERMAN, start_min=local_min(tz, 2030, 1, 1), end_min=local_min(tz, 2030, 2, 1)), show_cost=False)
 
     tc.assert_eq(1, parsed.page_count)
     tc.assert_eq([], parsed.charges)
     tc.assert_in(parsed.frame_texts, "Im ausgewählten Zeitraum wurden keine Ladevorgänge erfasst.")
-    tc.assert_eq([TEXTS['de']['total'], '0:00:00', '0,000'], parsed.totals)
-    tc.assert_eq("01.01.2030 - 31.01.2030", parsed.info[TEXTS['de']['info_period']])
+    tc.assert_eq([TEXTS[Language.GERMAN]['total'], '0:00:00', '0,000'], parsed.totals)
+    tc.assert_eq("01.01.2030 - 31.01.2030", parsed.info[TEXTS[Language.GERMAN]['info_period']])
 
 
 def request_csv(tc: TestContext, lang: Language) -> list[list[str]]:
     payload = {
         "api_not_final_acked": True,
-        "language": 1 if lang == 'en' else 0,
+        "language": lang,
         "user_filter": -2,
         "device_filter": -2,
-        "csv_delimiter": 1,  # RFC 4180: UTF-8, comma separated
+        "csv_delimiter": CSVFlavor.RFC4180,  # UTF-8, comma separated
         "filter_empty_charges": False,
     }
     data = tc.http_request('PUT', '/charge_tracker/csv', json.dumps(payload), headers={"Content-Type": "application/json"})
@@ -1134,7 +1134,7 @@ def test_csv_user_names(tc: TestContext):
     entries = make_entries(tz, 6, unknown_start=False, empty=False, invalid=False)
     upload_records(tc, entries)
 
-    for lang in typing.get_args(Language):
+    for lang in (Language.GERMAN, Language.ENGLISH):
         rows = request_csv(tc, lang)
         tc.assert_eq(len(entries) + 1, len(rows))  # Header + one row per charge
         tc.assert_eq([user_name(users, e.user_id, lang) for e in entries], [row[1] for row in rows[1:]])
@@ -1177,19 +1177,19 @@ def test_max_charges(tc: TestContext):
     tc.assert_eq(32768, len(charges))
 
     start = time.monotonic()
-    data = request_pdf(tc, 'de', timeout=MAX_CHARGES_PDF_TIMEOUT_S)
+    data = request_pdf(tc, Language.GERMAN, timeout=MAX_CHARGES_PDF_TIMEOUT_S)
     print(f"Generated PDF with {len(charges)} charges ({len(data)} bytes) in {time.monotonic() - start:.1f} s")
 
     parsed = parse_pdf_v2(tc, data, show_cost=False)
 
-    verify_pages(tc, parsed, 'de')
-    verify_charges(tc, parsed, charges, tz, 'de', 0, users)
-    verify_totals(tc, parsed, charges, 'de', 0)
+    verify_pages(tc, parsed, Language.GERMAN)
+    verify_charges(tc, parsed, charges, tz, Language.GERMAN, 0, users)
+    verify_totals(tc, parsed, charges, Language.GERMAN, 0)
     tc.assert_ge(len(charges) // 32, parsed.page_count)
 
-    tc.assert_eq([TEXTS['de']['subtotals_users'], TEXTS['de']['subtotals_chargers']], parsed.subtotal_titles)
-    user_rows = expected_user_subtotals(tc, charges, users, tz, 'de', 0)
-    charger_rows = expected_charger_subtotals(tc, charges, tz, 'de', 0)
+    tc.assert_eq([TEXTS[Language.GERMAN]['subtotals_users'], TEXTS[Language.GERMAN]['subtotals_chargers']], parsed.subtotal_titles)
+    user_rows = expected_user_subtotals(tc, charges, users, tz, Language.GERMAN, 0)
+    charger_rows = expected_charger_subtotals(tc, charges, tz, Language.GERMAN, 0)
     tc.assert_eq(256, len(user_rows))
     tc.assert_eq(64, len(charger_rows))
     tc.assert_eq(user_rows + charger_rows, parsed.subtotal_rows)

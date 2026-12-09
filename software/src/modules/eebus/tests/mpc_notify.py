@@ -17,6 +17,8 @@ from software.src.modules.eebus.tests._common import *
 from software.src.modules.eebus.tests._eebus_peer import (
     EebusPeer, Layout, EntitySpec, FeatureSpec, UseCaseSpec, HEARTBEAT_FUNCTIONS, as_list, ERROR_NO_ERROR,
 )
+from software.src.modules.meters.generated.meter_class_id_enum import MeterClassID
+from software.src.modules.meters.generated.meter_location_enum import MeterLocation
 
 NOTIFY_INTERVAL_S = 5
 
@@ -72,7 +74,7 @@ def suite_setup(tc: TestContext):
         tc.skip("evse/meter_config not available; MPC requires a charger")
 
     original_meter_config = tc.api(f"meters/{meter_slot}/config")
-    tc.api(f"meters/{meter_slot}/config_update", [METER_CLASS_API, {"display_name": "MPC Notify Test Meter", "location": METER_LOCATION_CHARGER, "excluded": False, "value_ids": METER_VALUE_IDS}])
+    tc.api(f"meters/{meter_slot}/config_update", [MeterClassID.API, {"display_name": "MPC Notify Test Meter", "location": MeterLocation.CHARGER, "excluded": False, "value_ids": METER_VALUE_IDS}])
     tc.reboot()
     enable_eebus(tc)
     if "mpc" not in tc.api("eebus/usecases"):

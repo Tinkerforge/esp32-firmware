@@ -8,6 +8,8 @@ import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext, midnight_today_minutes
 from software.src.modules.day_ahead_prices.tests._common import make_prices, SLOTS_PER_DAY, SLOTS_TOTAL
+from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
+from software.src.modules.day_ahead_prices.generated.resolution_enum import Resolution
 
 
 def suite_setup(tc: TestContext):
@@ -17,7 +19,7 @@ def suite_setup(tc: TestContext):
 
     config = tc.api('day_ahead_prices/config')
     config['enable'] = True
-    config['source'] = 1  # Push
+    config['source'] = PriceSource.PUSH
     config['enable_calendar'] = True
     tc.api('day_ahead_prices/config_update', config)
 
@@ -26,7 +28,7 @@ def setup(tc: TestContext):
     # Clear spot prices of a previous test (e.g. test_push_plus_calendar)
     tc.api('day_ahead_prices/prices_update', {
         'first_date': midnight_today_minutes(),
-        'resolution': 0,
+        'resolution': Resolution.MIN15,
         'prices': [0] * 192,
     })
 
@@ -107,7 +109,7 @@ def test_push_plus_calendar(tc: TestContext):
     first_date = midnight_today_minutes()
     payload = {
         'first_date': first_date,
-        'resolution': 0,  # Min15
+        'resolution': Resolution.MIN15,
         'prices': spot_prices,
     }
 

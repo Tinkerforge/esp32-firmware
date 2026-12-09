@@ -6,6 +6,7 @@ import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
 from software.src.modules.eebus.tests._common import *
+from software.src.modules.meters.generated.meter_location_enum import MeterLocation
 
 original_meter_config = None
 meter_slot = 0
@@ -30,7 +31,7 @@ def suite_setup(tc: TestContext):
 def test_all_values(tc: TestContext):
     """Push meter values and verify they appear in the MPC API state."""
 
-    configure_api_meter(tc, meter_slot, "MPC Test Meter", METER_LOCATION_CHARGER, METER_VALUE_IDS)
+    configure_api_meter(tc, meter_slot, "MPC Test Meter", MeterLocation.CHARGER, METER_VALUE_IDS)
     tc.api(f"meters/{meter_slot}/update", METER_VALUES)
 
     def check_mpc():
@@ -72,7 +73,7 @@ def test_no_activation_without_power(tc: TestContext):
     After reboot only push voltage values and verify MPC did *not* activate.
     """
 
-    configure_api_meter(tc, meter_slot, "MPC Test Meter", METER_LOCATION_CHARGER, VOLTAGE_ONLY_IDS)
+    configure_api_meter(tc, meter_slot, "MPC Test Meter", MeterLocation.CHARGER, VOLTAGE_ONLY_IDS)
     tc.api(f"meters/{meter_slot}/update", VOLTAGE_ONLY_VALUES)
 
     def check_mpc_not_activated():

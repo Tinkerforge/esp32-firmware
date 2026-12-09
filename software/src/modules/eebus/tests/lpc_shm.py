@@ -18,6 +18,7 @@ from software.src.modules.eebus.tests._eebus_peer import (
     EebusPeer, LpcEnergyGuard, shm_like_layout,
     ERROR_NO_ERROR, ERROR_BINDING_REQUIRED,
 )
+from software.src.modules.eebus.generated.loadcontrol_state_enum import LoadcontrolState
 
 peer: EebusPeer | None = None
 lpc: LpcEnergyGuard | None = None
@@ -53,7 +54,7 @@ def setup(tc: TestContext):
     time.sleep(1)
     set_eebus_enabled(tc, True)
     time.sleep(2)
-    wait_for_lpc_state(tc, LPC_INIT)
+    wait_for_lpc_state(tc, LoadcontrolState.INIT)
 
     peer = start_test_peer(tc, shm_like_layout(4))
     peer.discover()
@@ -88,7 +89,7 @@ def write_active_limit(tc: TestContext):
     bind_entity1(tc)
     peer.send_heartbeat()
     tc.assert_eq(ERROR_NO_ERROR, lpc.write_limit(4200, active=True, duration=60))
-    tc.assert_eq(4200, wait_for_lpc_state(tc, LPC_LIMITED)["current_limit"])
+    tc.assert_eq(4200, wait_for_lpc_state(tc, LoadcontrolState.LIMITED)["current_limit"])
 
 
 def test_no_heartbeat_subscription_before_binding(tc: TestContext):
@@ -125,9 +126,9 @@ def test_write_limit(tc: TestContext):
     bind_entity1(tc)
     peer.send_heartbeat()
     tc.assert_eq(ERROR_NO_ERROR, lpc.write_limit(0, active=False))
-    wait_for_lpc_state(tc, LPC_UNLIMITED_CONTROLLED)
+    wait_for_lpc_state(tc, LoadcontrolState.UNLIMITED_CONTROLLED)
     tc.assert_eq(ERROR_NO_ERROR, lpc.write_limit(4200, active=True, duration=60))
-    tc.assert_eq(4200, wait_for_lpc_state(tc, LPC_LIMITED)["current_limit"])
+    tc.assert_eq(4200, wait_for_lpc_state(tc, LoadcontrolState.LIMITED)["current_limit"])
 
 
 def test_write_from_unbound_instance(tc: TestContext):
@@ -135,13 +136,13 @@ def test_write_from_unbound_instance(tc: TestContext):
     write_active_limit(tc)
     other.limit_id = lpc.limit_id
     tc.assert_eq(ERROR_BINDING_REQUIRED, other.write_limit(0, active=False))
-    tc.assert_eq(LPC_LIMITED, lpc_state(tc)["usecase_state"])
+    tc.assert_eq(LoadcontrolState.LIMITED, lpc_state(tc)["usecase_state"])
 
 
 def test_deactivate(tc: TestContext):
     write_active_limit(tc)
     tc.assert_eq(ERROR_NO_ERROR, lpc.write_limit(0, active=False))
-    wait_for_lpc_state(tc, LPC_UNLIMITED_CONTROLLED)
+    wait_for_lpc_state(tc, LoadcontrolState.UNLIMITED_CONTROLLED)
 
 
 def test_first_write_right_after_connect(tc: TestContext):
@@ -153,7 +154,7 @@ def test_first_write_right_after_connect(tc: TestContext):
     tc.assert_true(len(peer.received("read", "deviceDiagnosisHeartbeatData")) > 0)
     tc.assert_eq([], peer.heartbeat_subscribers())
     tc.assert_eq(ERROR_NO_ERROR, lpc.write_limit(0, active=False))
-    wait_for_lpc_state(tc, LPC_UNLIMITED_CONTROLLED)
+    wait_for_lpc_state(tc, LoadcontrolState.UNLIMITED_CONTROLLED)
     tc.assert_eq(ERROR_NO_ERROR, peer.bind(lpc.dc_client, lpc.dc_server, "DeviceConfiguration"))
     peer.wait_for_heartbeat_subscription()
 

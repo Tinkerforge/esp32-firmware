@@ -32,6 +32,8 @@ from software.test_runner.test_context import (
     make_automation_task as make_task,
     run_testsuite,
 )
+from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
+from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
 
 
 # ---------------------------------------------------------------------------
@@ -64,21 +66,16 @@ def reset_all_outputs(tc: TestContext):
 
 # ---------------------------------------------------------------------------
 
-TRIGGER_EM_SG_READY_SWITCH = 22
-
-ACTION_EM_SG_READY_SWITCH = 16
-
-
 def make_sg_ready_trigger(index, closed):
     """Trigger that fires when an SG Ready output changes to the given state."""
-    return [TRIGGER_EM_SG_READY_SWITCH, {
+    return [AutomationTriggerID.EM_SG_READY_SWITCH, {
         "index": index,
         "closed": closed,
     }]
 
 
 def make_sg_ready_action(index, closed):
-    return [ACTION_EM_SG_READY_SWITCH, {
+    return [AutomationActionID.EM_SG_READY_SWITCH, {
         "index": index,
         "closed": closed,
     }]

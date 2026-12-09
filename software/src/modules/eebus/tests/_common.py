@@ -4,11 +4,9 @@ from urllib.error import HTTPError
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.src.modules.eebus.tests._eebus_peer import EebusPeer, ERROR_COMMAND_REJECTED, ERROR_NO_ERROR
-from software.test_runner.test_context import MeterValueID, TestContext
-
-METER_CLASS_API = 4
-METER_LOCATION_CHARGER = 2
-METER_LOCATION_GRID = 4
+from software.test_runner.test_context import TestContext
+from software.src.modules.meters.generated.meter_value_id import MeterValueID
+from software.src.modules.meters.generated.meter_class_id_enum import MeterClassID
 
 EEBUS_NO_VALUE = -2147483648
 
@@ -83,17 +81,6 @@ def device_uptime_ms(tc) -> int:
     raise AssertionError("No info/keep_alive received")
 
 
-# LPC/LPP usecase_state in eebus/usecases
-LPC_STARTUP = 0
-LPC_INIT = 1
-LPC_UNLIMITED_CONTROLLED = 2
-LPC_LIMITED = 3
-LPC_FAILSAFE = 4
-LPC_UNLIMITED_AUTONOMOUS = 5
-
-P14A_SOURCE_EEBUS = 1
-
-
 def is_energy_manager(tc) -> bool:
     """True if the EEBUS module runs in energy manager mode (CEM), false in charger mode (EVSE)."""
     return "mgcp" in tc.api("eebus/usecases")
@@ -141,7 +128,7 @@ def configure_api_meter(tc, slot: int, display_name: str, location: int, value_i
     """Configures the meter slot as API meter with the given value IDs and reboots, so that the
     use cases start with this meter and without values of a previous test. Enables EEBUS."""
     tc.api(f"meters/{slot}/config_update", [
-        METER_CLASS_API,
+        MeterClassID.API,
         {
             "display_name": display_name,
             "location": location,

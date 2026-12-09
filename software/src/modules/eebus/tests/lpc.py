@@ -20,6 +20,8 @@ from software.src.modules.eebus.tests._eebus_peer import (
     EebusPeer, LpcEnergyGuard, energy_guard_layout,
     ERROR_BINDING_REQUIRED,
 )
+from software.src.modules.eebus.generated.loadcontrol_state_enum import LoadcontrolState
+from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
 
 peer: EebusPeer | None = None
 lpc: LpcEnergyGuard | None = None
@@ -76,7 +78,7 @@ def take_control(tc: TestContext, guard_lpc: LpcEnergyGuard):
     since = len(guard_lpc.peer.messages)
     guard_lpc.peer.send_heartbeat()
     expect_ack(tc, guard_lpc.write_limit(0, active=False, duration="PT0S"))
-    wait_for_lpc_state(tc, LPC_UNLIMITED_CONTROLLED)
+    wait_for_lpc_state(tc, LoadcontrolState.UNLIMITED_CONTROLLED)
     # The API state and write acknowledgement can precede the asynchronous notification.
     guard_lpc.wait_for_limit_notify(active=False, value=0, since=since)
     tc.wait_for(lambda: expect_p14a(tc, False), timeout=3)
@@ -99,7 +101,7 @@ def suite_setup(tc: TestContext):
     except HTTPError:
         p14a_config = None
     if p14a_config is not None:
-        tc.api("p14a_enwg/config_update", p14a_config | {"enable": True, "source": [P14A_SOURCE_EEBUS, None], "limit_charger": True})
+        tc.api("p14a_enwg/config_update", p14a_config | {"enable": True, "source": [P14aEnwgSource.EEBUS, None], "limit_charger": True})
 
 
 def setup(tc: TestContext):
@@ -204,13 +206,13 @@ def test_controlled(tc: TestContext):
     time.sleep(1)
     set_eebus_enabled(tc, True)
     time.sleep(2)
-    wait_for_lpc_state(tc, LPC_INIT)
+    wait_for_lpc_state(tc, LoadcontrolState.INIT)
 
     connect_guard(tc)
-    tc.assert_eq(LPC_INIT, lpc_state(tc)["usecase_state"])
+    tc.assert_eq(LoadcontrolState.INIT, lpc_state(tc)["usecase_state"])
     peer.send_heartbeat()
     expect_ack(tc, lpc.write_limit(0, active=False))
-    wait_for_lpc_state(tc, LPC_UNLIMITED_CONTROLLED)
+    wait_for_lpc_state(tc, LoadcontrolState.UNLIMITED_CONTROLLED)
     tc.wait_for(lambda: expect_p14a(tc, False), timeout=3)
 
 
@@ -235,12 +237,12 @@ def test_second_energy_guard_rejected(tc: TestContext):
         expect_nack(tc, other.bind(other_lpc.dc_client, other_lpc.dc_server, "DeviceConfiguration"))
         other.send_heartbeat()
         expect_nack(tc, other_lpc.write_limit(1000, active=True), ERROR_BINDING_REQUIRED)
-        tc.assert_eq(LPC_UNLIMITED_CONTROLLED, lpc_state(tc)["usecase_state"])
+        tc.assert_eq(LoadcontrolState.UNLIMITED_CONTROLLED, lpc_state(tc)["usecase_state"])
         # The bound Energy Guard can still bind (again) and write
         expect_ack(tc, peer.bind(lpc.lc_client, lpc.lc_server, "LoadControl"))
         peer.send_heartbeat()
         expect_ack(tc, lpc.write_limit(4200, active=True))
-        wait_for_lpc_state(tc, LPC_LIMITED)
+        wait_for_lpc_state(tc, LoadcontrolState.LIMITED)
     finally:
         stop_guard(tc, other)
 
@@ -280,7 +282,7 @@ def test_limit(tc: TestContext):
     """An active limit with duration: limited, notified to subscribers and applied to §14a."""
     since = len(peer.messages)
     expect_ack(tc, lpc.write_limit(4200, active=True, duration=300))
-    state = wait_for_lpc_state(tc, LPC_LIMITED)
+    state = wait_for_lpc_state(tc, LoadcontrolState.LIMITED)
     tc.assert_true(state["limit_active"])
     tc.assert_eq(4200, state["current_limit"])
     tc.assert_gt(280, state["outstanding_duration_s"])
@@ -293,7 +295,7 @@ def test_limit(tc: TestContext):
 
 def write_active_limit(tc: TestContext, value: int, **kwargs) -> dict:
     expect_ack(tc, lpc.write_limit(value, active=True, **kwargs))
-    state = wait_for_lpc_state(tc, LPC_LIMITED)
+    state = wait_for_lpc_state(tc, LoadcontrolState.LIMITED)
     tc.assert_eq(value, state["current_limit"])
     return state
 
@@ -302,7 +304,7 @@ def test_duration_zero(tc: TestContext):
     """An activated limit with duration PT0S deactivates the limit and is acknowledged (IG-LPC 2.2, 2.16)."""
     write_active_limit(tc, 4200, duration=300)
     expect_ack(tc, lpc.write_limit(4200, active=True, duration="PT0S"))
-    state = wait_for_lpc_state(tc, LPC_UNLIMITED_CONTROLLED)
+    state = wait_for_lpc_state(tc, LoadcontrolState.UNLIMITED_CONTROLLED)
     tc.assert_false(state["limit_active"])
     tc.wait_for(lambda: expect_p14a(tc, False), timeout=3)
 
@@ -317,7 +319,7 @@ def test_delete_duration(tc: TestContext):
     """A partial delete of the timePeriod removes the duration (LPC 3.4.1.4)."""
     tc.assert_gt(580, write_active_limit(tc, 4400, duration=600)["outstanding_duration_s"])
     expect_ack(tc, lpc.write_limit(4500, active=True, delete_duration=True))
-    state = wait_for_lpc_state(tc, LPC_LIMITED)
+    state = wait_for_lpc_state(tc, LoadcontrolState.LIMITED)
     tc.assert_eq(4500, state["current_limit"])
     tc.assert_eq(0, state["outstanding_duration_s"])
 
@@ -326,7 +328,7 @@ def test_partial_write_value_only(tc: TestContext):
     """A partial write that only contains the value keeps the activation state."""
     write_active_limit(tc, 4400)
     expect_ack(tc, lpc.write_limit(4600))
-    state = wait_for_lpc_state(tc, LPC_LIMITED)
+    state = wait_for_lpc_state(tc, LoadcontrolState.LIMITED)
     tc.assert_true(state["limit_active"])
     tc.assert_eq(4600, state["current_limit"])
 
@@ -335,7 +337,7 @@ def test_negative_limit(tc: TestContext):
     """A negative consumption limit is rejected and the old limit is kept (LPC-003/1)."""
     write_active_limit(tc, 4600)
     expect_nack(tc, lpc.write_limit(-100, active=True, duration=300))
-    state = wait_for_lpc_state(tc, LPC_LIMITED)
+    state = wait_for_lpc_state(tc, LoadcontrolState.LIMITED)
     tc.assert_eq(4600, state["current_limit"])
 
 
@@ -352,7 +354,7 @@ def test_write_without_binding(tc: TestContext):
     unbound = peer.local([1], 4)
     error = peer.write(unbound, lpc.lc_server, "loadControlLimitListData", {"loadControlLimitData": [{"limitId": lpc.limit_id, "isLimitActive": False}]})
     expect_nack(tc, error, ERROR_BINDING_REQUIRED)
-    tc.assert_eq(LPC_LIMITED, lpc_state(tc)["usecase_state"])
+    tc.assert_eq(LoadcontrolState.LIMITED, lpc_state(tc)["usecase_state"])
 
 
 def test_limit_duration_expires(tc: TestContext):
@@ -362,7 +364,7 @@ def test_limit_duration_expires(tc: TestContext):
     # Observe activation before waiting for expiry. Neither an ACK nor the API state
     # guarantees that the activation notification has arrived yet.
     lpc.wait_for_limit_notify(active=True, value=4600, since=since)
-    state = wait_for_lpc_state(tc, LPC_UNLIMITED_CONTROLLED, timeout=20)
+    state = wait_for_lpc_state(tc, LoadcontrolState.UNLIMITED_CONTROLLED, timeout=20)
     tc.assert_false(state["limit_active"])
     limit = lpc.wait_for_limit_notify(active=False, value=4600, since=since)
     tc.assert_false(limit["isLimitActive"])
@@ -392,12 +394,12 @@ def test_failsafe(tc: TestContext):
         since = len(peer.messages)
 
         time.sleep(max(0, t0 + 100 - time.monotonic()))
-        tc.assert_eq(LPC_LIMITED, lpc_state(tc)["usecase_state"])
+        tc.assert_eq(LoadcontrolState.LIMITED, lpc_state(tc)["usecase_state"])
         # IG-LPC 3.7: After 75 s without notification the device reads the heartbeat
         tc.assert_true(peer.received("read", "deviceDiagnosisHeartbeatData", since))
 
         time.sleep(max(0, t0 + 125 - time.monotonic()))
-        state = wait_for_lpc_state(tc, LPC_FAILSAFE, timeout=10)
+        state = wait_for_lpc_state(tc, LoadcontrolState.FAILSAFE, timeout=10)
         tc.assert_eq(BASE_FAILSAFE[0], state["current_limit"])
         tc.wait_for(lambda: expect_p14a_failsafe(tc, BASE_FAILSAFE[0]), timeout=3)
         # The other Energy Guard sent heartbeats to the device all the time
@@ -408,7 +410,7 @@ def test_failsafe(tc: TestContext):
 
     # 2. Write without heartbeat
     expect_nack(tc, lpc.write_limit(0, active=False))
-    wait_for_lpc_state(tc, LPC_FAILSAFE)
+    wait_for_lpc_state(tc, LoadcontrolState.FAILSAFE)
 
     # 3. Failsafe values in failsafe
     expect_nack(tc, lpc.write_failsafe(power=6000))
@@ -417,12 +419,12 @@ def test_failsafe(tc: TestContext):
     # 4. Heartbeat alone
     peer.send_heartbeat()
     time.sleep(2)
-    tc.assert_eq(LPC_FAILSAFE, lpc_state(tc)["usecase_state"])
+    tc.assert_eq(LoadcontrolState.FAILSAFE, lpc_state(tc)["usecase_state"])
 
     # 5. Leave failsafe with a limit
     peer.send_heartbeat()
     expect_ack(tc, lpc.write_limit(4300, active=True))
-    state = wait_for_lpc_state(tc, LPC_LIMITED)
+    state = wait_for_lpc_state(tc, LoadcontrolState.LIMITED)
     tc.assert_eq(4300, state["current_limit"])
     tc.assert_eq(0, state["outstanding_duration_s"])
     tc.wait_for(lambda: expect_p14a(tc, True, 4300), timeout=3)
@@ -430,7 +432,7 @@ def test_failsafe(tc: TestContext):
     # 6. Deactivate the limit
     peer.heartbeat_enabled = True
     expect_ack(tc, lpc.write_limit(0, active=False))
-    wait_for_lpc_state(tc, LPC_UNLIMITED_CONTROLLED)
+    wait_for_lpc_state(tc, LoadcontrolState.UNLIMITED_CONTROLLED)
     tc.wait_for(lambda: expect_p14a(tc, False), timeout=3)
 
 
@@ -458,7 +460,7 @@ def test_failsafe_values_persistent(tc: TestContext):
             state = lpc_state(tc)
         except Exception as e:
             raise AssertionError(f"eebus/usecases not available: {e}")
-        tc.assert_eq(LPC_INIT, state["usecase_state"])
+        tc.assert_eq(LoadcontrolState.INIT, state["usecase_state"])
         return state
     state = tc.wait_for(init_with_failsafe, timeout=60, poll_delay=1)
     tc.assert_eq(4321, state["failsafe_limit_power_w"])

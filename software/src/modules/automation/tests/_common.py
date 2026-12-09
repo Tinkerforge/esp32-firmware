@@ -8,10 +8,15 @@ from software.test_runner.test_context import (
     TestContext,
     midnight_today_minutes,
 )
+from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
+from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
+from software.src.modules.day_ahead_prices.generated.resolution_enum import Resolution
+from software.src.modules.temperatures.generated.temperature_source_enum import TemperatureSource
 
 
 HEATING_SGR_FIELDS = ('pv_excess_control', 'yield_forecast', 'p14enwg', 'blocking', 'extended', 'enable_heating_curve')
-PUSH_INPUTS = {'temperatures': 'temperatures', 'day_ahead_prices': 'prices'}
+PUSH_INPUTS = {'temperatures': ('temperatures', TemperatureSource.PUSH), 'day_ahead_prices': ('prices', PriceSource.PUSH)}
 
 
 def restore_push_input(tc: TestContext, module, field, config, data):
@@ -40,14 +45,15 @@ def prepare_automation(tc: TestContext, cleanup: ExitStack, *modules: str, sg_re
         if module not in PUSH_INPUTS:
             continue
         path = f'{module}/config'
+        field, push_source = PUSH_INPUTS[module]
         config = tc.api(path, timeout=5)
-        updated = {**config, 'enable': True, 'source': 1}
+        updated = {**config, 'enable': True, 'source': push_source}
         if module == 'day_ahead_prices' and 'enable_calendar' in config:
             updated['enable_calendar'] = False
         if config != updated:
             changes.append((path, config, updated))
-        if config['enable'] and config['source'] == 1:
-            push_inputs.append((module, PUSH_INPUTS[module], updated))
+        if config['enable'] and config['source'] == push_source:
+            push_inputs.append((module, field, updated))
 
     if sg_ready and available.get('heating'):
         path = 'heating/config'
@@ -181,23 +187,23 @@ def push_prices(tc: TestContext, current_price, *, other_hours=None):
     prices[current_hour:current_hour + 2] = [current_price, current_price]
     tc.api('day_ahead_prices/prices_update', {
         'first_date': first_date,
-        'resolution': 1,  # 60 minutes
+        'resolution': Resolution.MIN60,
         'prices': prices,
     }, timeout=10)
     tc.wait_for(lambda: tc.assert_eq(current_price, tc.api('day_ahead_prices/state/current_price', timeout=5)))
 
 
 def make_temp_trigger(comparison, value_c10, temp_type=0):
-    return [23, {'type': temp_type, 'comparison': comparison, 'value': value_c10}]
+    return [AutomationTriggerID.TEMPERATURE_NOW, {'type': temp_type, 'comparison': comparison, 'value': value_c10}]
 
 
 def make_dap_trigger_absolute(comparison, value_ct):
-    return [20, {'type': 1, 'comparison': comparison, 'value': value_ct}]
+    return [AutomationTriggerID.DAY_AHEAD_PRICE_NOW, {'type': 1, 'comparison': comparison, 'value': value_ct}]
 
 
 def make_relay_trigger(index, closed):
-    return [21, {'index': index, 'closed': closed}]
+    return [AutomationTriggerID.EM_RELAY_SWITCH, {'index': index, 'closed': closed}]
 
 
 def make_relay_action(index, closed):
-    return [13, {'index': index, 'closed': closed}]
+    return [AutomationActionID.EM_RELAY_SWITCH, {'index': index, 'closed': closed}]

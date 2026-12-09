@@ -12,6 +12,7 @@ import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
 from software.src.modules.mqtt.tests._common import *
+from software.src.modules.mqtt.generated.mqtt_connection_state_enum import MqttConnectionState
 
 PREFIX = "test"
 
@@ -78,7 +79,7 @@ def suite_setup(tc: TestContext) -> None:
 
 def test_disable_mqtt(tc: TestContext) -> None:
     tc.api("mqtt/config_update", make_test_config(enable_mqtt=False))
-    wait_mqtt_state(tc, CONN_NOT_CONFIGURED)
+    wait_mqtt_state(tc, MqttConnectionState.NOT_CONFIGURED)
 
 
 def test_enable_mqtt(tc: TestContext) -> None:
@@ -87,7 +88,7 @@ def test_enable_mqtt(tc: TestContext) -> None:
 
 def test_disable_and_reenable(tc: TestContext) -> None:
     tc.api("mqtt/config_update", make_test_config(enable_mqtt=False))
-    wait_mqtt_state(tc, CONN_NOT_CONFIGURED)
+    wait_mqtt_state(tc, MqttConnectionState.NOT_CONFIGURED)
 
     ensure_mqtt_connected(tc, make_test_config())
 
@@ -95,7 +96,7 @@ def test_disable_and_reenable(tc: TestContext) -> None:
 def test_state_publishes_after_enable(tc: TestContext) -> None:
     prefix = f"{PREFIX}_after_enable"
     tc.api("mqtt/config_update", make_test_config(enable_mqtt=False))
-    wait_mqtt_state(tc, CONN_NOT_CONFIGURED)
+    wait_mqtt_state(tc, MqttConnectionState.NOT_CONFIGURED)
 
     helper = get_helper()
     helper.clear_messages()
@@ -146,7 +147,7 @@ def test_wrong_broker_port(tc: TestContext) -> None:
         except (TimeoutError, OSError):
             raise AssertionError("Device not reachable yet")
         conn = state["connection_state"]
-        if conn not in (CONN_NOT_CONNECTED, CONN_ERROR):
+        if conn not in (MqttConnectionState.NOT_CONNECTED, MqttConnectionState.ERROR):
             raise AssertionError(f"Expected NotConnected (1) or Error (3), got {conn}")
 
     tc.wait_for(check_disconnected, timeout=60)
@@ -413,7 +414,7 @@ def test_disable_stops_triggers(tc: TestContext) -> None:
 
     # Disable MQTT
     tc.api("mqtt/config_update", make_test_config(enable_mqtt=False))
-    wait_mqtt_state(tc, CONN_NOT_CONFIGURED)
+    wait_mqtt_state(tc, MqttConnectionState.NOT_CONFIGURED)
     time.sleep(1)
 
     # Use a new marker to detect any new action firing

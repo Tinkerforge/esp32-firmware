@@ -26,6 +26,12 @@ from software.src.modules.remote_access.tests.remote_access import (
     WG_CONTAINER_NAME, WG_MTU, WireGuardTestPeer,
 )
 from software.src.modules.charge_tracker.tests._common import make_standalone_charger, unplug_test_vehicle
+from software.src.modules.charge_tracker.generated.csv_flavor_enum import CSVFlavor
+from software.src.modules.charge_tracker.generated.file_type_enum import FileType
+from software.src.modules.charge_tracker.generated.generation_state_enum import GenerationState
+from software.src.modules.remote_access.generated.connection_state_enum import ConnectionState
+from software.src.modules.remote_access.generated.nack_reason_enum import NackReason
+from software.src.generated.language_enum import Language
 
 
 CERT_ID = 2
@@ -34,8 +40,6 @@ PACKET_ACK = 1
 PACKET_NACK = 2
 PACKET_METADATA = 3
 PACKET_REQUEST = 4
-NACK_BUSY = 0
-NACK_ALREADY_SENT = 6
 
 # Both sockets use the relay's random link-local address. Discovery also runs
 # after reboots, which replace the device's address during monthly upload tests.
@@ -214,7 +218,7 @@ def _handle_relay_request(
 
 def _wait_for_management_connection(tc: TestContext, *, timeout: float) -> None:
     tc.wait_for(
-        lambda: tc.assert_eq(2, tc.api("remote_access/state", timeout=3)[0]["state"]),
+        lambda: tc.assert_eq(ConnectionState.CONNECTED, tc.api("remote_access/state", timeout=3)[0]["state"]),
         timeout=timeout,
     )
 
@@ -223,7 +227,7 @@ def suite_setup(tc: TestContext):
     global _server, _peer, _relay, _original_charge_config, _snapshot, CERT_ID
     tc.set_test_timeout(120)
     initial_state = tc.api("charge_tracker/state")  # Skip if no device is configured.
-    tc.assert_eq(0, initial_state["generator_state"])
+    tc.assert_eq(GenerationState.READY, initial_state["generator_state"])
     tc.get_local_ip()
     charge_config = tc.api("charge_tracker/config")
     if "remote_upload_configs" not in charge_config:
@@ -299,7 +303,7 @@ def _send_upload(tc: TestContext, file_type: str):
         "user_filter": -2, "device_filter": -2,
         "start_timestamp_min": 0, "end_timestamp_min": 0,
         "current_timestamp_min": int(time.time() // 60),
-        "language": 1, "csv_delimiter": 0,
+        "language": Language.ENGLISH, "csv_delimiter": CSVFlavor.EXCEL,
         "letterhead": "Charge log test", "persist_letterhead": False,
         "cookie": 42, "remote_access_user_uuid": str(USER_UUID),
     }, timeout=10)
@@ -345,7 +349,7 @@ def _receive_file(tc: TestContext) -> dict:
 
 
 def _wait_until_ready(tc: TestContext, timeout: float = 10):
-    tc.wait_for(lambda: tc.assert_eq(0, tc.api("charge_tracker/state")["generator_state"]), timeout=timeout)
+    tc.wait_for(lambda: tc.assert_eq(GenerationState.READY, tc.api("charge_tracker/state")["generator_state"]), timeout=timeout)
 
 
 def teardown(tc: TestContext):
@@ -355,7 +359,7 @@ def teardown(tc: TestContext):
     except AssertionError:
         # A failed assertion can leave a request awaiting a relay response.
         assert _relay is not None
-        _relay.send_response(PACKET_NACK, NACK_BUSY)
+        _relay.send_response(PACKET_NACK, NackReason.BUSY)
         _wait_until_ready(tc, timeout=5)
 
 
@@ -389,31 +393,31 @@ def test_pdf_upload(tc: TestContext):
 def test_already_sent_skips_transfer(tc: TestContext):
     assert _relay is not None
     _request(tc, "csv")
-    _relay.send_response(PACKET_NACK, NACK_ALREADY_SENT)
+    _relay.send_response(PACKET_NACK, NackReason.ALREADY_SENT)
     # An AlreadySent reply finishes this upload. A new request must be accepted
     # without any metadata or TCP connection from the first attempt.
     _wait_until_ready(tc)
     _request(tc, "csv")
-    _relay.send_response(PACKET_NACK, NACK_BUSY)
+    _relay.send_response(PACKET_NACK, NackReason.BUSY)
 
 
 def test_busy_request_can_be_retried(tc: TestContext):
     assert _relay is not None
     digest = _request(tc, "csv")
-    _relay.send_response(PACKET_NACK, NACK_BUSY)
+    _relay.send_response(PACKET_NACK, NackReason.BUSY)
     _wait_until_ready(tc)
     tc.assert_eq(digest, _request(tc, "csv"))
-    _relay.send_response(PACKET_NACK, NACK_ALREADY_SENT)
+    _relay.send_response(PACKET_NACK, NackReason.ALREADY_SENT)
 
 
 def test_metadata_rejection_can_be_retried(tc: TestContext):
     assert _relay is not None
     _request(tc, "csv")
     _metadata(tc, ".csv")
-    _relay.send_response(PACKET_NACK, NACK_BUSY)
+    _relay.send_response(PACKET_NACK, NackReason.BUSY)
     _wait_until_ready(tc)
     _request(tc, "csv")
-    _relay.send_response(PACKET_NACK, NACK_ALREADY_SENT)
+    _relay.send_response(PACKET_NACK, NackReason.ALREADY_SENT)
 
 
 def _monthly_upload_timestamp(tc: TestContext) -> int:
@@ -430,11 +434,11 @@ def _boot_with_monthly_upload(tc: TestContext, file_type: int, *, last_upload_ti
     config["remote_upload_configs"] = [{
         "user_id": 1,
         "file_type": file_type,
-        "language": 1,
+        "language": Language.ENGLISH,
         "letterhead": "Monthly charge log test",
         "user_filter": -2,
         "device_filter": -2,
-        "csv_delimiter": 0,
+        "csv_delimiter": CSVFlavor.EXCEL,
         "filter_empty_charges": True,
         "last_upload_timestamp_min": last_upload_timestamp_min,
     }]
@@ -446,7 +450,7 @@ def _boot_with_monthly_upload(tc: TestContext, file_type: int, *, last_upload_ti
 def _expect_monthly_upload(tc: TestContext, file_type: int, *, timeout: float = 90):
     digest = _next_packet(tc, PACKET_REQUEST, timeout=timeout)
     tc.assert_eq(32, len(digest))
-    _metadata(tc, ".pdf" if file_type == 0 else ".csv", monthly=True)
+    _metadata(tc, ".pdf" if file_type == FileType.PDF else ".csv", monthly=True)
 
 
 def _start_monthly_upload(tc: TestContext, file_type: int):
@@ -465,7 +469,7 @@ def _finish_monthly_upload(tc: TestContext):
 
 def test_monthly_csv_upload(tc: TestContext):
     tc.set_test_timeout(180)
-    _start_monthly_upload(tc, file_type=1)
+    _start_monthly_upload(tc, file_type=FileType.CSV)
     received = _receive_file(tc)
     data = base64.b64decode(received["prefix"])
     tc.assert_(received["size"] >= len(data) > 0)
@@ -476,7 +480,7 @@ def test_monthly_csv_upload(tc: TestContext):
 
 def test_monthly_pdf_upload(tc: TestContext):
     tc.set_test_timeout(180)
-    _start_monthly_upload(tc, file_type=0)
+    _start_monthly_upload(tc, file_type=FileType.PDF)
     received = _receive_file(tc)
     data = base64.b64decode(received["prefix"])
     tc.assert_(received["size"] > 100)
@@ -539,7 +543,7 @@ def _assert_no_upload_while_charging(tc: TestContext):
 def test_monthly_upload_retries_after_charging(tc: TestContext):
     tc.set_test_timeout(180)
     with _tracked_test_charge(tc) as testbox:
-        _boot_with_monthly_upload(tc, file_type=1)
+        _boot_with_monthly_upload(tc, file_type=FileType.CSV)
         tc.wait_for_clock_synced(timeout=15)
         first = _wait_for_monthly_run(tc, 0, timeout=20)
         # The first run may predate the first sample. Time two observed runs instead.
@@ -551,7 +555,7 @@ def test_monthly_upload_retries_after_charging(tc: TestContext):
 
         _wait_for_management_connection(tc, timeout=15)
         unplug_test_vehicle(tc, testbox)
-        _expect_monthly_upload(tc, file_type=1, timeout=12)
+        _expect_monthly_upload(tc, file_type=FileType.CSV, timeout=12)
         _receive_file(tc)
         _finish_monthly_upload(tc)
 
@@ -559,7 +563,7 @@ def test_monthly_upload_retries_after_charging(tc: TestContext):
 def test_monthly_upload_already_sent_does_not_retry_while_charging(tc: TestContext):
     tc.set_test_timeout(180)
     with _tracked_test_charge(tc):
-        _boot_with_monthly_upload(tc, file_type=1, last_upload_timestamp_min=int(time.time() // 60))
+        _boot_with_monthly_upload(tc, file_type=FileType.CSV, last_upload_timestamp_min=int(time.time() // 60))
         tc.wait_for_clock_synced(timeout=15)
         _wait_for_monthly_run(tc, 0, timeout=20)
         time.sleep(12)

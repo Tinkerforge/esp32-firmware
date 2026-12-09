@@ -12,6 +12,7 @@ tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
 from software.src.modules.eebus.tests._common import *
 from software.src.modules.eebus.tests._eebus_peer import LpcEnergyGuard, energy_guard_layout
+from software.src.modules.eebus.generated.loadcontrol_state_enum import LoadcontrolState
 
 # Longest deferred usecase task (ack cleanup) plus margin
 PENDING_TASK_WINDOW = 25
@@ -100,7 +101,7 @@ def test_reenable_with_pending_tasks(tc: TestContext):
         lpc.read_ids()
         peer.send_heartbeat()
         tc.assert_eq(0, lpc.write_limit(0, active=False))
-        wait_for_lpc_state(tc, LPC_UNLIMITED_CONTROLLED)
+        wait_for_lpc_state(tc, LoadcontrolState.UNLIMITED_CONTROLLED)
     finally:
         peer.close()
 

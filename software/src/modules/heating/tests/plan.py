@@ -16,6 +16,9 @@ import numpy as np
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
+from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
+from software.src.modules.day_ahead_prices.generated.resolution_enum import Resolution
+from software.src.modules.heating.generated.control_period_enum import ControlPeriod
 
 
 # ILP reference solver
@@ -329,7 +332,7 @@ def generate_prices(pattern_name: str, count: int, seed: int = 42) -> list:
 class TestCase:
     extended_hours: int
     blocking_hours: int
-    control_period: int  # enum: 0=24h, 1=12h, 2=8h, 3=6h, 4=4h
+    control_period: ControlPeriod
     min_hold_time: int  # minutes (10-60)
     price_pattern: str  # key into PATTERN_GENERATORS
     price_resolution: int = 15  # 15 or 60 minutes
@@ -340,7 +343,13 @@ class TestCase:
 
     @property
     def duration_hours(self) -> int:
-        return {0: 24, 1: 12, 2: 8, 3: 6, 4: 4}[self.control_period]
+        return {
+            ControlPeriod.HOURS24: 24,
+            ControlPeriod.HOURS12: 12,
+            ControlPeriod.HOURS8: 8,
+            ControlPeriod.HOURS6: 6,
+            ControlPeriod.HOURS4: 4,
+        }[self.control_period]
 
     @property
     def min_block_15m(self) -> int:
@@ -527,9 +536,9 @@ def compare_with_device(
 
     # Configure DAP push mode.
     dap_config = tc.api("day_ahead_prices/config")
-    resolution_enum = 0 if case.price_resolution == 15 else 1
+    resolution_enum = Resolution.MIN15 if case.price_resolution == 15 else Resolution.MIN60
     dap_config["enable"] = True
-    dap_config["source"] = 1  # Push
+    dap_config["source"] = PriceSource.PUSH
     dap_config["resolution"] = resolution_enum
     tc.api("day_ahead_prices/config_update", dap_config)
 
@@ -669,7 +678,6 @@ def run_test(tc: TestContext, case: TestCase):
         compare_with_device(tc, case, prices, first_date, ref_cheap, ref_expensive)
 
 
-# cp values: 0=24h, 1=12h, 2=8h, 3=6h, 4=4h
 def run_case(tc, ext_h, blk_h, cp, mht, pattern, **kwargs):
     run_test(
         tc,
@@ -686,154 +694,154 @@ def run_case(tc, ext_h, blk_h, cp, mht, pattern, **kwargs):
 
 # Basic functionality
 def test_basic_24h_30min(tc: TestContext):
-    run_case(tc, 3, 2, 0, 30, "sine")
+    run_case(tc, 3, 2, ControlPeriod.HOURS24, 30, "sine")
 
 
 def test_basic_12h_45min(tc: TestContext):
-    run_case(tc, 1, 1, 1, 45, "sine")
+    run_case(tc, 1, 1, ControlPeriod.HOURS12, 45, "sine")
 
 
 def test_basic_8h_15min(tc: TestContext):
-    run_case(tc, 2, 1, 2, 15, "sine")
+    run_case(tc, 2, 1, ControlPeriod.HOURS8, 15, "sine")
 
 
 def test_basic_6h_30min(tc: TestContext):
-    run_case(tc, 1, 1, 3, 30, "sine")
+    run_case(tc, 1, 1, ControlPeriod.HOURS6, 30, "sine")
 
 
 def test_basic_4h_10min(tc: TestContext):
-    run_case(tc, 1, 1, 4, 10, "sine")
+    run_case(tc, 1, 1, ControlPeriod.HOURS4, 10, "sine")
 
 
 # Varying hold times
 def test_hold_10min(tc: TestContext):
-    run_case(tc, 3, 2, 0, 10, "random", pattern_seed=100)
+    run_case(tc, 3, 2, ControlPeriod.HOURS24, 10, "random", pattern_seed=100)
 
 
 def test_hold_15min(tc: TestContext):
-    run_case(tc, 3, 2, 0, 15, "random", pattern_seed=101)
+    run_case(tc, 3, 2, ControlPeriod.HOURS24, 15, "random", pattern_seed=101)
 
 
 def test_hold_20min(tc: TestContext):
-    run_case(tc, 3, 2, 0, 20, "random", pattern_seed=102)
+    run_case(tc, 3, 2, ControlPeriod.HOURS24, 20, "random", pattern_seed=102)
 
 
 def test_hold_30min(tc: TestContext):
-    run_case(tc, 3, 2, 0, 30, "random", pattern_seed=103)
+    run_case(tc, 3, 2, ControlPeriod.HOURS24, 30, "random", pattern_seed=103)
 
 
 def test_hold_45min(tc: TestContext):
-    run_case(tc, 3, 2, 0, 45, "random", pattern_seed=104)
+    run_case(tc, 3, 2, ControlPeriod.HOURS24, 45, "random", pattern_seed=104)
 
 
 def test_hold_60min(tc: TestContext):
-    run_case(tc, 3, 2, 0, 60, "random", pattern_seed=105)
+    run_case(tc, 3, 2, ControlPeriod.HOURS24, 60, "random", pattern_seed=105)
 
 
 # Price patterns
 def test_pattern_flat(tc: TestContext):
-    run_case(tc, 4, 3, 0, 30, "flat")
+    run_case(tc, 4, 3, ControlPeriod.HOURS24, 30, "flat")
 
 
 def test_pattern_ascending(tc: TestContext):
-    run_case(tc, 4, 3, 0, 30, "ascending")
+    run_case(tc, 4, 3, ControlPeriod.HOURS24, 30, "ascending")
 
 
 def test_pattern_descending(tc: TestContext):
-    run_case(tc, 4, 3, 0, 30, "descending")
+    run_case(tc, 4, 3, ControlPeriod.HOURS24, 30, "descending")
 
 
 def test_pattern_sawtooth(tc: TestContext):
-    run_case(tc, 4, 3, 0, 30, "sawtooth")
+    run_case(tc, 4, 3, ControlPeriod.HOURS24, 30, "sawtooth")
 
 
 def test_pattern_sine(tc: TestContext):
-    run_case(tc, 4, 3, 0, 30, "sine")
+    run_case(tc, 4, 3, ControlPeriod.HOURS24, 30, "sine")
 
 
 def test_pattern_random(tc: TestContext):
-    run_case(tc, 4, 3, 0, 30, "random")
+    run_case(tc, 4, 3, ControlPeriod.HOURS24, 30, "random")
 
 
 def test_pattern_two_plateaus(tc: TestContext):
-    run_case(tc, 4, 3, 0, 30, "two_plateaus")
+    run_case(tc, 4, 3, ControlPeriod.HOURS24, 30, "two_plateaus")
 
 
 def test_pattern_realistic_de(tc: TestContext):
-    run_case(tc, 4, 3, 0, 30, "realistic_de")
+    run_case(tc, 4, 3, ControlPeriod.HOURS24, 30, "realistic_de")
 
 
 def test_pattern_negative(tc: TestContext):
-    run_case(tc, 4, 3, 0, 30, "negative")
+    run_case(tc, 4, 3, ControlPeriod.HOURS24, 30, "negative")
 
 
 def test_pattern_spiky(tc: TestContext):
-    run_case(tc, 4, 3, 0, 30, "spiky")
+    run_case(tc, 4, 3, ControlPeriod.HOURS24, 30, "spiky")
 
 
 # Edge cases: select all / none
 def test_select_all_24h(tc: TestContext):
-    run_case(tc, 24, 0, 0, 15, "sine", blocking=False)
+    run_case(tc, 24, 0, ControlPeriod.HOURS24, 15, "sine", blocking=False)
 
 
 def test_block_all_24h(tc: TestContext):
-    run_case(tc, 0, 24, 0, 15, "sine", extended=False)
+    run_case(tc, 0, 24, ControlPeriod.HOURS24, 15, "sine", extended=False)
 
 
 def test_full_coverage(tc: TestContext):
-    run_case(tc, 6, 6, 1, 30, "sine")
+    run_case(tc, 6, 6, ControlPeriod.HOURS12, 30, "sine")
 
 
 # Tight feasibility
 # 4h period, 1h ext, hold=60 => K=4, B=4, N=16, N-K=12 => feasible
 def test_tight_feasible(tc: TestContext):
-    run_case(tc, 1, 0, 4, 60, "random", blocking=False, pattern_seed=200)
+    run_case(tc, 1, 0, ControlPeriod.HOURS4, 60, "random", blocking=False, pattern_seed=200)
 
 
 # 6h period, 1h ext, hold=60 => K=4, B=4, N=24, N-K=20 => feasible
 def test_tight_6h(tc: TestContext):
-    run_case(tc, 1, 0, 3, 60, "random", blocking=False, pattern_seed=201)
+    run_case(tc, 1, 0, ControlPeriod.HOURS6, 60, "random", blocking=False, pattern_seed=201)
 
 
 # Large K relative to N
 def test_large_k_ext(tc: TestContext):
-    run_case(tc, 10, 2, 1, 30, "realistic_de")
+    run_case(tc, 10, 2, ControlPeriod.HOURS12, 30, "realistic_de")
 
 
 def test_large_k_blk(tc: TestContext):
-    run_case(tc, 2, 10, 1, 30, "realistic_de")
+    run_case(tc, 2, 10, ControlPeriod.HOURS12, 30, "realistic_de")
 
 
 # Symmetric
 def test_symmetric(tc: TestContext):
-    run_case(tc, 6, 6, 0, 30, "sine")
+    run_case(tc, 6, 6, ControlPeriod.HOURS24, 30, "sine")
 
 
 # Only one mode
 def test_only_extended(tc: TestContext):
-    run_case(tc, 4, 0, 0, 30, "sawtooth", blocking=False)
+    run_case(tc, 4, 0, ControlPeriod.HOURS24, 30, "sawtooth", blocking=False)
 
 
 def test_only_blocking(tc: TestContext):
-    run_case(tc, 0, 4, 0, 30, "sawtooth", extended=False)
+    run_case(tc, 0, 4, ControlPeriod.HOURS24, 30, "sawtooth", extended=False)
 
 
 # Flat prices (all equivalent cost)
 def test_flat_prices(tc: TestContext):
-    run_case(tc, 3, 2, 0, 30, "flat")
+    run_case(tc, 3, 2, ControlPeriod.HOURS24, 30, "flat")
 
 
 # 60-minute resolution
 def test_60min_basic(tc: TestContext):
-    run_case(tc, 3, 2, 0, 30, "sine", price_resolution=60)
+    run_case(tc, 3, 2, ControlPeriod.HOURS24, 30, "sine", price_resolution=60)
 
 
 def test_60min_random(tc: TestContext):
-    run_case(tc, 4, 3, 1, 45, "random", price_resolution=60, pattern_seed=300)
+    run_case(tc, 4, 3, ControlPeriod.HOURS12, 45, "random", price_resolution=60, pattern_seed=300)
 
 
 def test_60min_realistic(tc: TestContext):
-    run_case(tc, 6, 3, 0, 30, "realistic_de", price_resolution=60)
+    run_case(tc, 6, 3, ControlPeriod.HOURS24, 30, "realistic_de", price_resolution=60)
 
 
 def suite_teardown(tc: TestContext):

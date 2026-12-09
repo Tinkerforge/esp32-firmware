@@ -42,14 +42,6 @@ tfutil.create_parent_module(__file__, 'software')
 
 from tinkerforge_util.colored import red, green, blue, purple, gray
 
-try:
-    from software.src.modules.meters.generated.meter_value_id import MeterValueID
-except:
-    prepare_path = Path(__file__).parent / "../src/modules/meters/prepare.py"
-    with tfutil.ChangedDirectory(prepare_path.parent):
-        subprocess.check_call(["uv", "run", prepare_path])
-    from software.src.modules.meters.generated.meter_value_id import MeterValueID
-
 type TestFn = Callable[[TestContext], typing.Any]
 
 @dataclass
@@ -96,11 +88,13 @@ AUTOMATION_HTTP_GET_POST_PUT = 4
 
 
 def make_automation_http_trigger(url_suffix: str, method: int = AUTOMATION_HTTP_GET_POST_PUT, payload: str = '') -> list[JSON]:
-    return [18, {'method': method, 'url_suffix': url_suffix, 'payload': payload}]
+    from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+    return [AutomationTriggerID.HTTP, {'method': method, 'url_suffix': url_suffix, 'payload': payload}]
 
 
 def make_automation_print_action(message: str) -> list[JSON]:
-    return [1, {'message': message}]
+    from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
+    return [AutomationActionID.PRINT, {'message': message}]
 
 
 def make_automation_task(trigger: list[JSON], action: list[JSON], delay: int = 0) -> dict[str, JSON]:
@@ -639,7 +633,8 @@ class TestContext:
 
     def _evse_meter_voltages(self) -> list[float] | None:
         """Return L1-L3 voltages from the EVSE's own meter, not an external meter."""
-        meter_class_evse_v2 = 2
+        from software.src.modules.meters.generated.meter_class_id_enum import MeterClassID
+        from software.src.modules.meters.generated.meter_value_id import MeterValueID
 
         def meter_detected() -> bool:
             if self.api('evse/hardware_configuration/energy_meter_type') != 0:
@@ -660,7 +655,7 @@ class TestContext:
                     # Allow the full 10-second fallback interval plus API update time.
                     time.sleep(11)
                 return None
-            if config[0] == meter_class_evse_v2:
+            if config[0] == MeterClassID.EVSE_V2:
                 break
             slot += 1
 
@@ -899,7 +894,7 @@ class TestContext:
     def find_free_meter_slot(self) -> int:
         """Return the first unused meter slot, or -1 if all slots are occupied."""
         self.require_modules('meters')
-        meter_class_none = 0
+        from software.src.modules.meters.generated.meter_class_id_enum import MeterClassID
         slot = 0
         while True:
             try:
@@ -908,7 +903,7 @@ class TestContext:
                 if error.code == 404:
                     return -1
                 raise
-            if config[0] == meter_class_none:
+            if config[0] == MeterClassID.NONE:
                 return slot
             slot += 1
 

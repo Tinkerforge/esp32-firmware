@@ -10,6 +10,7 @@ import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext, TestHTTPSServer, midnight_today_minutes
 from software.src.modules.temperatures.tests._common import make_temperatures, TEMP_COUNT
+from software.src.modules.temperatures.generated.temperature_source_enum import TemperatureSource
 
 CERT_ID = 6
 
@@ -44,7 +45,7 @@ def suite_setup(tc: TestContext):
     # Configure device for pull mode
     config = tc.api('temperatures/config')
     config['enable'] = True
-    config['source'] = 0 # WeatherService (pull)
+    config['source'] = TemperatureSource.WEATHER_SERVICE
     config['api_url'] = https_server.url
     config['cert_id'] = CERT_ID
     config['lat'] = 518846 # 51.8846

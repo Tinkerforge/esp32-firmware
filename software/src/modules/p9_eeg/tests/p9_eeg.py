@@ -9,13 +9,12 @@ from urllib.error import HTTPError
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
+from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
+from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+from software.src.modules.p9_eeg.generated.p9_eeg_source_enum import P9EegSource
 
-SOURCE_EEBUS = 0
-SOURCE_API = 1
 RELAY_UNUSED = 255
 
-TRIGGER_P9_EEG = 27
-ACTION_PRINT = 1
 RULE_LIMITED = 0
 RULE_NOT_LIMITED = 1
 
@@ -23,7 +22,7 @@ original_config: dict | None = None
 relay_count = 2
 
 
-def make_config(enable: bool = True, source: int = SOURCE_API, inverter_power_w: int = 10000,
+def make_config(enable: bool = True, source: int = P9EegSource.API, inverter_power_w: int = 10000,
                 relays: list[int] | None = None, default_level_pct: int = 100) -> dict:
     if relays is None:
         relays = [30, 0][:relay_count]
@@ -147,7 +146,7 @@ def test_eebus_source_without_eebus(tc: TestContext):
     try:
         if eebus_config["enable"]:
             tc.api("eebus/config_update", {**eebus_config, "enable": False})
-        tc.api("p9_eeg/config_update", make_config(source=SOURCE_EEBUS, relays=pad_relays(0), default_level_pct=0))
+        tc.api("p9_eeg/config_update", make_config(source=P9EegSource.EEBUS, relays=pad_relays(0), default_level_pct=0))
         wait_for_state(tc, default_active=True, level_pct=0)
     finally:
         if eebus_config["enable"]:
@@ -166,19 +165,19 @@ def test_eebus_preconfigured_failsafe(tc: TestContext):
         def lpp_failsafe_w() -> int:
             return tc.api("eebus/usecases")["lpp"]["failsafe_limit_power_w"]
 
-        tc.api("p9_eeg/config_update", make_config(source=SOURCE_EEBUS, inverter_power_w=10001, relays=pad_relays(0), default_level_pct=0))
+        tc.api("p9_eeg/config_update", make_config(source=P9EegSource.EEBUS, inverter_power_w=10001, relays=pad_relays(0), default_level_pct=0))
         time.sleep(1)
         if lpp_failsafe_w() != 0:
             tc.skip("The LPP failsafe limit was written by an Energy Guard")
 
-        tc.api("p9_eeg/config_update", make_config(source=SOURCE_EEBUS, inverter_power_w=10001, relays=pad_relays(30), default_level_pct=30))
+        tc.api("p9_eeg/config_update", make_config(source=P9EegSource.EEBUS, inverter_power_w=10001, relays=pad_relays(30), default_level_pct=30))
         # Rounded up, so that the failsafe limit maps back to 30 %
         tc.wait_for(lambda: tc.assert_eq(3001, lpp_failsafe_w()))
 
-        tc.api("p9_eeg/config_update", make_config(source=SOURCE_EEBUS, inverter_power_w=10001, relays=pad_relays(30), default_level_pct=100))
+        tc.api("p9_eeg/config_update", make_config(source=P9EegSource.EEBUS, inverter_power_w=10001, relays=pad_relays(30), default_level_pct=100))
         tc.wait_for(lambda: tc.assert_ne(3001, lpp_failsafe_w()))
 
-        tc.api("p9_eeg/config_update", make_config(source=SOURCE_API, inverter_power_w=10001, relays=pad_relays(0), default_level_pct=0))
+        tc.api("p9_eeg/config_update", make_config(source=P9EegSource.API, inverter_power_w=10001, relays=pad_relays(0), default_level_pct=0))
         tc.wait_for(lambda: tc.assert_ne(0, lpp_failsafe_w()))
     finally:
         if not eebus_config["enable"]:
@@ -207,8 +206,8 @@ def test_trigger_api_source(tc: TestContext):
         tc.api("automation/config_update", {"tasks": []})
         tc.wait_for(lambda: tc.assert_eq([], last_run()))
         tc.api("automation/config_update", {"tasks": [
-            {"trigger": [TRIGGER_P9_EEG, {"limited": True}], "action": [ACTION_PRINT, {"message": "p9_eeg test: limited"}], "delay": 0},
-            {"trigger": [TRIGGER_P9_EEG, {"limited": False}], "action": [ACTION_PRINT, {"message": "p9_eeg test: not limited"}], "delay": 0},
+            {"trigger": [AutomationTriggerID.P9_EEG, {"limited": True}], "action": [AutomationActionID.PRINT, {"message": "p9_eeg test: limited"}], "delay": 0},
+            {"trigger": [AutomationTriggerID.P9_EEG, {"limited": False}], "action": [AutomationActionID.PRINT, {"message": "p9_eeg test: not limited"}], "delay": 0},
         ]})
         tc.wait_for(lambda: tc.assert_eq([0, 0], last_run()))
 

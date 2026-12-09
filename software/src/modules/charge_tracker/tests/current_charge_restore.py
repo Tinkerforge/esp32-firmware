@@ -10,6 +10,7 @@ import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
 from software.src.modules.charge_tracker.tests._common import make_standalone_charger, unplug_test_vehicle
+from software.src.modules.charge_manager.generated.cm_phase_rotation_enum import CMPhaseRotation
 
 RESTORE_TIMEOUT_S = 60
 
@@ -132,7 +133,7 @@ def _start_centrally_managed_charge(tc: TestContext, cleanup: ExitStack) -> dict
         "enable_central_management": True,
         "default_available_current": 0,
         "maximum_available_current": 32000,
-        "chargers": [{"host": "127.0.0.1", "name": "local", "rot": 0, "uid": 0}],
+        "chargers": [{"host": "127.0.0.1", "name": "local", "rot": CMPhaseRotation.UNKNOWN, "uid": 0}],
     })
     cleanup.callback(_stop_charge_manager, tc)
     tc.override_config(cleanup, "evse/management_enabled", {"enabled": True})

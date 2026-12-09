@@ -27,6 +27,10 @@ import time
 import urllib.request
 import urllib.error
 
+import tinkerforge_util as tfutil
+tfutil.create_parent_module(__file__, 'software')
+from software.src.modules.ethernet.generated.ethernet_state_enum import EthernetState
+
 
 # ---------------------------------------------------------------------------
 # Device communication helpers
@@ -57,17 +61,11 @@ def put_json(host, path, payload):
 # Ethernet helpers
 # ---------------------------------------------------------------------------
 
-# EthernetState enum values
-NOT_CONFIGURED = 0
-NOT_CONNECTED = 1
-CONNECTING = 2
-CONNECTED = 3
-
 STATE_NAMES = {
-    NOT_CONFIGURED: "NotConfigured",
-    NOT_CONNECTED: "NotConnected",
-    CONNECTING: "Connecting",
-    CONNECTED: "Connected",
+    EthernetState.NOT_CONFIGURED: "NotConfigured",
+    EthernetState.NOT_CONNECTED: "NotConnected",
+    EthernetState.CONNECTING: "Connecting",
+    EthernetState.CONNECTED: "Connected",
 }
 
 
@@ -181,9 +179,9 @@ def test_01_initial_state_connected(host, verbose, network_info):
     state = get_ethernet_state(host)
     conn_state = state["connection_state"]
 
-    if conn_state != CONNECTED:
+    if conn_state != EthernetState.CONNECTED:
         raise TestFailure(
-            f"Expected state Connected ({CONNECTED}), "
+            f"Expected state Connected ({EthernetState.CONNECTED}), "
             f"got {STATE_NAMES.get(conn_state, conn_state)} ({conn_state})")
 
     config = get_ethernet_config(host)
@@ -217,13 +215,13 @@ def test_02_disable_stays_active(host, verbose, network_info):
     # But state should still show connected (interface is still active)
     state = get_ethernet_state(host)
     conn_state = state["connection_state"]
-    if conn_state == NOT_CONFIGURED:
+    if conn_state == EthernetState.NOT_CONFIGURED:
         raise TestFailure(
             "State went to NotConfigured -- interface was shut down! "
             "It should remain active until reboot.")
 
     # State should be Connected or at least Connecting (not NotConfigured)
-    if conn_state not in (CONNECTED, CONNECTING):
+    if conn_state not in (EthernetState.CONNECTED, EthernetState.CONNECTING):
         raise TestFailure(
             f"Expected Connected or Connecting after disable, "
             f"got {STATE_NAMES.get(conn_state, conn_state)}")
@@ -256,7 +254,7 @@ def test_03_re_enable_after_disable(host, verbose, network_info):
     # Verify still connected
     state = get_ethernet_state(host)
     conn_state = state["connection_state"]
-    if conn_state not in (CONNECTED, CONNECTING):
+    if conn_state not in (EthernetState.CONNECTED, EthernetState.CONNECTING):
         raise TestFailure(
             f"Expected Connected/Connecting after re-enable, "
             f"got {STATE_NAMES.get(conn_state, conn_state)}")
@@ -290,14 +288,14 @@ def test_04_disable_enable_cycle(host, verbose, network_info):
     # Should still be reachable and connected
     state = get_ethernet_state(host)
     conn_state = state["connection_state"]
-    if conn_state not in (CONNECTED, CONNECTING):
+    if conn_state not in (EthernetState.CONNECTED, EthernetState.CONNECTING):
         raise TestFailure(
             f"Expected Connected/Connecting after cycle, "
             f"got {STATE_NAMES.get(conn_state, conn_state)}")
 
     # Wait for state to fully settle before the next test.
-    if conn_state != CONNECTED:
-        wait_for_state(host, CONNECTED)
+    if conn_state != EthernetState.CONNECTED:
+        wait_for_state(host, EthernetState.CONNECTED)
 
     if verbose:
         print(f"    State: {STATE_NAMES[conn_state]}")
@@ -322,7 +320,7 @@ def test_05_switch_to_static_ip(host, verbose, network_info):
         raise TestFailure(f"Config update failed: HTTP {status}: {body}")
 
     # Wait for the device to acquire the new static IP
-    if not wait_for_state_ip(static_ip, CONNECTED, static_ip, timeout=15):
+    if not wait_for_state_ip(static_ip, EthernetState.CONNECTED, static_ip, timeout=15):
         # Try the original host as fallback to report state
         try:
             state = get_ethernet_state(host)
@@ -361,7 +359,7 @@ def test_06_switch_back_to_dhcp(host, verbose, network_info):
         raise TestFailure(f"Config update failed: HTTP {status}: {body}")
 
     # Wait for DHCP to assign an IP (device should come back on original host)
-    if not wait_for_state(host, CONNECTED, timeout=20):
+    if not wait_for_state(host, EthernetState.CONNECTED, timeout=20):
         raise TestFailure(
             f"Device did not become Connected via DHCP at {host}")
 
@@ -394,7 +392,7 @@ def test_07_static_to_different_static(host, verbose, network_info):
     if status != 200:
         raise TestFailure(f"First static config failed: HTTP {status}: {body}")
 
-    if not wait_for_state_ip(first_ip, CONNECTED, first_ip, timeout=15):
+    if not wait_for_state_ip(first_ip, EthernetState.CONNECTED, first_ip, timeout=15):
         raise TestFailure(f"Device did not acquire first IP {first_ip}")
 
     # Allow web server to stabilize before the next PUT.
@@ -406,7 +404,7 @@ def test_07_static_to_different_static(host, verbose, network_info):
     if status != 200:
         raise TestFailure(f"Second static config failed: HTTP {status}: {body}")
 
-    if not wait_for_state_ip(second_ip, CONNECTED, second_ip, timeout=15):
+    if not wait_for_state_ip(second_ip, EthernetState.CONNECTED, second_ip, timeout=15):
         raise TestFailure(f"Device did not acquire second IP {second_ip}")
 
     state = get_ethernet_state(second_ip)
@@ -418,7 +416,7 @@ def test_07_static_to_different_static(host, verbose, network_info):
     dhcp_config = make_config(enable=True)
     set_ethernet_config_ip_change(second_ip, dhcp_config, host)
 
-    if not wait_for_state(host, CONNECTED, timeout=20):
+    if not wait_for_state(host, EthernetState.CONNECTED, timeout=20):
         raise TestFailure(f"Device did not return to DHCP at {host}")
 
     # Allow web server to stabilize after IP change.
@@ -432,7 +430,7 @@ def test_08_dns_change_while_connected(host, verbose, network_info):
     print("  [08] DNS change while connected ...")
 
     state_before = get_ethernet_state(host)
-    if state_before["connection_state"] != CONNECTED:
+    if state_before["connection_state"] != EthernetState.CONNECTED:
         raise TestFailure("Device not connected at test start")
 
     # Set DNS to specific values
@@ -447,7 +445,7 @@ def test_08_dns_change_while_connected(host, verbose, network_info):
 
     # Should still be connected
     state_after = get_ethernet_state(host)
-    if state_after["connection_state"] != CONNECTED:
+    if state_after["connection_state"] != EthernetState.CONNECTED:
         raise TestFailure(
             f"Connection dropped after DNS change: "
             f"{STATE_NAMES.get(state_after['connection_state'], '?')}")
@@ -543,7 +541,7 @@ def test_09_rapid_ip_changes(host, verbose, network_info):
             pass
 
     time.sleep(3)
-    wait_for_state(host, CONNECTED, timeout=20)
+    wait_for_state(host, EthernetState.CONNECTED, timeout=20)
 
     print("    PASS")
 
@@ -670,7 +668,7 @@ def main():
         print("  WARNING: Failed to restore original config on any known IP")
 
     # Wait for device to come back on original host and fully settle.
-    wait_for_state(host, CONNECTED, timeout=15)
+    wait_for_state(host, EthernetState.CONNECTED, timeout=15)
     try:
         get_ethernet_state(host)
     except Exception:

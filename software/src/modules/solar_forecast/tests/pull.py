@@ -13,6 +13,7 @@ import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext, TestHTTPSServer
 from software.src.modules.solar_forecast.tests._common import make_forecast, FORECAST_COUNT
+from software.src.modules.solar_forecast.generated.forecast_source_enum import ForecastSource
 
 CERT_ID = 5
 
@@ -87,7 +88,7 @@ def configure_and_probe(tc: TestContext) -> str | None:
 
     config = tc.api('solar_forecast/config')
     config['enable'] = False
-    config['source'] = 0 # ForecastService (pull)
+    config['source'] = ForecastSource.FORECAST_SERVICE
     config['api_url'] = server.url
     config['cert_id'] = CERT_ID
     tc.api('solar_forecast/config_update', config)

@@ -17,12 +17,12 @@ from urllib.error import HTTPError
 import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, "software")
-from software.test_runner.test_context import run_testsuite, TestContext, MeterValueID
+from software.test_runner.test_context import run_testsuite, TestContext
+from software.src.modules.meters.generated.meter_value_id import MeterValueID
 from software.test_runner.docker_container import docker_skip_reason
 from software.src.modules.evse_common.tests._evcc import Evcc, format_state, DOCKER_IMAGES
-
-METER_CLASS_API = 4
-METER_LOCATION_CHARGER = 2
+from software.src.modules.meters.generated.meter_class_id_enum import MeterClassID
+from software.src.modules.meters.generated.meter_location_enum import MeterLocation
 
 # Value IDs evcc reads from the configured meter (warp.DefaultSchema in evcc).
 METER_VALUE_IDS = [
@@ -132,10 +132,10 @@ def suite_setup(tc: TestContext) -> None:
             raise
 
     tc.api(f"meters/{meter_slot}/config_update", [
-        METER_CLASS_API,
+        MeterClassID.API,
         {
             "display_name": "evcc Test",
-            "location": METER_LOCATION_CHARGER,
+            "location": MeterLocation.CHARGER,
             "excluded": False,
             "value_ids": METER_VALUE_IDS,
         },
