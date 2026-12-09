@@ -1162,6 +1162,9 @@ void RemoteAccess::remove_user(uint8_t id)
         cancel_service_token_removal();
     }
 
+#if MODULE_CHARGE_TRACKER_AVAILABLE()
+    charge_tracker.remove_remote_upload_configs(id);
+#endif
     config.get("users")->remove(idx);
     for (uint8_t i = 0; i < OPTIONS_REMOTE_ACCESS_MAX_KEYS_PER_USER(); i++) {
         remove_key(id, i);
@@ -2470,19 +2473,6 @@ String RemoteAccess::allow_user_at_relay(const unsigned char *pk,
     return String();
 }
 
-#if MODULE_CHARGE_TRACKER_AVAILABLE()
-static std::vector<int> find_charge_tracker_configs(const uint8_t user_id) {
-    std::vector<int> result;
-    for (size_t i = 0; i < charge_tracker.config.get("remote_upload_configs")->count(); i++) {
-        Config::Wrap user = charge_tracker.config.get("remote_upload_configs")->get(i);
-        if (user->get("user_id")->asInt() == user_id) {
-            result.push_back(static_cast<int>(i));
-        }
-    }
-    return result;
-}
-#endif
-
 void RemoteAccess::resolve_management()
 {
     if (!this->management_request_allowed) {
@@ -2625,10 +2615,7 @@ void RemoteAccess::resolve_management()
                     remove_key(user_id, i);
                 }
 #if MODULE_CHARGE_TRACKER_AVAILABLE()
-                const std::vector<int> ct_indices = find_charge_tracker_configs(user_id);
-                for (const int ct_idx : ct_indices) {
-                    charge_tracker.config.get("remote_upload_configs")->remove(static_cast<size_t>(ct_idx));
-                }
+                charge_tracker.remove_remote_upload_configs(user_id);
 #endif
                 users->remove(idx);
                 changed = true;
@@ -2640,10 +2627,6 @@ void RemoteAccess::resolve_management()
 
         if (changed) {
             api.writeConfig("remote_access/config", &config);
-
-#if MODULE_CHARGE_TRACKER_AVAILABLE()
-            api.writeConfig("charge_tracker/config", &charge_tracker.config);
-#endif
         }
 
         if (!config.get("service_token_user_uuid")->asString().isEmpty()) {

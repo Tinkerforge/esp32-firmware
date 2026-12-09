@@ -399,7 +399,7 @@ export class ChargeTracker extends ConfigComponent<'charge_tracker/config', {sta
                 editAdditionalFooterButtons: (
                     <Button
                         variant="info"
-                        disabled={this.state.new_remote_upload_config.user_id === 0 || this.state.generator_state != GenerationState.Ready}
+                        disabled={!this.canTestSendChargeLog()}
                         onClick={async (e) => {
                             e.preventDefault();
                             await this.testSendChargeLog();
@@ -438,8 +438,12 @@ export class ChargeTracker extends ConfigComponent<'charge_tracker/config', {sta
     }
 
     get_remote_access_user_email(user_id: number, users: API.getType['remote_access/config']['users']): string {
-        const user = users.find(u => u.id === user_id);
-        return user.email
+        return users.find(u => u.id === user_id)?.email ?? __("charge_tracker.script.deleted_user");
+    }
+
+    canTestSendChargeLog() {
+        return this.state.generator_state === GenerationState.Ready
+            && API.get("remote_access/config").users.some(u => u.id === this.state.new_remote_upload_config.user_id);
     }
 
     async testSendChargeLog() {
@@ -447,6 +451,9 @@ export class ChargeTracker extends ConfigComponent<'charge_tracker/config', {sta
             const config = this.state.new_remote_upload_config;
             const remote_access_config = API.get("remote_access/config");
             const user = remote_access_config.users.find(u => u.id === config.user_id);
+            if (!user) {
+                return;
+            }
 
             // Get last month's time range
             const now = new Date();
@@ -727,7 +734,7 @@ export class ChargeTracker extends ConfigComponent<'charge_tracker/config', {sta
                         addAdditionalFooterButtons={
                             <Button
                                 variant="info"
-                                disabled={this.state.new_remote_upload_config.user_id === 0 || this.state.generator_state != GenerationState.Ready}
+                                disabled={!this.canTestSendChargeLog()}
                                 onClick={async (e) => {
                                     e.preventDefault();
                                     await this.testSendChargeLog();

@@ -641,30 +641,6 @@ export class RemoteAccess extends ConfigComponent<
     ): Promise<void> {
         let enable = cfg.enable;
 
-//#if MODULE_CHARGE_TRACKER_AVAILABLE
-        if (this.state.removeUsers.length > 0) {
-            const chargeTrackerConfig = { ...API.get("charge_tracker/config") };
-            const filteredRemoteUploadConfigs =
-                chargeTrackerConfig.remote_upload_configs.filter(
-                    (config) =>
-                        !this.state.removeUsers.find(
-                            (u) => u == config.user_id,
-                        ),
-                );
-
-            if (
-                filteredRemoteUploadConfigs.length !==
-                chargeTrackerConfig.remote_upload_configs.length
-            ) {
-                chargeTrackerConfig.remote_upload_configs =
-                    filteredRemoteUploadConfigs;
-                API.save("charge_tracker/config", chargeTrackerConfig, () =>
-                    __("remote_access.script.save_failed"),
-                );
-            }
-        }
-//#endif
-
         for (const id of this.state.removeUsers) {
             API.call(
                 "remote_access/remove_user",

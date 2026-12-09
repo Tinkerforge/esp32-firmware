@@ -31,7 +31,7 @@
 # Public-key upload tests use debug-fs and the local mock relay instead.
 
 import base64
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import ctypes
 import ipaddress
 import json
@@ -1758,6 +1758,20 @@ def _assert_all_user_slots_cleared(tc: TestContext) -> None:
             )
 
 
+def _monthly_charge_log_config(user_id: int, *, file_type: int = 0) -> dict:
+    return {
+        "user_id": user_id,
+        "file_type": file_type,
+        "language": 1,
+        "letterhead": "",
+        "user_filter": -2,
+        "device_filter": -2,
+        "csv_delimiter": 0,
+        "filter_empty_charges": True,
+        "last_upload_timestamp_min": int(time.time() // 60),
+    }
+
+
 def _check_device_reachable_after_user_removal(tc: TestContext, *, use_password: bool) -> None:
     """Open a connection for the remaining user after removal and config save."""
     tc.set_test_timeout(240 if use_password else 180)
@@ -1905,7 +1919,19 @@ def _check_device_reachable_after_user_removal(tc: TestContext, *, use_password:
     tc.wait_for(lambda: assert_remaining_user_connected([0]), timeout=10)
 
     # Keep the surviving user's connection open while removing the other user.
-    tc.api("remote_access/remove_user", {"id": removed_user_id}, timeout=5)
+    with ExitStack() as cleanup:
+        remaining_upload = None
+        if tc.api("info/modules").get("charge_tracker"):
+            removed_upload = _monthly_charge_log_config(removed_user_id)
+            remaining_upload = {**removed_upload, "user_id": remaining_user["id"]}
+            uploads = [removed_upload, remaining_upload, {**removed_upload, "file_type": 1}]
+            tc.override_config(cleanup, "charge_tracker/config", {"remote_upload_configs": uploads}, timeout=5)
+            tc.assert_eq(uploads, tc.api("charge_tracker/config")["remote_upload_configs"])
+
+        tc.api("remote_access/remove_user", {"id": removed_user_id}, timeout=5)
+
+        if remaining_upload is not None:
+            tc.assert_eq([remaining_upload], tc.api("charge_tracker/config")["remote_upload_configs"])
 
     def assert_user_removed():
         config = tc.api("remote_access/config")
@@ -2429,7 +2455,7 @@ def test_service_token_public_key_verification(tc: TestContext) -> None:
 
 
 @contextmanager
-def _mock_service_token_relay(tc: TestContext):
+def _mock_service_token_relay(tc: TestContext, *, with_regular_user: bool = False):
     """Install a test signing key and restore the device's trust after the test."""
     saved_key = _read_service_token_key(tc)
     signing_key = Ed25519PrivateKey.generate()
@@ -2442,6 +2468,7 @@ def _mock_service_token_relay(tc: TestContext):
     leading_zeros = len(token_bytes) - len(token_bytes.lstrip(b"\0"))
     token = ("1" * leading_zeros + base58encode(int.from_bytes(token_bytes, "big"))).encode()
     signed_token = base64.b64encode(signing_key.sign(token) + token).decode()
+    configured_user_ids = [user_id]
 
     def relay_handler(method: str, path: str, body: bytes) -> tuple[int, str]:
         _log_request(method, path, body)
@@ -2454,6 +2481,14 @@ def _mock_service_token_relay(tc: TestContext):
                 "management_pub": base64.b64encode(X25519PrivateKey.generate().public_key().public_bytes_raw()).decode(),
                 "user_id": user_id,
             })
+        if path == "/api/allow_user":
+            return 200, json.dumps({"user_id": user_id})
+        if path == "/api/management":
+            return 200, json.dumps({
+                "configured_users": [1] * len(configured_user_ids),
+                "configured_users_emails": ["null"] * len(configured_user_ids),
+                "configured_users_uuids": configured_user_ids,
+            })
         return 200, _make_management_response_ok()
 
     try:
@@ -2461,6 +2496,8 @@ def _mock_service_token_relay(tc: TestContext):
         _clear_service_token_registration(tc)
         _clear_request_log()
         tc.http_request("PUT", SERVICE_TOKEN_KEY_ENDPOINT, public_key)
+        if with_regular_user:
+            configured_user_ids.insert(0, _do_auth_token_register(tc))
         _server.set_response_fn(relay_handler)
         yield {"uuid": user_id, "email": email, "public_key": base64.b64encode(user_key).decode()}
     finally:
@@ -2586,6 +2623,68 @@ def test_service_token_mock_removal_clears_tracking(tc: TestContext) -> None:
         # field). The first backoff is 1 minute; 5 s is well below it.
         time.sleep(5)
         tc.assert_eq("", _get_service_token_user_uuid(tc))
+
+
+def test_service_token_mock_expiry_removes_monthly_charge_logs(tc: TestContext) -> None:
+    """Boot-time service-account expiry removes its monthly settings permanently."""
+    tc.require_modules("charge_tracker")
+    tc.set_test_timeout(120)
+    tc.wait_for_clock_synced(timeout=15)
+
+    with _mock_service_token_relay(tc) as expected_user, ExitStack() as cleanup:
+        _register_service_token(tc, timeout=30)
+        config = _get_remote_access_config_with_user(tc, expected_user["uuid"])
+        user_id = config["users"][0]["id"]
+        tc.assert_eq(expected_user["uuid"], config["service_token_user_uuid"])
+        tc.assert_gt(0, config["service_token_timestamp_minutes"])
+
+        uploads = [_monthly_charge_log_config(user_id, file_type=file_type) for file_type in (0, 1)]
+        charge_config = tc.api("charge_tracker/config")
+        cleanup.callback(tc.api, "charge_tracker/config_update", charge_config, timeout=5)
+        tc.upload_file("/config/charge_tracker_config", json.dumps({**charge_config, "remote_upload_configs": uploads}).encode())
+
+        # Disable relay reconciliation and backdate the registration read at boot.
+        _point_at_local_relay(tc, enable=False)
+        config_path = "/config/remote_access_config"
+        config = json.loads(tc.download_file(config_path))
+        config["service_token_timestamp_minutes"] -= 25 * 60
+        tc.upload_file(config_path, json.dumps(config).encode())
+
+        tc.reboot()
+        tc.wait_for(lambda: tc.assert_eq([], tc.api("remote_access/config")["users"]), timeout=15)
+        tc.assert_eq("", _get_service_token_user_uuid(tc))
+        tc.assert_eq([], tc.api("charge_tracker/config")["remote_upload_configs"])
+
+        tc.reboot()
+        tc.assert_eq([], tc.api("charge_tracker/config")["remote_upload_configs"])
+
+
+def test_service_token_mock_cannot_receive_monthly_charge_logs(tc: TestContext) -> None:
+    """Reject service-account recipients and preserve the regular user's settings."""
+    tc.require_modules("charge_tracker")
+    tc.set_test_timeout(120)
+
+    with _mock_service_token_relay(tc, with_regular_user=True) as expected_user, ExitStack() as cleanup:
+        regular_user, = tc.api("remote_access/config")["users"]
+        regular_upload = _monthly_charge_log_config(regular_user["id"])
+        _register_service_token(tc, timeout=30)
+        config = _get_remote_access_config_with_user(tc, expected_user["uuid"])
+        tc.assert_eq(expected_user["uuid"], config["service_token_user_uuid"])
+        service_user = next(user for user in config["users"] if user["uuid"] == expected_user["uuid"])
+
+        tc.override_config(cleanup, "charge_tracker/config", {"remote_upload_configs": [regular_upload]}, timeout=5)
+        charge_config = tc.api("charge_tracker/config")
+        tc.assert_eq([regular_upload], charge_config["remote_upload_configs"])
+        for file_type in (0, 1):
+            upload = _monthly_charge_log_config(service_user["id"], file_type=file_type)
+            try:
+                tc.api("charge_tracker/config_update", {**charge_config, "remote_upload_configs": [regular_upload, upload]}, timeout=5)
+            except HTTPError as exc:
+                tc.assert_eq(400, exc.code)
+                tc.assert_eq("The remote access service account cannot receive monthly charge logs", exc.read().decode())
+            else:
+                raise AssertionError("The service account was accepted as a monthly charge-log recipient")
+            tc.assert_eq(charge_config, tc.api("charge_tracker/config"))
 
 
 # The following registration/removal tests use the production relay. They
@@ -2793,7 +2892,11 @@ def _do_auth_token_register(tc: TestContext, *, timeout: float = 15.0) -> str:
         # once registration succeeds) must also get a valid response so the
         # connection state machine does not loop with errors.
         if "/api/management" in path:
-            return (200, _make_management_response_ok())
+            return 200, json.dumps({
+                "configured_users": [1],
+                "configured_users_emails": ["null"],
+                "configured_users_uuids": [assigned_user_id],
+            })
         return (404, '{"error": "not found"}')
 
     _server.set_response_fn(relay_handler)
@@ -2905,6 +3008,35 @@ def test_auth_token_register_enables_remote_access(tc: TestContext) -> None:
     _wait_for_management_request(tc, timeout=30)
     tc.assert_eq("", _get_service_token_user_uuid(tc))
     tc.assert_eq(0, _get_service_token_timestamp_minutes(tc))
+
+
+def test_relay_reconciliation_removes_monthly_charge_logs(tc: TestContext) -> None:
+    """A user dropped by relay reconciliation no longer receives monthly charge logs."""
+    tc.require_modules("charge_tracker")
+    tc.set_test_timeout(120)
+
+    _clear_service_token_registration(tc)
+    user_uuid = _do_auth_token_register(tc)
+    config = _get_remote_access_config_with_user(tc, user_uuid)
+    user_id = config["users"][0]["id"]
+    _point_at_local_relay(tc, enable=False)
+
+    with ExitStack() as cleanup:
+        uploads = [_monthly_charge_log_config(user_id, file_type=file_type) for file_type in (0, 1)]
+        tc.override_config(cleanup, "charge_tracker/config", {"remote_upload_configs": uploads}, timeout=5)
+        tc.assert_eq(uploads, tc.api("charge_tracker/config")["remote_upload_configs"])
+
+        _server.set_response_fn(_make_response_fn(200, json.dumps({
+            "configured_users": [0],
+            "configured_users_emails": ["null"],
+            "configured_users_uuids": [user_uuid],
+        })))
+        _point_at_local_relay(tc, enable=True)
+        tc.wait_for(lambda: tc.assert_eq([], tc.api("remote_access/config")["users"]), timeout=45)
+        tc.assert_eq([], tc.api("charge_tracker/config")["remote_upload_configs"])
+
+        tc.reboot()
+        tc.assert_eq([], tc.api("charge_tracker/config")["remote_upload_configs"])
 
 
 def _get_remote_access_config_with_user(tc: TestContext, user_uuid: str) -> dict:

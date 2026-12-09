@@ -95,6 +95,7 @@ public:
     bool getChargerChargeRecords(const char *directory, uint32_t *first_record, uint32_t *last_record);
 
 #if MODULE_REMOTE_ACCESS_AVAILABLE()
+    void remove_remote_upload_configs(uint8_t user_id);
     void start_charge_log_upload_for_user(const uint32_t cookie, const FileType file_type, std::unique_ptr<GenerationParams> params, std::unique_ptr<ChargeLogGenerationLockHelper> generation_lock, const String &remote_access_user_uuid);
 
     // Processes a pre-validated Ack or Nack management packet for the charge log send state machine.
@@ -155,12 +156,14 @@ private:
     // Monthly upload state machine: tries to start the send for the given user index.
     // Returns true if the send was started successfully, false if this user should be skipped.
     bool try_start_monthly_upload_for_user(int user_idx);
+    void start_next_monthly_upload();
+    void mark_monthly_upload_sent();
     // Called when all users have been processed or when there's nothing to upload.
     void finish_monthly_upload();
 
     uint64_t monthly_upload_task_id = 0;
-    int8_t monthly_upload_user_idx = -1; // -1 = not uploading
-    uint8_t monthly_upload_config_count = 0;
+    int8_t monthly_upload_next_config_idx = -1; // -1 = no active batch
+    int8_t monthly_upload_active_config_idx = -1; // -1 = no entry to update on completion
     micros_t monthly_upload_deadline = 0_us;
     uint32_t monthly_upload_start_timestamp_min = 0;
     uint32_t monthly_upload_end_timestamp_min = 0;
@@ -177,12 +180,6 @@ private:
  * The struct is typically passed as a unique_ptr.
  */
 struct RemoteUploadRequest {
-    /** Index of the remote upload configuration to use (0-based, -1 = all configs) */
-    int8_t config_index = 0;
-
-    /** Total number of configurations available */
-    uint8_t config_count = 0;
-
     /** Cookie to correlate upload attempts with web interface events */
     uint32_t cookie = 0;
 

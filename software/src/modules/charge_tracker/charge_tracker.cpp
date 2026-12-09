@@ -1976,73 +1976,24 @@ void ChargeTracker::register_urls()
 
     if (config.get("remote_upload_configs")->count() > 0) {
         monthly_upload_task_id = task_scheduler.scheduleWithFixedDelay([this]() {
-            // In case someone deletes all remote upload configs without restarting, we also stop trying to send.
-            if (config.get("remote_upload_configs")->count() == 0) {
-                if (monthly_upload_user_idx >= 0) {
-                    finish_monthly_upload();
+            if (monthly_upload_next_config_idx >= 0) {
+                ChargeLogSendState send_state = charge_log_send_ctx.state;
+                if (send_state == ChargeLogSendState::Error) {
+                    logger.printfln("Monthly charge log upload failed with error code %u (%s)",
+                                    static_cast<uint8_t>(charge_log_send_ctx.error_code),
+                                    get_charge_log_send_error_name(charge_log_send_ctx.error_code));
+                } else if (send_state != ChargeLogSendState::Done) {
+                    if (!deadline_elapsed(monthly_upload_deadline)) {
+                        return;
+                    }
+                    logger.printfln("Monthly charge log upload timed out after 5 minutes. Check the remote access connection stability.");
                 }
-                task_scheduler.cancel(task_scheduler.currentTaskId());
+                start_next_monthly_upload();
                 return;
             }
 
-            // If a monthly upload is in progress, check the state machine.
-            if (monthly_upload_user_idx >= 0) {
-                ChargeLogSendState send_state = charge_log_send_ctx.state;
-
-                if (send_state == ChargeLogSendState::Done) {
-                    // Update last_upload_timestamp_min for successfully uploaded user
-                    config.get("remote_upload_configs")->get(static_cast<uint8_t>(monthly_upload_user_idx))
-                        ->get("last_upload_timestamp_min")->updateUint(rtc.timestamp_minutes());
-                    API::writeConfig("charge_tracker/config", &config);
-                    logger.printfln("Monthly charge log upload for user %d completed successfully", monthly_upload_user_idx);
-
-                    // Advance to next user
-                    monthly_upload_user_idx++;
-                    while (monthly_upload_user_idx < monthly_upload_config_count) {
-                        if (try_start_monthly_upload_for_user(monthly_upload_user_idx)) {
-                            return;
-                        }
-                        monthly_upload_user_idx++;
-                    }
-                    finish_monthly_upload();
-                    return;
-                }
-
-                if (send_state == ChargeLogSendState::Error) {
-                    logger.printfln("Monthly charge log upload for user %d failed with error code %u (%s)",
-                                    monthly_upload_user_idx,
-                                    static_cast<uint8_t>(charge_log_send_ctx.error_code),
-                                    get_charge_log_send_error_name(charge_log_send_ctx.error_code));
-
-                    // Advance to next user
-                    monthly_upload_user_idx++;
-                    while (monthly_upload_user_idx < monthly_upload_config_count) {
-                        if (try_start_monthly_upload_for_user(monthly_upload_user_idx)) {
-                            return;
-                        }
-                        monthly_upload_user_idx++;
-                    }
-                    finish_monthly_upload();
-                    return;
-                }
-
-                // Check timeout (5 minutes per user)
-                if (deadline_elapsed(monthly_upload_deadline)) {
-                    logger.printfln("Monthly charge log upload for user %d timed out after 5 minutes. Check the remote access connection stability.", monthly_upload_user_idx);
-
-                    // Advance to next user
-                    monthly_upload_user_idx++;
-                    while (monthly_upload_user_idx < monthly_upload_config_count) {
-                        if (try_start_monthly_upload_for_user(monthly_upload_user_idx)) {
-                            return;
-                        }
-                        monthly_upload_user_idx++;
-                    }
-                    finish_monthly_upload();
-                    return;
-                }
-
-                // Still in progress, will check again on next tick
+            if (config.get("remote_upload_configs")->count() == 0) {
+                task_scheduler.cancel(task_scheduler.currentTaskId());
                 return;
             }
 
@@ -2116,22 +2067,12 @@ void ChargeTracker::register_urls()
 
             monthly_upload_start_timestamp_min = static_cast<uint32_t>(mktime(&last_month_start)) / 60;
             monthly_upload_end_timestamp_min = static_cast<uint32_t>(mktime(&last_month_end)) / 60;
-            monthly_upload_config_count = config.get("remote_upload_configs")->count();
 
             // Switch to fast polling while upload is in progress
             task_scheduler.updateDelay(monthly_upload_task_id, 1_s);
 
-            // Find first user that needs upload
-            monthly_upload_user_idx = 0;
-            while (monthly_upload_user_idx < monthly_upload_config_count) {
-                if (try_start_monthly_upload_for_user(monthly_upload_user_idx)) {
-                    return;
-                }
-                monthly_upload_user_idx++;
-            }
-
-            // No users needed upload
-            finish_monthly_upload();
+            monthly_upload_next_config_idx = 0;
+            start_next_monthly_upload();
         }, 10_s, 4_h);
         // Delay so that all other start-up tasks can finish, because sending the protocols causes high load for quite some time.
         // Check only once every four hours, to avoid a stampede event at midnight on the 2nd of a month.
@@ -2145,6 +2086,31 @@ void ChargeTracker::register_urls()
 }
 
 #if MODULE_REMOTE_ACCESS_AVAILABLE()
+
+void ChargeTracker::remove_remote_upload_configs(uint8_t user_id)
+{
+    auto upload_configs = config.get("remote_upload_configs");
+    const size_t original_count = upload_configs->count();
+    for (int i = static_cast<int>(original_count) - 1; i >= 0; --i) {
+        if (upload_configs->get(i)->get("user_id")->asInt() != user_id) {
+            continue;
+        }
+
+        if (i == monthly_upload_active_config_idx) {
+            monthly_upload_active_config_idx = -1;
+        } else if (i < monthly_upload_active_config_idx) {
+            --monthly_upload_active_config_idx;
+        }
+        if (i < monthly_upload_next_config_idx) {
+            --monthly_upload_next_config_idx;
+        }
+        upload_configs->remove(static_cast<size_t>(i));
+    }
+
+    if (upload_configs->count() != original_count) {
+        API::writeConfig("charge_tracker/config", &config);
+    }
+}
 
 static void push_upload_result_error(uint32_t cookie, const char *error_msg)
 {
@@ -2378,7 +2344,6 @@ bool ChargeTracker::try_start_monthly_upload_for_user(int user_idx)
 
     // Build the upload request from config
     auto upload_request_ptr = std::make_unique<RemoteUploadRequest>();
-    upload_request_ptr->config_index = user_idx;
     upload_request_ptr->remote_access_user_uuid = user_uuid;
     upload_request_ptr->file_type = file_type;
 
@@ -2454,10 +2419,36 @@ bool ChargeTracker::try_start_monthly_upload_for_user(int user_idx)
     return true;
 }
 
+void ChargeTracker::start_next_monthly_upload()
+{
+    const int config_count = static_cast<int>(config.get("remote_upload_configs")->count());
+    while (monthly_upload_next_config_idx < config_count) {
+        const int config_idx = monthly_upload_next_config_idx++;
+        if (try_start_monthly_upload_for_user(config_idx)) {
+            monthly_upload_active_config_idx = static_cast<int8_t>(config_idx);
+            return;
+        }
+    }
+    finish_monthly_upload();
+}
+
+void ChargeTracker::mark_monthly_upload_sent()
+{
+    if (!charge_log_send_ctx.is_monthly_email || monthly_upload_active_config_idx < 0) {
+        return;
+    }
+
+    auto upload_config = config.get("remote_upload_configs")->get_or_null(static_cast<size_t>(monthly_upload_active_config_idx));
+    if (static_cast<Config *>(upload_config) != nullptr) {
+        upload_config->get("last_upload_timestamp_min")->updateUint(rtc.timestamp_minutes());
+        API::writeConfig("charge_tracker/config", &config);
+    }
+}
+
 void ChargeTracker::finish_monthly_upload()
 {
-    monthly_upload_user_idx = -1;
-    monthly_upload_config_count = 0;
+    monthly_upload_next_config_idx = -1;
+    monthly_upload_active_config_idx = -1;
     pending_generation_lock.reset();
     task_scheduler.updateDelay(monthly_upload_task_id, 4_h);
 }
@@ -2638,12 +2629,8 @@ bool ChargeTracker::handle_charge_log_send_packet(PacketType type, NackReason na
         case ChargeLogSendState::RequestSent: {
             if (type == PacketType::Nack) {
                 if (nack_reason == NackReason::AlreadySent) {
-                    logger.printfln("Charge log already sent, updating last_upload_timestamp_min");
-                    if (remote_upload_request && !remote_upload_request->use_format_overrides && remote_upload_request->config_index >= 0) {
-                        int8_t cfg_idx = remote_upload_request->config_index;
-                        config.get("remote_upload_configs")->get(static_cast<uint8_t>(cfg_idx))->get("last_upload_timestamp_min")->updateUint(rtc.timestamp_minutes());
-                        API::writeConfig("charge_tracker/config", &config);
-                    }
+                    logger.printfln("Charge log %s already sent", charge_log_send_ctx.filename.c_str());
+                    mark_monthly_upload_sent();
                     if (remote_upload_request && remote_upload_request->use_format_overrides && remote_upload_request->cookie != 0) {
                         push_upload_result_success(remote_upload_request->cookie);
                     }
@@ -2769,6 +2756,7 @@ bool ChargeTracker::handle_charge_log_send_packet(PacketType type, NackReason na
 
         case ChargeLogSendState::WaitingForFinalAck: {
             if (type == PacketType::Ack) {
+                mark_monthly_upload_sent();
                 charge_log_send_ctx.state = ChargeLogSendState::Done;
                 logger.printfln("Charge log send completed successfully");
                 remote_upload_request.reset();
