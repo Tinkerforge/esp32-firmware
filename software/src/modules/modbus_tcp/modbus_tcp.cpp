@@ -485,14 +485,11 @@ Option<ModbusTCP::TwoRegs> ModbusTCP::getWarpHoldingRegister(uint16_t reg) {
         report_illegal_data_address = false;
 
 #if MODULE_NFC_INJECTION_AVAILABLE()
-        // This is valid since the NFC injection module is only available if the NFC module is available.
-        if (cache->has_feature_nfc) {
-            // The NFC ID is already in network order but will be swapped.
-            for(size_t i = 0; i < 4; ++i) {
-                val.chars[i] = cache->nfc_tag_injection_buffer[(reg - 4000) * 2 + i];
-            }
-            val.u = swapBytes(val.u);
+        // The NFC ID is already in network order but will be swapped.
+        for(size_t i = 0; i < 4; ++i) {
+            val.chars[i] = cache->nfc_tag_injection_buffer[(reg - 4000) * 2 + i];
         }
+        val.u = swapBytes(val.u);
 #endif
     }
 #if MODULE_METERS_AVAILABLE()
@@ -839,42 +836,40 @@ TFModbusTCPExceptionCode ModbusTCP::setWarpHoldingRegisters(uint16_t start_addre
             report_illegal_data_address = false;
 
 #if MODULE_NFC_INJECTION_AVAILABLE()
-            if (cache->has_feature_nfc) {
-                // The NFC ID was already in network order but was swapped above.
-                val.u = swapBytes(val.u);
+            // The NFC ID was already in network order but was swapped above.
+            val.u = swapBytes(val.u);
 
-                for(size_t j = 0; j < 4; ++j) {
-                    cache->nfc_tag_injection_buffer[(reg - 4000) * 2 + j] = val.chars[j];
+            for(size_t j = 0; j < 4; ++j) {
+                cache->nfc_tag_injection_buffer[(reg - 4000) * 2 + j] = val.chars[j];
+            }
+
+            // Inject tag if the tag type register(s) were written, but only if either the lower or both registers were written.
+            if (reg == 4012 && ((i + start_address == 4013) || data_count > 1)) {
+                char buf[NFC_TAG_ID_STRING_LENGTH + 1];
+
+                add_separator(cache->nfc_tag_injection_buffer,
+                                strnlen(cache->nfc_tag_injection_buffer, NFC_TAG_ID_STRING_WITHOUT_SEPARATOR_LENGTH),
+                                buf);
+
+                // Accepts both 0 - 5 and '0' to '5'
+                uint32_t tag_type = cache->nfc_tag_injection_buffer[ARRAY_SIZE(cache->nfc_tag_injection_buffer) - 1] & 0x0F;
+                // Accepts both 0 - 2 and '0' to '2'
+                uint8_t injection_type = cache->nfc_tag_injection_buffer[ARRAY_SIZE(cache->nfc_tag_injection_buffer) - 5] & 0x0F;
+
+                const char *command = "nfc/inject_tag";
+                if (injection_type == 1)
+                    command = "nfc/inject_tag_start";
+                else if (injection_type == 2)
+                    command = "nfc/inject_tag_stop";
+
+                String err = api.callCommand(command, Config::ConfUpdateObject{{
+                        {"tag_type", tag_type},
+                        {"tag_id", CoolString{buf}}
+                    }});
+                if (!err.isEmpty()) {
+                    logger.printfln("Failed to inject tag: %s", err.c_str());
                 }
-
-                // Inject tag if the tag type register(s) were written, but only if either the lower or both registers were written.
-                if (reg == 4012 && ((i + start_address == 4013) || data_count > 1)) {
-                    char buf[NFC_TAG_ID_STRING_LENGTH + 1];
-
-                    add_separator(cache->nfc_tag_injection_buffer,
-                                  strnlen(cache->nfc_tag_injection_buffer, NFC_TAG_ID_STRING_WITHOUT_SEPARATOR_LENGTH),
-                                  buf);
-
-                    // Accepts both 0 - 5 and '0' to '5'
-                    uint32_t tag_type = cache->nfc_tag_injection_buffer[ARRAY_SIZE(cache->nfc_tag_injection_buffer) - 1] & 0x0F;
-                    // Accepts both 0 - 2 and '0' to '2'
-                    uint8_t injection_type = cache->nfc_tag_injection_buffer[ARRAY_SIZE(cache->nfc_tag_injection_buffer) - 5] & 0x0F;
-
-                    const char *command = "nfc/inject_tag";
-                    if (injection_type == 1)
-                        command = "nfc/inject_tag_start";
-                    else if (injection_type == 2)
-                        command = "nfc/inject_tag_stop";
-
-                    String err = api.callCommand(command, Config::ConfUpdateObject{{
-                            {"tag_type", tag_type},
-                            {"tag_id", CoolString{buf}}
-                        }});
-                    if (!err.isEmpty()) {
-                        logger.printfln("Failed to inject tag: %s", err.c_str());
-                    }
-                    memset(cache->nfc_tag_injection_buffer, 0, sizeof(cache->nfc_tag_injection_buffer));
-                }
+                memset(cache->nfc_tag_injection_buffer, 0, sizeof(cache->nfc_tag_injection_buffer));
             }
 #endif
         }
