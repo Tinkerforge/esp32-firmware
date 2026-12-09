@@ -550,7 +550,7 @@ def test_monthly_upload_retries_after_charging(tc: TestContext):
         _assert_no_upload_while_charging(tc)
 
         _wait_for_management_connection(tc, timeout=15)
-        tc.unplug_test_vehicle(testbox, disconnect_timeout=VEHICLE_DISCONNECT_TIMEOUT_S)
+        unplug_test_vehicle(tc, testbox)
         _expect_monthly_upload(tc, file_type=1, timeout=12)
         _receive_file(tc)
         _finish_monthly_upload(tc)
