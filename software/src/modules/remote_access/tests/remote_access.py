@@ -2623,7 +2623,7 @@ def test_service_token_mock_removal_clears_tracking(tc: TestContext) -> None:
 def test_service_token_mock_expiry_removes_monthly_charge_logs(tc: TestContext) -> None:
     """Boot-time service-account expiry removes its monthly settings permanently."""
     tc.require_modules("charge_tracker")
-    tc.set_test_timeout(120)
+    tc.set_test_timeout(150)
     tc.wait_for_clock_synced(timeout=15)
 
     with _mock_service_token_relay(tc) as expected_user, ExitStack() as cleanup:
@@ -2646,6 +2646,7 @@ def test_service_token_mock_expiry_removes_monthly_charge_logs(tc: TestContext) 
         tc.upload_file(config_path, json.dumps(config).encode())
 
         tc.reboot()
+        tc.wait_for_clock_synced()
         tc.wait_for(lambda: tc.assert_eq([], tc.api("remote_access/config")["users"]), timeout=15)
         tc.assert_eq("", _get_service_token_user_uuid(tc))
         tc.assert_eq([], tc.api("charge_tracker/config")["remote_upload_configs"])

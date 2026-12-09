@@ -446,19 +446,14 @@ void RemoteAccess::setup()
     api.restorePersistentConfig("remote_access/config", &config);
     initialized = true;
 
-    if (!get_service_token_user_uuid().isEmpty()) {
-        task_scheduler.scheduleOnce([this] {
-            const uint32_t reg_min = config.get("service_token_timestamp_minutes")->asUint();
-            const uint32_t now_min = rtc.timestamp_minutes();
-            if (reg_min != 0) {
-                const uint32_t deadline_min = reg_min + 24 * 60;
-                if (now_min >= deadline_min) {
-                    schedule_service_token_removal(0_ms);
-                } else {
-                    const uint32_t remaining_min = deadline_min - now_min;
-                    schedule_service_token_removal(millis_t(static_cast<int64_t>(remaining_min * 60 * 1000)));
-                }
-            }
+    const uint32_t reg_min = config.get("service_token_timestamp_minutes")->asUint();
+    if (!get_service_token_user_uuid().isEmpty() && reg_min != 0) {
+        this->service_token_removal_task_id = task_scheduler.scheduleWhenClockSynced([this, reg_min] {
+            this->service_token_removal_task_id = 0;
+
+            const minutes_t deadline = minutes_t{reg_min} + 24_h;
+            const minutes_t now{rtc.timestamp_minutes()};
+            schedule_service_token_removal(std::max(deadline - now, 0_min));
         });
     }
 
