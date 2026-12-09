@@ -497,7 +497,21 @@ static void update_charge_tracking(
             char uid_str[15];
             bool is_local_charger = get_uid_str(target.uid, uid_str);
 
-            auto charge_duration = target.charge_start_tracked != 0_us ? (now - target.charge_start_tracked) : 0_us;
+            auto charge_duration = 0_us;
+
+            if (target.charge_start_tracked == 0_us) {
+                timeval tv;
+                if (rtc.clock_synced(&tv)) {
+                    ChargeStart cs;
+                    if (!charge_tracker.currentlyCharging(is_local_charger ? nullptr : uid_str, &cs)) {
+                        dbg("BUG: charge_tracker_cache for charger %zu (%s) reported charging, but charge_tracker did not", charger_idx, is_local_charger ? "local charger" : uid_str);
+                    } else if (cs.timestamp_minutes != 0) {
+                        charge_duration = seconds_t{tv.tv_sec} - minutes_t{cs.timestamp_minutes * 60};
+                    }
+                }
+            } else {
+                charge_duration = now - target.charge_start_tracked;
+            }
 
             charge_tracker.endCharge(
                 charge_duration.to<seconds_t>().as<uint32_t>(),
