@@ -2079,7 +2079,7 @@ void ChargeTracker::register_urls()
             pending_generation_lock = std::move(lock);
 
             // Switch to fast polling while upload is in progress
-            task_scheduler.updateDelay(monthly_upload_task_id, 1_s);
+            task_scheduler.updateCurrentTaskDelay(1_s);
 
             monthly_upload_next_config_idx = 0;
             start_next_monthly_upload();
