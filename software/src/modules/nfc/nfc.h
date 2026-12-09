@@ -22,6 +22,7 @@
 #include "module.h"
 #include "config.h"
 #include "bindings/bricklet_nfc.h"
+#include "modules/cm_networking/generated/cm_auth_type.enum.h"
 
 #include "generated/module_available.h"
 
@@ -65,6 +66,9 @@ public:
         uint8_t id_bytes[NFC_TAG_ID_LENGTH];
     };
 
+    static tag_t parse_tag(uint8_t type, const String &id);
+    static String normalize_tag_id(Config::Wrap tag_id);
+
     struct tag_info_t {
         millis_t last_seen_at_ms; // Absolute uptime
         uint32_t last_seen;       // Relative before now
@@ -82,6 +86,7 @@ public:
         int8_t charger_index;
     };
 
+    void tag_seen(const tag_t *tag, CMAuthType auth_type, int action);
     void local_tag_seen(const tag_t *tag);
     void remote_tag_seen(uint8_t tag_type, const uint8_t *tag_id, uint8_t tag_id_length, int8_t charger_index);
 
@@ -98,7 +103,6 @@ private:
     Config config_authorized_tags_prototype;
     ConfigRoot config;
 
-    ConfigRoot inject_tag;
     Config auth_info;
 
     tag_info_t *seen_tags = nullptr;
@@ -115,9 +119,6 @@ private:
 
     void setup_auth_tags();
     bool setup_seen_tags();
-
-    void tag_injected(int action);
-    void tag_seen(const tag_t *tag, int injection_action);
 };
 
 #include "options_end.h"

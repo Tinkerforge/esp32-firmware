@@ -123,7 +123,7 @@ def add_test_user(tc: TestContext, cleanup: ExitStack) -> int:
 
 
 def test_history_keeps_three_newest_authorization_events(tc: TestContext) -> None:
-    tc.require_modules('nfc')
+    tc.require_modules('nfc_injection')
     tc.assert_eq(IEC_STATE_A, tc.api(IEC_STATE))
     scans = [scan_test_tag(tc) for _ in range(HISTORY_LENGTH + 1)]
 
@@ -131,7 +131,7 @@ def test_history_keeps_three_newest_authorization_events(tc: TestContext) -> Non
 
 
 def test_nfc_charge_actions(tc: TestContext) -> None:
-    tc.require_modules('nfc')
+    tc.require_modules('nfc_injection')
     with ExitStack() as cleanup, charge_testbox(tc) as testbox:
         user_id = add_test_user(tc, cleanup)
         tags = [new_test_tag() for _ in range(4)]

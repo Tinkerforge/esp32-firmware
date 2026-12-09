@@ -10,9 +10,7 @@ INJECT_TAG_PATH = "nfc/inject_tag"
 SEEN_TAGS_PATH = "nfc/seen_tags"
 
 def suite_setup(tc: TestContext):
-    features = tc.api("info/modules")
-    if "evse_common" not in features:
-        tc.skip("evse_common not available. FIXME: Move tag injection API into its own module.")
+    tc.require_modules("nfc_injection")
 
 def test_inject_tags(tc: TestContext):
     id0 = [random.randint(0, 255) for _ in range(7)]

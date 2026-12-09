@@ -1080,6 +1080,7 @@ static const ConfigMigration migrations[] = {
         #endif
         // Changes
         // - Default charge mode was removed. Migrate automation rule actions that reference it.
+        // - Energy Managers no longer support the NFC tag injection action.
         [](){
             uint8_t default_charge_mode = 0 /*ConfigChargeMode::Fast*/; // the old default's default was fast.
 
@@ -1095,7 +1096,22 @@ static const ConfigMigration migrations[] = {
             {
                 DynamicJsonDocument cfg{16384};
                 if (read_config_file("automation/config", cfg)) {
-                    for (JsonVariant task : cfg["tasks"].as<JsonArray>()) {
+                    JsonArray tasks = cfg["tasks"].as<JsonArray>();
+#if OPTIONS_PRODUCT_ID_IS_ENERGY_MANAGER() || OPTIONS_PRODUCT_ID_IS_ENERGY_MANAGER_V2() || OPTIONS_PRODUCT_ID_IS_SMART_ENERGY_BROKER()
+                    size_t removed = 0;
+                    for (size_t i = tasks.size(); i-- > 0;) {
+                        if (tasks[i]["action"][0] == 7 /*AutomationActionID::NFCInjectTag*/) {
+                            tasks.remove(i);
+                            ++removed;
+                        }
+                    }
+
+                    if (removed > 0) {
+                        logger.printfln("Removed %zu automation rule(s) that inject NFC tags", removed);
+                    }
+#endif
+
+                    for (JsonVariant task : tasks) {
                         if (task["action"][0] != 12 /*AutomationActionID::PMChargeModeSwitch*/)
                             continue;
                         if (task["action"][1]["mode"] != 4 /*ConfigChargeMode::Default*/)

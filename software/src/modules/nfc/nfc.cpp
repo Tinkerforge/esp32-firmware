@@ -80,16 +80,38 @@ static uint8_t hex_digit_to_byte(char digit)
     return 0xFF;
 }
 
-static uint8_t string_to_id(uint8_t buf[NFC_TAG_ID_LENGTH], const char *str, size_t str_len = std::numeric_limits<size_t>::max()) {
-    if (str_len == std::numeric_limits<size_t>::max())
-        str_len = strnlen(str, NFC_TAG_ID_STRING_LENGTH);
+NFC::tag_t NFC::parse_tag(uint8_t type, const String &id)
+{
+    tag_t tag{};
+    tag.type = type;
+    tag.id_length = static_cast<uint8_t>(std::min<size_t>((id.length() + 1) / 3, NFC_TAG_ID_LENGTH));
 
-    const uint8_t bytes = static_cast<uint8_t>((str_len + 1) / 3);
-
-    for (uint8_t b = 0; b < bytes; ++b) {
-        buf[b] = hex_digit_to_byte(str[b * 3]) << 4 | hex_digit_to_byte(str[b * 3 + 1]);
+    const char *str = id.c_str();
+    for (uint8_t b = 0; b < tag.id_length; ++b) {
+        tag.id_bytes[b] = hex_digit_to_byte(str[b * 3]) << 4 | hex_digit_to_byte(str[b * 3 + 1]);
     }
-    return bytes;
+    return tag;
+}
+
+String NFC::normalize_tag_id(Config::Wrap tag_id)
+{
+    String id = tag_id->asString();
+    id.toUpperCase();
+    tag_id->updateString(id);
+
+    if (id.length() != 0 && id.length() % 3 != 2)
+        return "Tag ID has unexpected length. Expected format is uppercase hex bytes separated by colons. For example \"01:23:AB:3D\".";
+
+    for (size_t i = 0; i < id.length(); ++i) {
+        char c = id.charAt(i);
+        if ((i % 3 != 2) && ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F')))
+            continue;
+        if (i % 3 == 2 && c == ':')
+            continue;
+        return "Tag ID contains unexpected character. Expected format is uppercase hex bytes separated by colons. For example \"01:23:AB:3D\".";
+    }
+
+    return "";
 }
 
 void NFC::pre_setup()
@@ -124,23 +146,10 @@ void NFC::pre_setup()
         Config *tags = static_cast<Config *>(cfg.get("authorized_tags"));
         auto tags_count = tags->count();
 
-        // Check tag_id format
         for (size_t tag = 0; tag < tags_count; ++tag) {
-            String id_copy = tags->get(tag)->get("tag_id")->asString();
-            id_copy.toUpperCase();
-            tags->get(tag)->get("tag_id")->updateString(id_copy);
-
-            if (id_copy.length() != 0 && id_copy.length() % 3 != 2)
-                return "Tag ID has unexpected length. Expected format is uppercase hex bytes separated by colons. For example \"01:23:AB:3D\".";
-
-            for (size_t i = 0; i < id_copy.length(); ++i) {
-                char c = id_copy.charAt(i);
-                if ((i % 3 != 2) && ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F')))
-                    continue;
-                if (i % 3 == 2 && c == ':')
-                    continue;
-                return "Tag ID contains unexpected character. Expected format is uppercase hex bytes separated by colons. For example \"01:23:AB:3D\".";
-            }
+            String error = normalize_tag_id(tags->get(tag)->get("tag_id"));
+            if (!error.isEmpty())
+                return error;
         }
 
         // Add more validation above this block!
@@ -190,29 +199,6 @@ void NFC::pre_setup()
         return "";
     }};
 
-    inject_tag = ConfigRoot{Config::Object({
-        {"tag_type", Config::Uint8(0, 6)},
-        {"tag_id", Config::Str("", 0, NFC_TAG_ID_STRING_LENGTH)}
-    }), [this](Config &cfg, ConfigSource source) -> String {
-        String id_copy = cfg.get("tag_id")->asString();
-        id_copy.toUpperCase();
-        cfg.get("tag_id")->updateString(id_copy);
-
-        if (id_copy.length() != 0 && id_copy.length() % 3 != 2)
-            return "Tag ID has unexpected length. Expected format is uppercase hex bytes separated by colons. For example \"01:23:AB:3D\".";
-
-        for (size_t i = 0; i < id_copy.length(); ++i) {
-            char c = id_copy.charAt(i);
-            if ((i % 3 != 2) && ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F')))
-                continue;
-            if (i % 3 == 2 && c == ':')
-                continue;
-            return "Tag ID contains unexpected character. Expected format is uppercase hex bytes separated by colons. For example \"01:23:AB:3D\".";
-        }
-
-        return "";
-    }};
-
 #if MODULE_AUTOMATION_AVAILABLE()
     automation.register_trigger(
         AutomationTriggerID::NFC,
@@ -222,20 +208,6 @@ void NFC::pre_setup()
             // Index into the charge manager's charger list, or -1 to match tags seen by any charger.
             {"charger", Config::Int8(-1)}
         })
-    );
-
-    automation.register_action(
-        AutomationActionID::NFCInjectTag,
-        Config::Object({
-            {"tag_type", Config::Uint8(0, 6)},
-            {"tag_id", Config::Str("", 0, NFC_TAG_ID_STRING_LENGTH)},
-            {"action", Config::Uint8(0, 2)}
-        }),
-        [this](const Config *cfg) {
-            inject_tag.get("tag_type")->updateUint(cfg->get("tag_type")->asUint8());
-            inject_tag.get("tag_id")->updateString(cfg->get("tag_id")->asString());
-            tag_injected(cfg->get("action")->asUint8());
-        }
     );
 #endif
 
@@ -322,11 +294,8 @@ void NFC::setup_auth_tags()
         const auto tag = auth_tags_cfg->get(i);
         auth_tag_t *auth_tag = auth_tags.get() + i;
 
-        auth_tag->tag.type = tag->get("tag_type")->asUint8();
+        auth_tag->tag      = parse_tag(tag->get("tag_type")->asUint8(), tag->get("tag_id")->asString());
         auth_tag->user_id  = tag->get("user_id" )->asUint8();
-
-        const String &id = tag->get("tag_id")->asString();
-        auth_tag->tag.id_length = string_to_id(auth_tag->tag.id_bytes, id.c_str(), id.length());
     }
 }
 
@@ -344,20 +313,6 @@ void NFC::register_urls()
     api.addState("nfc/seen_tags_at", &seen_tags_at_state, {}, {"tag_id"});
 
     api.addPersistentConfig("nfc/config", &config, {}, {"tag_id"});
-
-#if MODULE_EVSE_COMMON_AVAILABLE()
-    api.addCommand("nfc/inject_tag", &inject_tag, {"tag_id"}, [this](Language /*language*/, String &/*errmsg*/) {
-        tag_injected(TRIGGER_CHARGE_ANY);
-    }, true);
-
-    api.addCommand("nfc/inject_tag_start", &inject_tag, {"tag_id"}, [this](Language /*language*/, String &/*errmsg*/) {
-        tag_injected(TRIGGER_CHARGE_START);
-    }, true);
-
-    api.addCommand("nfc/inject_tag_stop", &inject_tag, {"tag_id"}, [this](Language /*language*/, String &/*errmsg*/) {
-        tag_injected(TRIGGER_CHARGE_STOP);
-    }, true);
-#endif
 }
 
 bool NFC::setup_seen_tags()
@@ -437,18 +392,6 @@ bool NFC::get_last_tag_seen(tag_info_t *info, char id_with_separator[NFC_TAG_ID_
     return true;
 }
 
-void NFC::tag_injected(int action)
-{
-    tag_t tag;
-
-    tag.type = inject_tag.get("tag_type")->asUint8();
-
-    const String &tag_id_str = inject_tag.get("tag_id")->asString();
-    tag.id_length = string_to_id(tag.id_bytes, tag_id_str.c_str(), tag_id_str.length());
-
-    tag_seen(&tag, action);
-}
-
 void NFC::local_tag_seen(const tag_t *tag)
 {
     if (tag->type == 4 && tag->id_length == 4) {
@@ -458,10 +401,10 @@ void NFC::local_tag_seen(const tag_t *tag)
         return;
     }
 
-    tag_seen(tag, -1);
+    tag_seen(tag, CMAuthType::NFC, TRIGGER_CHARGE_ANY);
 }
 
-void NFC::tag_seen(const tag_t *new_tag, int injection_action)
+void NFC::tag_seen(const tag_t *new_tag, CMAuthType auth_type, int action)
 {
     if (seen_tags == nullptr && !setup_seen_tags()) {
         return;
@@ -574,16 +517,13 @@ void NFC::tag_seen(const tag_t *new_tag, int injection_action)
         charge_authorization.notify_auth(
             user_id,
             seen_at,
-            injection_action >= 0 ? CMAuthType::InjectedNFC : CMAuthType::NFC,
-#if MODULE_EVSE_COMMON_AVAILABLE()
-            injection_action >= 0 ? injection_action : TRIGGER_CHARGE_ANY,
-#else
-            0,
-#endif
+            auth_type,
+            action,
             auth_info.value);
     }
 #else
-    (void)injection_action;
+    (void)auth_type;
+    (void)action;
 #endif
 }
 

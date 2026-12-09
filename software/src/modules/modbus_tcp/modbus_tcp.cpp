@@ -484,8 +484,9 @@ Option<ModbusTCP::TwoRegs> ModbusTCP::getWarpHoldingRegister(uint16_t reg) {
     if (reg >= 4000 && reg < 4014) {
         report_illegal_data_address = false;
 
-#if MODULE_NFC_AVAILABLE()
-        if (cache->has_feature_nfc) {;
+#if MODULE_NFC_INJECTION_AVAILABLE()
+        // This is valid since the NFC injection module is only available if the NFC module is available.
+        if (cache->has_feature_nfc) {
             // The NFC ID is already in network order but will be swapped.
             for(size_t i = 0; i < 4; ++i) {
                 val.chars[i] = cache->nfc_tag_injection_buffer[(reg - 4000) * 2 + i];
@@ -837,7 +838,7 @@ TFModbusTCPExceptionCode ModbusTCP::setWarpHoldingRegisters(uint16_t start_addre
         if (reg >= 4000 && reg < 4014) {
             report_illegal_data_address = false;
 
-#if MODULE_NFC_AVAILABLE()
+#if MODULE_NFC_INJECTION_AVAILABLE()
             if (cache->has_feature_nfc) {
                 // The NFC ID was already in network order but was swapped above.
                 val.u = swapBytes(val.u);

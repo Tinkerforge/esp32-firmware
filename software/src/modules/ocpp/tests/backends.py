@@ -11,6 +11,7 @@ import time
 from software.src.modules.ocpp.tests._common import *
 
 def suite_setup(tc: TestContext):
+    tc.require_modules('nfc_injection')
     tc.restore_before_suite_teardown('evse/ocpp_enabled')
     tc.restore_before_suite_teardown('ocpp/config')
 

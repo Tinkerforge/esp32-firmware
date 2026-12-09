@@ -20,7 +20,7 @@ WAIT_TIMEOUT_S = 30
 
 
 def suite_setup(tc: TestContext) -> None:
-    tc.require_modules('nfc', 'evse_common')
+    tc.require_modules('nfc')
 
 
 def wait_for_tag(tc: TestContext, tag_id: str, tag_type: int, *, after: int = 0) -> int:
@@ -46,6 +46,7 @@ def injected_tag_auth_timestamps(tc: TestContext, tag_id: str) -> list[int]:
 
 
 def test_reinjecting_latest_tag_refreshes_timestamp(tc: TestContext) -> None:
+    tc.require_modules('nfc_injection')
     tag_id = random_nfc_tag_id()
     seen_at = inject_tag(tc, tag_id)
 
@@ -57,7 +58,7 @@ def test_reinjecting_latest_tag_refreshes_timestamp(tc: TestContext) -> None:
 
 
 def test_rapid_rescan_refreshes_history_without_a_new_auth_event(tc: TestContext) -> None:
-    tc.require_modules('charge_authorization', 'cm_networking')
+    tc.require_modules('charge_authorization', 'cm_networking', 'nfc_injection')
 
     tag_id = random_nfc_tag_id()
     first_seen_at = inject_tag(tc, tag_id)
@@ -74,6 +75,7 @@ def test_rapid_rescan_refreshes_history_without_a_new_auth_event(tc: TestContext
 
 
 def test_reinjecting_older_tag_moves_it_to_front(tc: TestContext) -> None:
+    tc.require_modules('nfc_injection')
     first_id = random_nfc_tag_id()
     second_id = random_nfc_tag_id()
 
@@ -87,6 +89,7 @@ def test_reinjecting_older_tag_moves_it_to_front(tc: TestContext) -> None:
 
 
 def test_same_uid_with_different_tag_types_has_separate_history_entries(tc: TestContext) -> None:
+    tc.require_modules('nfc_injection')
     tag_id = random_nfc_tag_id()
     inject_tag(tc, tag_id, tag_type=BrickletNFC.TAG_TYPE_TYPE2)
     inject_tag(tc, tag_id, tag_type=BrickletNFC.TAG_TYPE_TYPE4)
@@ -97,6 +100,7 @@ def test_same_uid_with_different_tag_types_has_separate_history_entries(tc: Test
 
 
 def test_history_keeps_only_the_nine_most_recent_tags(tc: TestContext) -> None:
+    tc.require_modules('nfc_injection')
     tag_ids = [random_nfc_tag_id() for _ in range(10)]
     for tag_id in tag_ids:
         inject_tag(tc, tag_id)
@@ -107,6 +111,7 @@ def test_history_keeps_only_the_nine_most_recent_tags(tc: TestContext) -> None:
 
 
 def test_malformed_tag_ids_are_rejected(tc: TestContext) -> None:
+    tc.require_modules('nfc_injection')
     original_history = tc.api('nfc/seen_tags_at')
     for tag_id in ('04:A', '04-A1', '04:G1'):
         try:
@@ -120,6 +125,7 @@ def test_malformed_tag_ids_are_rejected(tc: TestContext) -> None:
 
 
 def test_empty_tag_id_is_ignored(tc: TestContext) -> None:
+    tc.require_modules('nfc_injection')
     inject_tag(tc, random_nfc_tag_id())
     original_history = tc.api('nfc/seen_tags_at')
 

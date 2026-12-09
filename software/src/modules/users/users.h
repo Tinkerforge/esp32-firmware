@@ -42,6 +42,10 @@
 
 #define USERNAME_FILE "/users/all_usernames"
 
+#define TRIGGER_CHARGE_ANY 0
+#define TRIGGER_CHARGE_START 1
+#define TRIGGER_CHARGE_STOP 2
+
 class Users final : public IModule
 {
 public:
@@ -55,9 +59,6 @@ public:
     bool is_user_configured(uint8_t user_id);
 
 #if MODULE_EVSE_COMMON_AVAILABLE()
-    #define TRIGGER_CHARGE_ANY 0
-    #define TRIGGER_CHARGE_START 1
-    #define TRIGGER_CHARGE_STOP 2
     bool trigger_charge_action(uint8_t user_id, CMAuthType auth_method, const Config::ConfVariant &auth_info, int action, micros_t deadtime_post_stop, micros_t deadtime_post_start);
 #endif
 

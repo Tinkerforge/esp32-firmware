@@ -117,7 +117,7 @@ export class EVSEStatus extends Component<{}, EVSEStatusState> {
         API.save('evse/global_current', {"current": current}, () => __("evse.script.set_charging_current_failed"));
     }
 
-//#if MODULE_NFC_AVAILABLE
+//#if MODULE_NFC_INJECTION_AVAILABLE
     get_nfc_tag_list() {
         // We only care about tags that are mapped to a user
         const users = API.get("users/config").users;
@@ -152,7 +152,7 @@ export class EVSEStatus extends Component<{}, EVSEStatusState> {
 
         let theoretical_max = Math.min(state.slots[0].max_current, state.slots[1].max_current);
 
-//#if MODULE_NFC_AVAILABLE
+//#if MODULE_NFC_INJECTION_AVAILABLE
         let nfc_tag_list = this.get_nfc_tag_list();
         let nfc_start_button = <Dropdown>
                 <Dropdown.Toggle variant="primary"
@@ -214,7 +214,7 @@ export class EVSEStatus extends Component<{}, EVSEStatusState> {
                 <FormRow label={__("evse.status.charge_control")}>
                     <div class="row g-2">
                         <div class="col">
-{/*#if MODULE_NFC_AVAILABLE*/}
+{/*#if MODULE_NFC_INJECTION_AVAILABLE*/}
                         {state.slots[6].active ? nfc_start_button : evse_start_button}
 {/*#else*/}
                         {evse_start_button}
@@ -224,7 +224,7 @@ export class EVSEStatus extends Component<{}, EVSEStatusState> {
                             className="w-100"
                             disabled={!(state.state.charger_state == 2 || state.state.charger_state == 3 || (state.state.iec61851_state == 1 && state.slots[4].max_current != 0))}
                             onClick={() => {
-{/*#if MODULE_NFC_AVAILABLE*/}
+{/*#if MODULE_NFC_INJECTION_AVAILABLE*/}
 {/*#if MODULE_CHARGE_TRACKER_AVAILABLE*/}
                                 let cc = API.get("charge_tracker/current_charge")
                                 if (cc.authorization_type == 2 || cc.authorization_type == 3)

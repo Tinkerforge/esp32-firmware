@@ -421,6 +421,7 @@ def test_warp_nfc(tc: TestContext):
     with modbus_session(
         tc, RegisterTable.WARP,
         required_features=('evse', 'nfc'),
+        required_modules=('nfc_injection',),
         writes_enabled=True,
         send_illegal_data_address=True,
     ) as session:
@@ -962,7 +963,7 @@ def test_warp_nfc_charge_actions(tc: TestContext):
     with modbus_session(
         tc, RegisterTable.WARP,
         required_features=('evse', 'nfc'),
-        required_modules=('charge_authorization', 'charge_tracker', 'users'),
+        required_modules=('charge_authorization', 'charge_tracker', 'nfc_injection', 'users'),
         testbox=testbox,
         writes_enabled=True,
     ) as session:
