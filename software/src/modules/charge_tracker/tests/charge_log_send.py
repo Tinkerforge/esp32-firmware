@@ -558,7 +558,26 @@ def _assert_no_upload_while_charging(tc: TestContext):
 
 def test_monthly_upload_retries_after_charging(tc: TestContext):
     tc.set_test_timeout(180)
+
+    tc.restore_before_teardown('rtc/config')
+    tc.api('rtc/config/auto_sync', False)
+
+    if 'ntp' in tc.api('info/modules'):
+        tc.restore_before_teardown('ntp/config')
+        tc.api('ntp/config/enable', False)
+
+    tc.api('rtc/time_update', {
+        "year": 2026,
+        "month": 11,
+        "day": 29,
+        "hour": 23,
+        "minute": 0,
+        "second": 0,
+        "weekday": 0
+    })
+
     with _tracked_test_charge(tc) as testbox:
+        tc.api('ntp/config/enable', True)
         _boot_with_monthly_upload(tc, file_type=FileType.CSV)
         tc.wait_for_clock_synced(timeout=15)
         first = _wait_for_monthly_run(tc, 0, timeout=20)
