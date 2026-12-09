@@ -36,6 +36,9 @@ let x = {
                 <>The firmware file was <strong>not</strong> published by <span class="text-success">{expected_publisher}</span>
                 {actual_publisher == null ? <> and is <strong>not</strong> to be trusted</> : <>, but supposedly by <span class="text-danger">{actual_publisher}</span> instead</>}!
                 The publisher <span class="text-success">{expected_publisher}</span> does <strong>not</strong> warrant the security and functionality of this unknown firmware!</>/*NF*/,
+            "key_protection_missing_title": "Firmware without key protection",
+            "key_protection_missing_body": <>The firmware file is older than the protection of the device keys.</>,
+            "erases_keys_warning": <><strong>The device keys are erased permanently before this firmware is installed. They can not be restored. Without them charging via ISO 15118-20 with a certificate is no longer possible.</strong></>,
             "abort_update": "Abort",
             "confirm_override": "Install firmware anyway",
             "check_for_update": "Check for update",
@@ -90,6 +93,7 @@ let x = {
             "install_state_29": "Signature info in firmware file is corrupted (checksum error)",
             "install_state_30": "Application in firmware file is corrupted (checksum error)",
             "install_state_31": "Secure Boot signature generation failed",
+            "install_state_32": "Firmware is older than the protection of the device keys. It can only be installed as a firmware file",
             "build_time": /*SFN*/(build_time: string) => `created ${build_time}`/*NF*/,
             "publisher": /*SFN*/(publisher: string) => `by ${publisher}`/*NF*/,
             "install_failed": "Install failed"

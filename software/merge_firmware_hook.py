@@ -84,7 +84,7 @@ def write_firmware_info():
     # 7121CE12F0126E
     # tink er for ge
     buf[0:7] = bytes.fromhex("7121CE12F0126E")  # magic
-    buf[7] = 0x04  # firmware info version, note: a new version has to be backwards compatible
+    buf[7] = 0x05  # firmware info version, note: a new version has to be backwards compatible
     firmware_info_product_name_bytes = firmware_info_product_name.encode("utf-8")  # max 60 bytes
 
     if len(firmware_info_product_name_bytes) > 60:
@@ -110,6 +110,7 @@ def write_firmware_info():
     buf[77 + len(firmware_info_product_id_bytes):137] = bytes(60 - len(firmware_info_product_id_bytes))
     buf[137] = 0x00  # 0 byte to make sure string is terminated
     buf[138:170] = hashlib.sha256(padded_application_bytes).digest()  # since firmware info version 4
+    buf[170] = metadata['options'].get('firmware_update_key_protection_version', 0)  # since firmware info version 5
     buf[4092:4096] = crc32(buf[0:4092]).to_bytes(4, byteorder='little')
 
     pathlib.Path(env.subst(f'$BUILD_DIR{os.sep}firmware_info.bin')).write_bytes(buf)

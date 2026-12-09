@@ -383,6 +383,13 @@ static void install_state_to_json_error(InstallState state, TFJsonSerializer *js
     json_ptr->end();
 }
 
+bool FirmwareUpdate::firmware_protects_keys() const
+{
+    return firmware_info.block_found
+        && firmware_info.block.version >= 5
+        && static_cast<int>(firmware_info.block.key_protection_version) >= OPTIONS_FIRMWARE_UPDATE_KEY_PROTECTION_VERSION();
+}
+
 #if signature_sodium_public_key_length != 0
 
 InstallState FirmwareUpdate::check_signature_info()
@@ -671,6 +678,9 @@ InstallState FirmwareUpdate::handle_firmware_chunk(size_t chunk_offset, uint8_t 
 
                 json_ptr->addMemberString("expected_publisher", signature_publisher);
                 json_ptr->addMemberNumber("cookie", signature_override_cookie);
+#if MODULE_KEY_STORE_AVAILABLE()
+                json_ptr->addMemberBoolean("erases_keys", key_store.has_protected_key());
+#endif
                 json_ptr->endObject();
                 json_ptr->end();
             }
@@ -680,6 +690,30 @@ InstallState FirmwareUpdate::handle_firmware_chunk(size_t chunk_offset, uint8_t 
         }
 
         logger.printfln("Update signature is valid, published by %s", signature_info.block.publisher);
+
+#if MODULE_KEY_STORE_AVAILABLE()
+        // A firmware that is older than the key protection would hand out the keys
+        // to any firmware that is installed after it. It needs the same override.
+        if (key_store.has_protected_key() && !firmware_protects_keys()) {
+            signature_override_cookie = esp_random();
+
+            if (signature_override_cookie == 0) {
+                signature_override_cookie = 1;
+            }
+
+            if (json_ptr != nullptr) {
+                json_ptr->addObject();
+                json_ptr->addMemberNumber("error", static_cast<uint8_t>(InstallState::KeyProtectionMissing));
+                json_ptr->addMemberNumber("cookie", signature_override_cookie);
+                json_ptr->addMemberBoolean("erases_keys", true);
+                json_ptr->endObject();
+                json_ptr->end();
+            }
+
+            logger.printfln("Update does not protect keys");
+            return InstallState::KeyProtectionMissing;
+        }
+#endif
 #endif
 
 #ifdef CONFIG_SECURE_BOOT
@@ -746,6 +780,14 @@ static void boot_other_partition(const char *other_partition_label, String &errm
         errmsg = string_printf<48>("Other partition not found: %s", other_partition_label);
         return;
     }
+
+#if MODULE_KEY_STORE_AVAILABLE()
+    // Nothing is known about the firmware in the other partition.
+    if (key_store.has_protected_key()) {
+        errmsg = "Not possible while a protected key is stored";
+        return;
+    }
+#endif
 
     esp_err_t err = esp_ota_set_boot_partition(other_partition);
 
@@ -909,6 +951,14 @@ void FirmwareUpdate::register_urls()
         logger.printfln("Overriding failed signature verification");
 
         signature_override_cookie = 0;
+
+#if MODULE_KEY_STORE_AVAILABLE()
+        if (!key_store.erase_protected_keys()) {
+            Update.abort();
+            errmsg = "Could not erase protected keys";
+            return;
+        }
+#endif
 
 #ifdef CONFIG_SECURE_BOOT
         if (!sbv2_sign_app(nullptr, 0)) {

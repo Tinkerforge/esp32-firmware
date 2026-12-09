@@ -227,12 +227,16 @@ export class FirmwareUpdate extends Component<FirmwareUpdateProps, FirmwareUpdat
                                 try {
                                     let response = JSON.parse(error.responseText);
 
-                                    if (response.error == InstallState.SignatureVerifyFailed) {
+                                    if (response.error == InstallState.SignatureVerifyFailed || response.error == InstallState.KeyProtectionMissing) {
                                         const modal = util.async_modal_ref.current;
+                                        const key_protection_missing = response.error == InstallState.KeyProtectionMissing;
 
                                         if (await modal.show({
-                                                title: () => __("firmware_update.content.signature_verify_failed_title"),
-                                                body: () => __("firmware_update.content.signature_verify_failed_body")(response.actual_publisher, response.expected_publisher),
+                                                title: () => key_protection_missing ? __("firmware_update.content.key_protection_missing_title") : __("firmware_update.content.signature_verify_failed_title"),
+                                                body: () => <>
+                                                    {key_protection_missing ? __("firmware_update.content.key_protection_missing_body") : __("firmware_update.content.signature_verify_failed_body")(response.actual_publisher, response.expected_publisher)}
+                                                    {response.erases_keys ? <div class="mt-3">{__("firmware_update.content.erases_keys_warning")}</div> : undefined}
+                                                </>,
                                                 no_text: () => __("firmware_update.content.abort_update"),
                                                 yes_text: () => __("firmware_update.content.confirm_override"),
                                                 no_variant: "secondary",
