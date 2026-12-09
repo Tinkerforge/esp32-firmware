@@ -1102,11 +1102,16 @@ void RemoteAccess::schedule_service_token_removal(millis_t delay)
 }
 
 
-std::optional<uint8_t> RemoteAccess::get_service_token_user_id() const
+const String &RemoteAccess::get_service_token_user_uuid() const
 {
-    const auto &uuid = config.get("service_token_user_uuid")->asString();
+    return config.get("service_token_user_uuid")->asString();
+}
+
+Option<uint8_t> RemoteAccess::get_service_token_user_id() const
+{
+    const String &uuid = get_service_token_user_uuid();
     if (uuid.isEmpty()) {
-        return std::nullopt;
+        return {};
     }
 
     for (const auto &user : config.get("users")) {
@@ -1114,7 +1119,7 @@ std::optional<uint8_t> RemoteAccess::get_service_token_user_id() const
             return user.get("id")->asUint8();
         }
     }
-    return std::nullopt;
+    return {};
 }
 
 void RemoteAccess::remove_service_token_user()
