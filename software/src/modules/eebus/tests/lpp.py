@@ -9,10 +9,9 @@
 #
 # Every test starts with a connected and bound Energy Guard that controls the device without a limit
 # ("unlimited/controlled"), with the failsafe values BASE_FAILSAFE and, if §9 EEG is available, with §9 EEG configured
-# as P9_EEG_CONFIG and two automation rules (§9 EEG limited / not limited -> print) that did not fire yet, see setup().
+# as in p9_eeg_config() and two automation rules (§9 EEG limited / not limited -> print) that did not fire yet, see setup().
 
 import time
-from urllib.error import HTTPError
 
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
@@ -22,9 +21,6 @@ from software.src.modules.eebus.tests._eebus_peer import (
     EebusPeer, LppEnergyGuard, energy_guard_layout, as_list,
 )
 from software.src.modules.eebus.generated.loadcontrol_state_enum import LoadcontrolState
-from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
-from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
-from software.src.modules.p9_eeg.generated.p9_eeg_source_enum import P9EegSource
 
 RULE_LIMITED = 0
 RULE_NOT_LIMITED = 1
@@ -38,15 +34,6 @@ removed_peers: list[dict] = []
 original_failsafe: tuple[int, int] | None = None  # (power W, duration s), restored after the suite, as they are persistent
 original_automation_config: dict | None = None
 original_p9_eeg_config: dict | None = None
-
-# 10 kW inverter with the levels 0 %, 30 % and 100 %. Limits from 3000 W to 9999 W lead to 30 %.
-P9_EEG_CONFIG = {
-    "enable": True,
-    "source": P9EegSource.EEBUS,
-    "inverter_power_w": 10000,
-    "relays": [30, 0],
-    "default_level_pct": 100,
-}
 
 
 def lpp_state(tc: TestContext) -> dict:
@@ -75,13 +62,26 @@ def require_p9_eeg(tc: TestContext):
 
 
 def p9_eeg_config(**changes) -> dict:
-    config = {**P9_EEG_CONFIG, **changes}
+    from software.src.modules.p9_eeg.generated.p9_eeg_source_enum import P9EegSource
+
+    # 10 kW inverter with the levels 0 %, 30 % and 100 %. Limits from 3000 W to 9999 W lead to 30 %.
+    config = {
+        "enable": True,
+        "source": P9EegSource.EEBUS,
+        "inverter_power_w": 10000,
+        "relays": [30, 0],
+        "default_level_pct": 100,
+        **changes,
+    }
     config["relays"] = config["relays"][:len(original_p9_eeg_config["relays"])]
     return config
 
 
 def set_rules(tc: TestContext):
     """Two fresh rules that did not fire yet: §9 EEG limited -> print, not limited -> print."""
+    from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+    from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
+
     tc.api("automation/config_update", {"tasks": []})
     tc.wait_for(lambda: tc.assert_eq([], get_last_run(tc)))
     tc.api("automation/config_update", {"tasks": [
@@ -139,17 +139,14 @@ def suite_setup(tc: TestContext):
     global removed_peers, original_failsafe, original_automation_config, original_p9_eeg_config
     tc.set_test_timeout(120)
 
-    tc.require_modules('eebus')
+    modules = tc.require_modules('eebus', 'automation')
     enable_eebus(tc)
     if "lpp" not in tc.api("eebus/usecases"):
         tc.skip("LPP not available on this device")
     state = lpp_state(tc)
     original_failsafe = (state["failsafe_limit_power_w"], state["failsafe_limit_duration_s"])
     original_automation_config = tc.api("automation/config")
-    try:
-        original_p9_eeg_config = tc.api("p9_eeg/config")
-    except HTTPError:
-        original_p9_eeg_config = None
+    original_p9_eeg_config = tc.api("p9_eeg/config") if modules.get('p9_eeg') else None
     removed_peers = isolate_eebus_peers(tc)
 
 
@@ -283,6 +280,8 @@ def test_constraints(tc: TestContext):
 
 def test_trigger_registered_and_enabled(tc: TestContext):
     require_p9_eeg(tc)
+    from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+
     state = tc.api("automation/state")
     tc.assert_true(AutomationTriggerID.P9_EEG in state["registered_triggers"])
     tc.assert_true(AutomationTriggerID.P9_EEG in state["enabled_triggers"])
@@ -326,6 +325,8 @@ def test_trigger_disable_and_enable_eebus(tc: TestContext):
     """Disabling EEBUS while limited fires "not limited", as §9 EEG uses its default level of 100 %.
     Enabling EEBUS fires "limited" again, as "init" uses the failsafe limit BASE_FAILSAFE."""
     require_p9_eeg(tc)
+    from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+
     expect_ack(tc, lpp.write_limit(-3000, active=True))
     wait_fired(tc, RULE_LIMITED)
 
@@ -347,6 +348,8 @@ def test_trigger_disable_p9_eeg(tc: TestContext):
     """Disabling §9 EEG while limited fires "not limited" and disables the trigger.
     Enabling it reports the initial state again and enables the trigger."""
     require_p9_eeg(tc)
+    from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+
     expect_ack(tc, lpp.write_limit(-3000, active=True))
     limited_ts = wait_fired(tc, RULE_LIMITED)
 

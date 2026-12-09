@@ -14,6 +14,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from functools import partial
+from typing import TYPE_CHECKING
 
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 import tinkerforge_util as tfutil
@@ -22,16 +23,14 @@ tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
 from software.test_runner.remote_access_snapshot import RemoteAccessSnapshot
 from software.test_runner.testbox.testbox import TestBox
-from software.src.modules.remote_access.tests.remote_access import (
-    WG_CONTAINER_NAME, WG_MTU, WireGuardTestPeer,
-)
 from software.src.modules.charge_tracker.tests._common import make_standalone_charger, unplug_test_vehicle
 from software.src.modules.charge_tracker.generated.csv_flavor_enum import CSVFlavor
 from software.src.modules.charge_tracker.generated.file_type_enum import FileType
 from software.src.modules.charge_tracker.generated.generation_state_enum import GenerationState
-from software.src.modules.remote_access.generated.connection_state_enum import ConnectionState
-from software.src.modules.remote_access.generated.nack_reason_enum import NackReason
 from software.src.generated.language_enum import Language
+
+if TYPE_CHECKING:
+    from software.src.modules.remote_access.tests.remote_access import WireGuardTestPeer
 
 
 CERT_ID = 2
@@ -124,7 +123,9 @@ class ChargeLogRelay:
         self.events: queue.Queue[dict] = queue.Queue()
         self.reader: threading.Thread | None = None
 
-    def start(self, peer: WireGuardTestPeer):
+    def start(self, peer: "WireGuardTestPeer"):
+        from software.src.modules.remote_access.tests.remote_access import WG_CONTAINER_NAME
+
         # This suite has only one management peer. Keep its wildcard and link-local
         # route so discovery and replies still work when a reboot changes IPs.
         subprocess.run(
@@ -185,14 +186,14 @@ class ChargeLogRelay:
 
 
 _server = None
-_peer: WireGuardTestPeer | None = None
+_peer: "WireGuardTestPeer | None" = None
 _relay: ChargeLogRelay | None = None
 _original_charge_config: dict | None = None
 _snapshot: RemoteAccessSnapshot | None = None
 
 
 def _handle_relay_request(
-    peer: WireGuardTestPeer,
+    peer: "WireGuardTestPeer",
     registered: threading.Event,
     registration_response: str,
     _method: str,
@@ -217,6 +218,8 @@ def _handle_relay_request(
 
 
 def _wait_for_management_connection(tc: TestContext, *, timeout: float) -> None:
+    from software.src.modules.remote_access.generated.connection_state_enum import ConnectionState
+
     tc.wait_for(
         lambda: tc.assert_eq(ConnectionState.CONNECTED, tc.api("remote_access/state", timeout=3)[0]["state"]),
         timeout=timeout,
@@ -226,6 +229,9 @@ def _wait_for_management_connection(tc: TestContext, *, timeout: float) -> None:
 def suite_setup(tc: TestContext):
     global _server, _peer, _relay, _original_charge_config, _snapshot, CERT_ID
     tc.set_test_timeout(120)
+    tc.require_modules("remote_access")
+    from software.src.modules.remote_access.tests.remote_access import WG_MTU, WireGuardTestPeer
+
     initial_state = tc.api("charge_tracker/state")  # Skip if no device is configured.
     tc.assert_eq(GenerationState.READY, initial_state["generator_state"])
     tc.get_local_ip()
@@ -275,6 +281,8 @@ def suite_teardown(tc: TestContext):
     global _server, _peer, _relay, _snapshot
     if _server is None:
         return
+
+    from software.src.modules.remote_access.tests.remote_access import WG_MTU
 
     server, peer, relay, snapshot = _server, _peer, _relay, _snapshot
     _server = _peer = _relay = _snapshot = None
@@ -353,6 +361,8 @@ def _wait_until_ready(tc: TestContext, timeout: float = 10):
 
 
 def teardown(tc: TestContext):
+    from software.src.modules.remote_access.generated.nack_reason_enum import NackReason
+
     # Every exchange must release the generation lock, including Nack paths.
     try:
         _wait_until_ready(tc, timeout=2)
@@ -391,6 +401,8 @@ def test_pdf_upload(tc: TestContext):
 
 
 def test_already_sent_skips_transfer(tc: TestContext):
+    from software.src.modules.remote_access.generated.nack_reason_enum import NackReason
+
     assert _relay is not None
     _request(tc, "csv")
     _relay.send_response(PACKET_NACK, NackReason.ALREADY_SENT)
@@ -402,6 +414,8 @@ def test_already_sent_skips_transfer(tc: TestContext):
 
 
 def test_busy_request_can_be_retried(tc: TestContext):
+    from software.src.modules.remote_access.generated.nack_reason_enum import NackReason
+
     assert _relay is not None
     digest = _request(tc, "csv")
     _relay.send_response(PACKET_NACK, NackReason.BUSY)
@@ -411,6 +425,8 @@ def test_busy_request_can_be_retried(tc: TestContext):
 
 
 def test_metadata_rejection_can_be_retried(tc: TestContext):
+    from software.src.modules.remote_access.generated.nack_reason_enum import NackReason
+
     assert _relay is not None
     _request(tc, "csv")
     _metadata(tc, ".csv")

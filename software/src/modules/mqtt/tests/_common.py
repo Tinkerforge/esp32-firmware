@@ -18,8 +18,6 @@ from software.test_runner.test_context import (
     make_automation_print_action as make_print_action,
     make_automation_task as make_task,
 )
-from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
-from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
 from software.src.modules.mqtt.generated.mqtt_connection_state_enum import MqttConnectionState
 
 
@@ -210,6 +208,8 @@ class MqttHelper:
 
 
 def make_mqtt_trigger(topic_filter: str, payload: str = "", retain: bool = False, use_prefix: bool = False) -> list:
+    from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+
     return [
         AutomationTriggerID.MQTT,
         {
@@ -222,6 +222,8 @@ def make_mqtt_trigger(topic_filter: str, payload: str = "", retain: bool = False
 
 
 def make_mqtt_action(topic: str, payload: str, retain: bool = False, use_prefix: bool = False) -> list:
+    from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
+
     return [
         AutomationActionID.MQTT,
         {

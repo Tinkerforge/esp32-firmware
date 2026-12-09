@@ -60,8 +60,6 @@ from software.src.modules.remote_access.tests._wireguard_relay import MANAGEMENT
 from software.util import load_libsodium
 from software.src.modules.remote_access.generated.connection_state_enum import ConnectionState
 from software.src.modules.remote_access.generated.registration_state_enum import RegistrationState
-from software.src.modules.charge_tracker.generated.csv_flavor_enum import CSVFlavor
-from software.src.modules.charge_tracker.generated.file_type_enum import FileType
 from software.src.generated.language_enum import Language
 
 
@@ -1753,7 +1751,9 @@ def _assert_all_user_slots_cleared(tc: TestContext) -> None:
             )
 
 
-def _monthly_charge_log_config(user_id: int, *, file_type: FileType = FileType.PDF) -> dict:
+def _monthly_charge_log_config(user_id: int, *, file_type: int) -> dict:
+    from software.src.modules.charge_tracker.generated.csv_flavor_enum import CSVFlavor
+
     return {
         "user_id": user_id,
         "file_type": file_type,
@@ -1917,7 +1917,9 @@ def _check_device_reachable_after_user_removal(tc: TestContext, *, use_password:
     with ExitStack() as cleanup:
         remaining_upload = None
         if tc.api("info/modules").get("charge_tracker"):
-            removed_upload = _monthly_charge_log_config(removed_user_id)
+            from software.src.modules.charge_tracker.generated.file_type_enum import FileType
+
+            removed_upload = _monthly_charge_log_config(removed_user_id, file_type=FileType.PDF)
             remaining_upload = {**removed_upload, "user_id": remaining_user["id"]}
             uploads = [removed_upload, remaining_upload, {**removed_upload, "file_type": FileType.CSV}]
             tc.override_config(cleanup, "charge_tracker/config", {"remote_upload_configs": uploads}, timeout=5)
@@ -2623,6 +2625,8 @@ def test_service_token_mock_removal_clears_tracking(tc: TestContext) -> None:
 def test_service_token_mock_expiry_removes_monthly_charge_logs(tc: TestContext) -> None:
     """Boot-time service-account expiry removes its monthly settings permanently."""
     tc.require_modules("charge_tracker")
+    from software.src.modules.charge_tracker.generated.file_type_enum import FileType
+
     tc.set_test_timeout(150)
     tc.wait_for_clock_synced(timeout=15)
 
@@ -2981,6 +2985,8 @@ def test_auth_token_register_enables_remote_access(tc: TestContext) -> None:
 def test_relay_reconciliation_removes_monthly_charge_logs(tc: TestContext) -> None:
     """A user dropped by relay reconciliation no longer receives monthly charge logs."""
     tc.require_modules("charge_tracker")
+    from software.src.modules.charge_tracker.generated.file_type_enum import FileType
+
     tc.set_test_timeout(120)
 
     _clear_service_token_registration(tc)

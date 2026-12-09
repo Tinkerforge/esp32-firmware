@@ -5,8 +5,6 @@
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
-from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
-from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
 from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
 
 
@@ -37,6 +35,9 @@ def wait_p14a_active(tc: TestContext, active: bool) -> None:
 
 
 def set_rules(tc: TestContext) -> None:
+    from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
+    from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+
     tc.api("automation/config_update", {"tasks": []})
     tc.wait_for(lambda: tc.assert_eq([], get_last_run(tc)))
 
@@ -71,15 +72,20 @@ def wait_fired(tc: TestContext, rule: int, since: int) -> int:
 
 def suite_setup(tc: TestContext) -> None:
     global original_p14a_config, original_automation_config
+    tc.require_modules('p14a_enwg', 'automation')
     original_p14a_config = tc.api("p14a_enwg/config")
     original_automation_config = tc.api("automation/config")
 
 
 def test_trigger_registered(tc: TestContext) -> None:
+    from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+
     tc.assert_true(AutomationTriggerID.P14A_ENWG in tc.api("automation/state")["registered_triggers"])
 
 
 def test_trigger_enabled_follows_module(tc: TestContext) -> None:
+    from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+
     tc.api("p14a_enwg/config_update", make_api_config(enable=False))
     tc.wait_for(lambda: tc.assert_false(AutomationTriggerID.P14A_ENWG in tc.api("automation/state")["enabled_triggers"]))
 
@@ -162,6 +168,9 @@ def test_disabled_saving_config_does_not_fire(tc: TestContext) -> None:
 
 
 def suite_teardown(tc: TestContext) -> None:
+    if original_p14a_config == None:
+        return
+
     set_control(tc, False, 0)
     if original_automation_config is not None:
         tc.api("automation/config_update", original_automation_config)

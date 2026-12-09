@@ -9,8 +9,6 @@ from urllib.error import HTTPError
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
-from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
-from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
 from software.src.modules.p9_eeg.generated.p9_eeg_source_enum import P9EegSource
 
 RELAY_UNUSED = 255
@@ -186,6 +184,10 @@ def test_eebus_preconfigured_failsafe(tc: TestContext):
 
 def test_trigger_api_source(tc: TestContext):
     """The automation trigger fires when §9 EEG limits the feed-in (level below 100 %), also with the API source."""
+    tc.require_modules('automation')
+    from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
+    from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
+
     automation_config = tc.api("automation/config")
 
     def last_run() -> list[int]:

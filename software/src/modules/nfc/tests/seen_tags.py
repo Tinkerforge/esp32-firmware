@@ -13,7 +13,6 @@ tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext, random_nfc_tag_id
 from software.test_runner.testbox.warp2 import WARP2TestBox
 from software.test_runner.testbox.warp4 import WARP4TestBox
-from software.src.modules.cm_networking.generated.cm_auth_type_enum import CMAuthType
 
 
 RESCAN_WINDOW_MS = 2000
@@ -40,6 +39,8 @@ def inject_tag(tc: TestContext, tag_id: str, *, tag_type: int = BrickletNFC.TAG_
 
 
 def injected_tag_auth_timestamps(tc: TestContext, tag_id: str) -> list[int]:
+    from software.src.modules.cm_networking.generated.cm_auth_type_enum import CMAuthType
+
     return [entry['seen_at'] for entry in tc.api('charge_authorization/last_seen')
             if entry['auth_info'][0] == CMAuthType.INJECTED_NFC and entry['auth_info'][1]['tag_id'] == tag_id]
 
@@ -56,7 +57,7 @@ def test_reinjecting_latest_tag_refreshes_timestamp(tc: TestContext) -> None:
 
 
 def test_rapid_rescan_refreshes_history_without_a_new_auth_event(tc: TestContext) -> None:
-    tc.require_modules('charge_authorization')
+    tc.require_modules('charge_authorization', 'cm_networking')
 
     tag_id = random_nfc_tag_id()
     first_seen_at = inject_tag(tc, tag_id)

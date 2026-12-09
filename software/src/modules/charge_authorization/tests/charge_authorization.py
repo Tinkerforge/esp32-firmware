@@ -9,9 +9,7 @@ import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import JSON, TestContext, random_nfc_tag_id, run_testsuite
-from software.src.modules.meters.generated.meter_value_id import MeterValueID
 from software.test_runner.testbox.testbox import TestBox
-from software.src.modules.cm_networking.generated.cm_auth_type_enum import CMAuthType
 
 
 AUTH_HISTORY = 'charge_authorization/last_seen'
@@ -28,19 +26,10 @@ TEST_CURRENT_MA = 6000
 EV_START_DEADTIME_MS = 3000
 NFC_STOP_DEBOUNCE_MS = 3000
 METER_READY_TIMEOUT = 30
-# Value IDs the firmware reads the charger meter's energy from when a charge starts.
-CHARGER_ENERGY_VALUE_IDS = (
-    MeterValueID.EnergyActiveLSumImport,
-    MeterValueID.EnergyDCImport,
-    MeterValueID.EnergyDCCharge,
-    MeterValueID.EnergyActiveLSumImExSum,
-    MeterValueID.EnergyDCImExSum,
-    MeterValueID.EnergyDCChaDisSum,
-)
 
 
 def suite_setup(tc: TestContext) -> None:
-    tc.require_modules('charge_authorization', 'evse_common')
+    tc.require_modules('charge_authorization', 'evse_common', 'cm_networking')
 
 
 def new_test_tag() -> dict[str, str | int]:
@@ -48,6 +37,8 @@ def new_test_tag() -> dict[str, str | int]:
 
 
 def scan_test_tag(tc: TestContext) -> dict[str, JSON]:
+    from software.src.modules.cm_networking.generated.cm_auth_type_enum import CMAuthType
+
     tag = new_test_tag()
     tc.api('nfc/inject_tag', tag)
     return {'auth_info': [CMAuthType.INJECTED_NFC, tag], 'seen_at': tc.api('nfc/seen_tags_at/0/seen_at')}
@@ -58,6 +49,8 @@ def new_test_mac() -> str:
 
 
 def inject_test_ev(tc: TestContext, mac: str) -> None:
+    from software.src.modules.cm_networking.generated.cm_auth_type_enum import CMAuthType
+
     tc.api('ev/inject_ev', {'mac': mac})
     tc.assert_eq([CMAuthType.INJECTED_EV, {'mac': mac}], tc.api(AUTH_HISTORY)[0]['auth_info'])
 
@@ -70,6 +63,18 @@ def wait_for_iec_state_age(tc: TestContext, age_ms: int) -> None:
 
 
 def assert_charger_meter_ready(tc: TestContext) -> None:
+    from software.src.modules.meters.generated.meter_value_id import MeterValueID
+
+    # Value IDs the firmware reads the charger meter's energy from when a charge starts.
+    charger_energy_value_ids = (
+        MeterValueID.EnergyActiveLSumImport,
+        MeterValueID.EnergyDCImport,
+        MeterValueID.EnergyDCCharge,
+        MeterValueID.EnergyActiveLSumImExSum,
+        MeterValueID.EnergyDCImExSum,
+        MeterValueID.EnergyDCChaDisSum,
+    )
+
     require_meter = tc.api(REQUIRE_METER_SLOT)
     if not require_meter['active']:
         return
@@ -80,12 +85,12 @@ def assert_charger_meter_ready(tc: TestContext) -> None:
     value_ids = tc.api(f'meters/{meter_slot}/value_ids')
     values = tc.api(f'meters/{meter_slot}/values')
     tc.assert_eq(len(value_ids), len(values))
-    tc.assert_true(any(values[value_ids.index(v)] is not None for v in CHARGER_ENERGY_VALUE_IDS if v in value_ids))
+    tc.assert_true(any(values[value_ids.index(v)] != None for v in charger_energy_value_ids if v in value_ids))
 
 
 @contextmanager
 def charge_testbox(tc: TestContext, *, require_ev: bool = False) -> Generator[TestBox, None, None]:
-    modules = tc.require_modules('charge_tracker')
+    modules = tc.require_modules('charge_tracker', 'meters')
     if require_ev and not modules.get('ev'):
         tc.skip('The EV module is not available')
 
@@ -161,6 +166,8 @@ def test_nfc_charge_actions(tc: TestContext) -> None:
 
 
 def test_injected_ev_is_replaced_and_cleared_on_unplug(tc: TestContext) -> None:
+    from software.src.modules.cm_networking.generated.cm_auth_type_enum import CMAuthType
+
     with charge_testbox(tc, require_ev=True) as testbox:
         testbox.set_cp('B')
         tc.wait_for_iec_state(IEC_STATE_B)
@@ -184,6 +191,8 @@ def test_injected_ev_is_replaced_and_cleared_on_unplug(tc: TestContext) -> None:
 
 
 def test_only_configured_ev_authorizes_charging(tc: TestContext) -> None:
+    from software.src.modules.cm_networking.generated.cm_auth_type_enum import CMAuthType
+
     with ExitStack() as cleanup, charge_testbox(tc, require_ev=True) as testbox:
         user_id = add_test_user(tc, cleanup)
         mac = new_test_mac()

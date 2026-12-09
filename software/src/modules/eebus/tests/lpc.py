@@ -10,7 +10,6 @@
 # ("unlimited/controlled") and with the failsafe values BASE_FAILSAFE, see setup().
 
 import time
-from urllib.error import HTTPError
 
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
@@ -21,7 +20,6 @@ from software.src.modules.eebus.tests._eebus_peer import (
     ERROR_BINDING_REQUIRED,
 )
 from software.src.modules.eebus.generated.loadcontrol_state_enum import LoadcontrolState
-from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
 
 peer: EebusPeer | None = None
 lpc: LpcEnergyGuard | None = None
@@ -88,7 +86,7 @@ def suite_setup(tc: TestContext):
     global removed_peers, p14a_config, original_failsafe
     tc.set_test_timeout(120)
 
-    tc.require_modules('eebus')
+    modules = tc.require_modules('eebus')
     enable_eebus(tc)
     if "lpc" not in tc.api("eebus/usecases"):
         tc.skip("LPC not available on this device")
@@ -96,12 +94,13 @@ def suite_setup(tc: TestContext):
     original_failsafe = (state["failsafe_limit_power_w"], state["failsafe_limit_duration_s"])
     removed_peers = isolate_eebus_peers(tc)
 
-    try:
+    if modules.get('p14a_enwg'):
+        from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
+
         p14a_config = tc.api("p14a_enwg/config")
-    except HTTPError:
-        p14a_config = None
-    if p14a_config is not None:
         tc.api("p14a_enwg/config_update", p14a_config | {"enable": True, "source": [P14aEnwgSource.EEBUS, None], "limit_charger": True})
+    else:
+        p14a_config = None
 
 
 def setup(tc: TestContext):

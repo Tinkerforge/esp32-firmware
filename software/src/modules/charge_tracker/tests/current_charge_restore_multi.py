@@ -20,7 +20,6 @@ from software.test_runner.test_context import run_testsuite, TestContext
 from software.src.modules.charge_manager.box_emu import Charger
 from software.src.modules.charge_tracker.tests._common import unplug_test_vehicle
 from software.src.modules.charge_manager.generated.cm_phase_rotation_enum import CMPhaseRotation
-from software.src.modules.cm_networking.generated.config_charge_mode_enum import ConfigChargeMode
 
 CHARGER_STATE_NOT_PLUGGED_IN = 0
 CHARGER_STATE_WAITING_FOR_RELEASE = 1
@@ -181,7 +180,9 @@ def _set_default_available_current(tc: TestContext, current: int) -> None:
 
 def test_local_and_simulated_charger(tc: TestContext):
     tc.set_test_timeout(900)
-    tc.require_modules("evse_common", "charge_tracker", "charge_manager", "users")
+    tc.require_modules("evse_common", "charge_tracker", "charge_manager", "users", "cm_networking")
+    from software.src.modules.cm_networking.generated.config_charge_mode_enum import ConfigChargeMode
+
     testbox = tc.get_testbox()
 
     unplug_test_vehicle(tc, testbox)

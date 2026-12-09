@@ -10,13 +10,22 @@ from software.test_runner.test_context import (
 )
 from software.src.modules.automation.generated.automation_action_id_enum import AutomationActionID
 from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
-from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
-from software.src.modules.day_ahead_prices.generated.resolution_enum import Resolution
-from software.src.modules.temperatures.generated.temperature_source_enum import TemperatureSource
 
 
 HEATING_SGR_FIELDS = ('pv_excess_control', 'yield_forecast', 'p14enwg', 'blocking', 'extended', 'enable_heating_curve')
-PUSH_INPUTS = {'temperatures': ('temperatures', TemperatureSource.PUSH), 'day_ahead_prices': ('prices', PriceSource.PUSH)}
+
+
+# Only call after tc.require_modules(module) passed: the enums are only generated if the module is built.
+def get_push_input(module):
+    if module == 'temperatures':
+        from software.src.modules.temperatures.generated.temperature_source_enum import TemperatureSource
+        return 'temperatures', TemperatureSource.PUSH
+
+    if module == 'day_ahead_prices':
+        from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
+        return 'prices', PriceSource.PUSH
+
+    return None
 
 
 def restore_push_input(tc: TestContext, module, field, config, data):
@@ -42,10 +51,11 @@ def prepare_automation(tc: TestContext, cleanup: ExitStack, *modules: str, sg_re
     changes = []
     push_inputs = []
     for module in modules:
-        if module not in PUSH_INPUTS:
+        push_input = get_push_input(module)
+        if push_input == None:
             continue
         path = f'{module}/config'
-        field, push_source = PUSH_INPUTS[module]
+        field, push_source = push_input
         config = tc.api(path, timeout=5)
         updated = {**config, 'enable': True, 'source': push_source}
         if module == 'day_ahead_prices' and 'enable_calendar' in config:
@@ -173,6 +183,8 @@ def push_temperatures(tc: TestContext, value_c10):
 
 def push_prices(tc: TestContext, current_price, *, other_hours=None):
     """Push hourly prices in thousandths of a cent per kWh."""
+    from software.src.modules.day_ahead_prices.generated.resolution_enum import Resolution
+
     now = tc.api('ntp/state/time', timeout=5)
     first_date = midnight_today_minutes(now * 60)
     current_hour = (now - first_date) // 60
