@@ -121,14 +121,14 @@ void Rtc::register_urls() {
         tm.tm_hour = static_cast<int>(time_update.get("hour"   )->asUint());
         tm.tm_min  = static_cast<int>(time_update.get("minute" )->asUint());
         tm.tm_sec  = static_cast<int>(time_update.get("second" )->asUint());
-        tm.tm_wday = static_cast<int>(time_update.get("weekday")->asUint());
+        // The original values of the tm_wday and tm_yday of the timeptr are ignored
 
         struct timeval timeval{};
         timeval.tv_sec = timegm(&tm);
 
         this->push_system_time(timeval,
 #ifdef DEBUG_FS_ENABLE
-                               Rtc::Quality::Force
+                               time_update.get("weekday")->asUint() == 255 ? Rtc::Quality::Force : Rtc::Quality::Low
 #else
                                Rtc::Quality::Low
 #endif

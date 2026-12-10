@@ -573,7 +573,7 @@ def test_monthly_upload_retries_after_charging(tc: TestContext):
         "hour": 23,
         "minute": 0,
         "second": 0,
-        "weekday": 0
+        "weekday": 255 # This forces rtc/time_update to accept this time
     })
 
     with _tracked_test_charge(tc) as testbox:
