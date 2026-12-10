@@ -548,6 +548,13 @@ class TestContext:
         else:
             self.fail(f'{path} unexpectedly accepted the request')
 
+    def assert_config_update_rejected(
+        self, path: str, payload: JSON, *message_parts: str, auth: tuple[str, str] | None = None,
+    ) -> None:
+        original = self.api(path, auth=auth)
+        self.assert_api_error(path, payload, *message_parts, auth=auth)
+        self.assert_eq(original, self.api(path, auth=auth))
+
     @staticmethod
     def _parse_digest_challenge(challenge: str) -> dict[str, str]:
         fields: dict[str, str] = {}
@@ -903,9 +910,8 @@ class TestContext:
     ) -> None:
         """Apply changes and restore the original config when the cleanup stack exits."""
         original = self.api(path, timeout=timeout)
-        update_path = f'{path}_update'
-        cleanup.callback(self.api, update_path, original, timeout=timeout)
-        self.api(update_path, {**original, **changes}, timeout=timeout)
+        cleanup.callback(self.api, path, original, timeout=timeout)
+        self.api(path, {**original, **changes}, timeout=timeout)
 
     def find_free_port(self, start: int) -> int:
         """Return *start* if it is available, otherwise increment until a free port is found."""
