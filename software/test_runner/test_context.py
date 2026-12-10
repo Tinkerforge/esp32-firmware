@@ -335,10 +335,10 @@ class TestContext:
             if not verify_cert:
                 ssl._create_default_https_context = old_default_context
 
-    def factory_reset(self):
+    def factory_reset(self, *, via_api: bool = False):
         self.check_device_health()
 
-        if self._serial_port:
+        if self._serial_port and not via_api:
             self._erase_littlefs_header()
         else:
             self.api('factory_reset', {"do_i_know_what_i_am_doing": True})
@@ -1086,7 +1086,26 @@ class TestContext:
     #         raise
 
 
-def _run_test(tc: TestContext, name: str, fn: TestFn | None, force_skip: bool) -> typing.Literal['skipped', 'skip_called', 'failed', 'errored', 'finished']:
+def _reset_before_suite(tc: TestContext, suite: TestSuiteInfo) -> bool:
+    tc._wait_for_start()
+    tc._notify_test_start(f"{suite.module}/{suite.suite}/suite_factory_reset")
+
+    try:
+        tc.factory_reset(via_api=True)
+        tc.wait_for_reboot(pre_reboot_delay=60)
+        tc.check_device_health()
+    except Exception as e:
+        tc._notify_test_error(error=str(e), tb=traceback.format_exc())
+        return False
+
+    tc._notify_test_success()
+    return True
+
+
+def _run_test(
+    tc: TestContext, name: str, fn: TestFn | None, force_skip: bool,
+    *, skip_reason: str = "Preceding setup or teardown not finished",
+) -> typing.Literal['skipped', 'skip_called', 'failed', 'errored', 'finished']:
     if tc._args.list_tests:
         if fn is not None:
             tc._wait_for_start()
@@ -1105,7 +1124,7 @@ def _run_test(tc: TestContext, name: str, fn: TestFn | None, force_skip: bool) -
             tc._restore_suite()
 
         if force_skip:
-            tc._notify_test_skipped(reason=f"Preceding setup or teardown not finished")
+            tc._notify_test_skipped(reason=skip_reason)
             return 'skipped'
 
         if fn is not None:
@@ -1155,6 +1174,7 @@ def run_testsuite(l: dict[str, typing.Any]):
     parser.add_argument("--tty")
     parser.add_argument("--brickd")
     parser.add_argument("--list-tests", action='store_true')
+    parser.add_argument("--no-factory-reset", action='store_true', help="Skip the factory reset and 60-second wait before the suite")
     parser.add_argument("--no-shuffle", action='store_true')
     args = parser.parse_args()
 
@@ -1187,6 +1207,12 @@ def run_testsuite(l: dict[str, typing.Any]):
 
     if not args.no_shuffle:
         random.shuffle(suite.tests)
+
+    reset_suite = args.host is not None and not args.list_tests and not args.no_factory_reset
+    if reset_suite and not _reset_before_suite(tc, suite):
+        for t in suite.tests:
+            _run_test(tc, t.name, t.fn, force_skip=True, skip_reason="Suite factory reset failed")
+        sys.exit(1)
 
     run = [
         'suite_setup',

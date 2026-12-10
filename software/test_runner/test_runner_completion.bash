@@ -9,7 +9,7 @@ _test_runner_completions() {
 
     # For flags, use default completion
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=($(compgen -W "--junit-xml --host --tty --brickd" -- "$cur"))
+        COMPREPLY=($(compgen -W "--junit-xml --host --tty --brickd --no-factory-reset" -- "$cur"))
         return
     fi
 

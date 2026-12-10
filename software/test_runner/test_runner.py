@@ -108,6 +108,7 @@ def main():
     parser.add_argument("--tty",                             help="Path to the serial device of the ESP under test.")
     parser.add_argument("--brickd",                          help="Host of the brick daemon that controls the testbox hardware")
     parser.add_argument("--list-tests", action='store_true', help="Skip all tests that would be executed, only print their names")
+    parser.add_argument("--no-factory-reset", action='store_true', help="Skip the factory reset and 60-second wait before each suite")
     parser.add_argument("--no-shuffle", action='store_true', help="Don't shuffle test suites and tests")
     parser.add_argument("--coredump-dir", type=Path, default=DEFAULT_COREDUMP_DIR, help="Directory for core dumps found on the ESP under test.")
     parser.add_argument("--firmware-elf", type=Path,         help="ELF of the firmware on the ESP under test. Is copied into --coredump-dir if it belongs to a saved core dump. Also saves a core dump left after the last test.")
@@ -211,6 +212,8 @@ def main():
                 proc_args += ['--brickd', args.brickd]
             if args.list_tests:
                 proc_args += ['--list-tests']
+            if args.no_factory_reset:
+                proc_args += ['--no-factory-reset']
             if args.no_shuffle:
                 proc_args += ['--no-shuffle']
 
