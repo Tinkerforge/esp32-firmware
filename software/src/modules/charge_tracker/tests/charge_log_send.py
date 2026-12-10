@@ -595,7 +595,7 @@ def test_monthly_upload_retries_after_charging(tc: TestContext):
         _finish_monthly_upload(tc)
 
 
-def test_monthly_upload_already_sent_does_not_retry_while_charging(tc: TestContext):
+def test_no_fast_polling_for_monthly_upload_when_already_sent_for_this_month(tc: TestContext):
     tc.set_test_timeout(180)
     with _tracked_test_charge(tc):
         _boot_with_monthly_upload(tc, file_type=FileType.CSV, last_upload_timestamp_min=int(time.time() // 60))
