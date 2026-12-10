@@ -38,10 +38,14 @@ cm_config_on = {}
 meter_count = 0
 meter_config_default = []
 
+setup_skipped = False
+
 def suite_setup(tc: TestContext):
     modules = tc.api("info/modules")
 
     if "evse_common" not in modules:
+        global setup_skipped
+        setup_skipped = True
         tc.skip("Target not a WARP Charger")
 
     tc.assert_true(modules["evse_common"])
@@ -125,6 +129,10 @@ def suite_setup(tc: TestContext):
     tc.api(CM_LL_CONFIG_PATH, cm_ll_config)
 
 def suite_teardown(tc: TestContext):
+    # Suite teardown runs even if setup was skipped
+    if setup_skipped:
+        return
+
     # Reboot to activate all restored configs
     tc.reboot()
 
