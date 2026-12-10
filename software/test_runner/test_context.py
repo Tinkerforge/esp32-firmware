@@ -335,10 +335,10 @@ class TestContext:
             if not verify_cert:
                 ssl._create_default_https_context = old_default_context
 
-    def factory_reset(self, *, via_api: bool = False):
+    def factory_reset(self, *):
         self.check_device_health()
 
-        if self._serial_port and not via_api:
+        if self._serial_port:
             self._erase_littlefs_header()
         else:
             self.api('factory_reset', {"do_i_know_what_i_am_doing": True})
@@ -1091,7 +1091,7 @@ def _reset_before_suite(tc: TestContext, suite: TestSuiteInfo) -> bool:
     tc._notify_test_start(f"{suite.module}/{suite.suite}/suite_factory_reset")
 
     try:
-        tc.factory_reset(via_api=True)
+        tc.factory_reset()
         tc.wait_for_reboot(pre_reboot_delay=60)
         tc.check_device_health()
     except Exception as e:
