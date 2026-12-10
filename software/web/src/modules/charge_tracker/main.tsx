@@ -365,9 +365,10 @@ export class ChargeTracker extends ConfigComponent<'charge_tracker/config', {sta
         const users_config = API.get('users/config');
 
         return remote_upload_configs.map((send_config, index) => {
-            const user_filter_str = send_config.user_filter === -2 ? __("charge_tracker.script.all_users") :
-                                  send_config.user_filter === -1 ? __("charge_tracker.script.deleted_users") :
-                                  this.get_user_display_name(send_config.user_filter, users_config.users);
+            const user_filter_str = send_config.user_filter === -3 ? __("charge_tracker.script.configured_users") :
+                                    send_config.user_filter === -2 ? __("charge_tracker.script.all_users") :
+                                    send_config.user_filter === -1 ? __("charge_tracker.script.deleted_users") :
+                                    this.get_user_display_name(send_config.user_filter, users_config.users);
 
             const file_type_str = send_config.file_type === 0 ? "PDF" : "CSV";
             const target_user_str = this.get_remote_access_user_email(send_config.user_id, API.get("remote_access/config").users);
