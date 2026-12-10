@@ -61,6 +61,8 @@ class TestSuiteInfo:
 
 type JSON = typing.Mapping[str, JSON] | typing.Sequence[JSON] | str | int | float | bool | None
 
+_HTTP_DIGEST_REALM = 'esp32-lib'
+
 
 class _IECStateMismatch(AssertionError):
     pass
@@ -259,6 +261,12 @@ class TestContext:
 
         return True
 
+    @staticmethod
+    def digest_credentials(username: str, password: str) -> tuple[str, str]:
+        """Return the username and digest hash for config writes and api(auth=...)."""
+        digest_hash = hashlib.md5(f'{username}:{_HTTP_DIGEST_REALM}:{password}'.encode('utf-8')).hexdigest()
+        return username, digest_hash
+
     def enable_digest_auth(self, user, password):
         self._http_digest_credentials = (user, password)
 
@@ -302,7 +310,7 @@ class TestContext:
                     creds = credentials if credentials else self._http_digest_credentials
 
                     auth_handler = HTTPDigestAuthHandler()
-                    auth_handler.add_password(realm='esp32-lib',
+                    auth_handler.add_password(realm=_HTTP_DIGEST_REALM,
                                               uri=uri,
                                               user=creds[0],
                                               passwd=creds[1])
@@ -527,6 +535,18 @@ class TestContext:
             except HTTPError as e2:
                 e2.msg += ":" + e2.read().decode('utf-8')
                 raise
+
+    def assert_api_error(
+        self, path: str, payload: JSON, *message_parts: str, status: int = 400, auth: tuple[str, str] | None = None,
+    ) -> None:
+        try:
+            self.api(path, payload, auth=auth)
+        except HTTPError as error:
+            self.assert_eq(status, error.code)
+            for part in message_parts:
+                self.assert_contains(part, error.msg)
+        else:
+            self.fail(f'{path} unexpectedly accepted the request')
 
     @staticmethod
     def _parse_digest_challenge(challenge: str) -> dict[str, str]:
@@ -869,11 +889,14 @@ class TestContext:
             self.api(api, payload)
 
     def restore_before_teardown(self, api: str):
-        self._to_restore[api] = self.api(api)
+        original = self.api(api)
+        self._to_restore[api] = original
+        return original
 
     def _restore(self):
         for api, payload in self._to_restore.items():
             self.api(api, payload)
+        self._to_restore.clear()
 
     def override_config(
         self, cleanup: ExitStack, path: str, changes: Mapping[str, JSON], *, timeout: float = 120,

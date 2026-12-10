@@ -2,22 +2,14 @@
 
 # Tests for users module (central user management)
 
-import hashlib
 from urllib.error import HTTPError
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
 
 
-# Credentials used by the HTTP-auth tests. The firmware stores the HA1
-# (MD5(username:realm:password)) as the digest_hash; since HTTP auth needs
-# a real hash to validate incoming requests, we provide one here.
-_AUTH_USERNAME = "authuser"
-_AUTH_PASSWORD = "authpass"
-# Must match the firmware's DEFAULT_REALM in src/digest_auth.h.
-_AUTH_REALM = "esp32-lib"
-_AUTH_DIGEST_HASH = hashlib.md5(f"{_AUTH_USERNAME}:{_AUTH_REALM}:{_AUTH_PASSWORD}".encode("utf-8")).hexdigest()
-_AUTH_CREDENTIALS: tuple[str, str] = (_AUTH_USERNAME, _AUTH_DIGEST_HASH)
+_AUTH_CREDENTIALS = TestContext.digest_credentials("authuser", "authpass")
+_AUTH_USERNAME, _AUTH_DIGEST_HASH = _AUTH_CREDENTIALS
 
 
 _original_config: dict | None = None

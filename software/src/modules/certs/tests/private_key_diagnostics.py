@@ -3,7 +3,6 @@
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.error import HTTPError
 
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
@@ -38,16 +37,6 @@ def entries(tc):
     return [entry for entry in tc.api("certs/state")["certs"] if entry["id"] == slot]
 
 
-def expect_error(tc, path, payload, expected, status=400):
-    try:
-        tc.api(path, payload)
-    except HTTPError as error:
-        tc.assert_eq(status, error.code)
-        tc.assert_(expected in str(error))
-    else:
-        tc.fail(f"{path} unexpectedly accepted the request")
-
-
 def assert_no_key_in_diagnostics(tc):
     # Check the encoded private material.
     markers = [line.encode() for line in key.splitlines() if not line.startswith("---")]
@@ -64,28 +53,28 @@ def test_private_key_upload_cleanup(tc: TestContext):
     assert_no_key_in_diagnostics(tc)
 
     # Previously this returned before clearing the retained command value.
-    expect_error(tc, "certs/add", payload, "does already exist")
+    tc.assert_api_error("certs/add", payload, "does already exist")
     assert_no_key_in_diagnostics(tc)
     tc.api("certs/remove", {"id": slot})
-    expect_error(tc, "certs/add/id", slot, "empty certificate")
+    tc.assert_api_error("certs/add/id", slot, "empty certificate")
     tc.assert_eq([], entries(tc))
 
     # A missing-ID modify must not leave a key that a later suffix add reuses.
-    expect_error(tc, "certs/modify", payload, "No cert with ID")
+    tc.assert_api_error("certs/modify", payload, "No cert with ID")
     assert_no_key_in_diagnostics(tc)
-    expect_error(tc, "certs/add/id", slot, "empty certificate")
+    tc.assert_api_error("certs/add/id", slot, "empty certificate")
     tc.assert_eq([], entries(tc))
 
     # Exercise validation errors and successful key replacement as well.
-    expect_error(tc, "certs/add", {**payload, "name": "x" * 128}, "")
+    tc.assert_api_error("certs/add", {**payload, "name": "x" * 128})
     assert_no_key_in_diagnostics(tc)
-    expect_error(tc, "certs/add", {**payload, "cert": key + "x" * 20000}, "", status=413)
+    tc.assert_api_error("certs/add", {**payload, "cert": key + "x" * 20000}, status=413)
     assert_no_key_in_diagnostics(tc)
     tc.api("certs/add", {**payload, "cert": certificate})
     tc.api("certs/modify", payload)
     assert_no_key_in_diagnostics(tc)
     tc.api("certs/remove", {"id": slot})
-    expect_error(tc, "certs/add/id", slot, "empty certificate")
+    tc.assert_api_error("certs/add/id", slot, "empty certificate")
     tc.assert_eq([], entries(tc))
 
 
