@@ -899,9 +899,14 @@ void EVSEV2::get_debug_line(StringBuilder *sb)
              SLOT_ACTIVE(active_and_clear_on_disconnect[19]) ? max_current[19] : 32000);
 }
 
-bool EVSEV2::phase_switching_capable()
+bool EVSEV2::phase_switching_capable_hardware()
 {
-    return evse_common.get_evse_version() >= 30 && evse_v2.phases_connected.get("phases")->asUint() > 1;
+    return evse_common.get_evse_version() >= 30;
+}
+
+bool EVSEV2::phase_switching_capable_configuration()
+{
+    return phase_switching_capable_hardware() && evse_v2.phases_connected.get("phases")->asUint() > 1;
 }
 
 bool EVSEV2::can_switch_phases_now(uint32_t phases_wanted)

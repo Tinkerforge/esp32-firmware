@@ -40,6 +40,11 @@ void EMPhaseSwitcher::pre_setup()
         {"host", Config::Str("", 0, 32)},
         {"proxy_mode", Config::Bool(false)},
     });
+
+    // Always register because phase switching might become available at runtime.
+#if MODULE_POWER_MANAGER_AVAILABLE()
+    power_manager.register_phase_switcher_backend(this);
+#endif
 }
 
 void EMPhaseSwitcher::setup()
@@ -94,10 +99,6 @@ void EMPhaseSwitcher::setup()
 
         cm_networking.register_manager(&charger_host, 1, nullptr, nullptr);
         cm_networking.register_client(nullptr);
-    } else {
-#if MODULE_POWER_MANAGER_AVAILABLE()
-        power_manager.register_phase_switcher_backend(this);
-#endif
     }
 }
 
@@ -108,14 +109,20 @@ void EMPhaseSwitcher::register_urls()
 
 // for PhaseSwitcherBackend
 
-bool EMPhaseSwitcher::phase_switching_capable()
+[[gnu::const]]
+bool EMPhaseSwitcher::phase_switching_capable_hardware()
 {
-    return em_v1.get_is_contactor_installed();
+    return true;
+}
+
+bool EMPhaseSwitcher::phase_switching_capable_configuration()
+{
+    return em_v1.get_is_contactor_installed() && !charger_config.get("proxy_mode")->asBool();
 }
 
 bool EMPhaseSwitcher::can_switch_phases_now(uint32_t phases_wanted)
 {
-    if (!em_v1.get_is_contactor_installed()) {
+    if (!phase_switching_capable_configuration()) {
         return false;
     }
 
@@ -249,7 +256,7 @@ void EMPhaseSwitcher::filter_command_packet(size_t charger_idx, cm_command_packe
     switch(switching_state) {
         case SwitchingState::Idle: {
             if (allocated_phases != current_phases) {
-                if (!phase_switching_capable()) {
+                if (!phase_switching_capable_configuration()) {
                     logger.printfln("Phase switch wanted but not available. Check configuration.");
                 } else if (!can_switch_phases_now(allocated_phases)) {
                     // Can't switch to the requested phases at the moment. Try again later.
@@ -262,12 +269,12 @@ void EMPhaseSwitcher::filter_command_packet(size_t charger_idx, cm_command_packe
                         skip_cp_disconnect = false;
                         command_packet->v1.allocated_current = 0;
                         switching_state = SwitchingState::Stopping;
-                        logger.printfln("Toggling with CP disconnect");
+                        logger.printfln("Toggling with CP disconnect: %lu -> %lu", current_phases, allocated_phases);
                     } else {
                         skip_cp_disconnect = true;
                         command_packet->v1.allocated_current = 0;
                         switching_state = SwitchingState::TogglingContactor;
-                        logger.printfln("Free toggle without CP disconnect");
+                        logger.printfln("Free toggle without CP disconnect: %lu -> %lu", current_phases, allocated_phases);
                     }
                 }
             }

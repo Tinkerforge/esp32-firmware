@@ -38,7 +38,8 @@ public:
 
     // for PhaseSwitcherBackend
     uint32_t get_phase_switcher_priority() override {return 8;}
-    bool phase_switching_capable() override;
+    bool phase_switching_capable_hardware() override;
+    bool phase_switching_capable_configuration() override;
     bool can_switch_phases_now(uint32_t phases_wanted) override;
     uint32_t get_phases() override;
     PhaseSwitcherBackend::SwitchingState get_phase_switching_state() override;

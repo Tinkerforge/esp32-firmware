@@ -68,7 +68,7 @@ static void update_lpc_constraints()
 
     const uint32_t incoming_ma = evse_common.get_slots().get(CHARGING_SLOT_INCOMING_CABLE)->get("max_current")->asUint();
     // Unknown phases (0) are treated as three phases
-    const uint32_t phases = evse_common.backend->phase_switching_capable() || evse_common.backend->get_phases() != 1 ? 3 : 1;
+    const uint32_t phases = evse_common.backend->phase_switching_capable_configuration() || evse_common.backend->get_phases() != 1 ? 3 : 1;
     // 0 until the EVSE reported the supply current
     const int power_max_w = static_cast<int>(incoming_ma / 1000 * phases * 230);
     eebus.usecases->lpc->update_constraints(power_max_w, 0);
@@ -87,8 +87,17 @@ static void update_usecases_from_phases(const Config *_phases_cfg)
         return;
 
     // Determine phase support (1-phase and/or 3-phase)
-    bool supports_1p = evse_common.backend->phase_switching_capable() || evse_common.backend->get_phases() == 1;
-    bool supports_3p = evse_common.backend->phase_switching_capable() || evse_common.backend->get_phases() == 3;
+    bool supports_1p;
+    bool supports_3p;
+
+    if (evse_common.backend->phase_switching_capable_configuration()) {
+        supports_1p = true;
+        supports_3p = true;
+    } else {
+        const uint32_t phases = evse_common.backend->get_phases();
+        supports_1p = phases == 1;
+        supports_3p = phases == 3;
+    }
 
     // Get cable current limits
     auto incoming = evse_common.get_slots().get(CHARGING_SLOT_INCOMING_CABLE)->get("max_current")->asUint();

@@ -251,7 +251,7 @@ void PowerManager::setup()
 
     debug_protocol.register_backend(this);
 
-    if (phase_switcher_backend != nullptr) {
+    if (phase_switcher_backend != nullptr && phase_switcher_backend->phase_switching_capable_hardware()) {
         api.addFeature("phase_switch");
     }
 
@@ -261,9 +261,13 @@ void PowerManager::setup()
                          || automation.has_task_with_action(AutomationActionID::PMLimitMaxCurrent);
 #endif
 
+    phase_switching_mode    = config.get("phase_switching_mode")->asUint8();
+    excess_charging_enabled = config.get("excess_charging_enable")->asBool();
+    dynamic_load_enabled    = dynamic_load_config.get("enabled")->asBool();
+
     // Force-enable PM if either PV excess charging or dynamic load management are enabled.
     // Force-disable otherwise.
-    if (config.get("excess_charging_enable")->asBool() || dynamic_load_config.get("enabled")->asBool() || automation_has_action) {
+    if (excess_charging_enabled || dynamic_load_enabled || automation_has_action) {
         config.get("enabled")->updateBool(true);
     } else {
         config.get("enabled")->updateBool(false);
@@ -291,7 +295,6 @@ void PowerManager::setup()
     zero_limits();
 
     // Cache config for energy update
-    runtime_data->excess_charging_enabled     = config.get("excess_charging_enable")->asBool();
     runtime_data->meter_slot_power            = config.get("meter_slot_grid_power" )->asUint8();
     runtime_data->target_power_from_grid_w    = config.get("target_power_from_grid")->asInt32(); // watt
     runtime_data->meter_slot_battery_power    = config.get("meter_slot_battery_power")->asUint8();
@@ -299,12 +302,10 @@ void PowerManager::setup()
     runtime_data->battery_target_soc          = config.get("battery_target_soc")->asUint8();
     runtime_data->battery_inverted            = config.get("battery_inverted")->asBool();
     runtime_data->battery_deadzone_w          = config.get("battery_deadzone")->asUint16(); // watt
-    runtime_data->phase_switching_mode        = config.get("phase_switching_mode")->asUint8();
-    runtime_data->dynamic_load_enabled        = dynamic_load_config.get("enabled")->asBool();
     runtime_data->meter_slot_currents         = dynamic_load_config.get("meter_slot_grid_currents")->asUint8();
     runtime_data->supply_cable_max_current_ma = static_cast<int32_t>(charge_manager.get_maximum_available_current()); // milliampere
 
-    if (runtime_data->phase_switching_mode == PHASE_SWITCHING_EXTERNAL_CONTROL) {
+    if (phase_switching_mode == PHASE_SWITCHING_EXTERNAL_CONTROL) {
         state.get("external_control")->updateUint(EXTERNAL_CONTROL_STATE_UNAVAILABLE);
 #if MODULE_AUTOMATION_AVAILABLE()
         automation.set_enabled(AutomationActionID::PMPhaseSwitch, true);
@@ -331,13 +332,13 @@ void PowerManager::setup()
     const size_t values_count_long_min = 60; // 1 hour @ 1 sample per minute
 
     // Set up meter power filters if excess charging is enabled
-    if (runtime_data->excess_charging_enabled) {
+    if (excess_charging_enabled) {
         runtime_data->current_pv_minmax_ma.init(values_count, FilterType::MinMax);
         runtime_data->current_pv_long_min_ma.init(values_count_long_min, FilterType::MinOnly);
     }
 
     // Calculate constants and set up meter current filters if dynamic load management is enabled
-    if (runtime_data->dynamic_load_enabled) {
+    if (dynamic_load_enabled) {
         const int32_t current_limit_ma            = static_cast<int32_t>(dynamic_load_config.get("current_limit"           )->asUint32());
         const int32_t largest_consumer_current_ma = static_cast<int32_t>(dynamic_load_config.get("largest_consumer_current")->asUint32());
         const int32_t safety_margin_pct           = static_cast<int32_t>(dynamic_load_config.get("safety_margin_pct"       )->asUint8());
@@ -398,12 +399,12 @@ void PowerManager::setup()
     }
 
 #endif
-    if (runtime_data->excess_charging_enabled && !power_meter_available) {
+    if (excess_charging_enabled && !power_meter_available) {
         set_config_error(PM_CONFIG_ERROR_FLAGS_EXCESS_NO_METER_MASK);
         logger.printfln("Excess charging enabled but configured meter can't provide power values.");
     }
 
-    if (runtime_data->dynamic_load_enabled && !current_meter_available) {
+    if (dynamic_load_enabled && !current_meter_available) {
         set_config_error(PM_CONFIG_ERROR_FLAGS_DLM_NO_METER_MASK);
         logger.printfln("Dynamic load management enabled but configured meter can't provide current values.");
     }
@@ -429,7 +430,7 @@ void PowerManager::setup()
     // supply_cable_max_current_ma must be set before reset
     reset_max_current_limit();
 
-    auto th = build_trace_header(runtime_data->excess_charging_enabled, runtime_data->dynamic_load_enabled);
+    auto th = build_trace_header(excess_charging_enabled, dynamic_load_enabled);
     runtime_data->trace_header = th.first;
     runtime_data->trace_header_length = th.second;
 
@@ -451,9 +452,9 @@ void PowerManager::register_urls()
     api.addState("power_manager/external_control", &external_control);
 
     if (phase_switcher_backend != nullptr
-        && ((MODULE_EM_V1_AVAILABLE() && !runtime_data->excess_charging_enabled && runtime_data->phase_switching_mode == PHASE_SWITCHING_EXTERNAL_CONTROL)
+        && ((MODULE_EM_V1_AVAILABLE() && runtime_data != nullptr && !excess_charging_enabled && phase_switching_mode == PHASE_SWITCHING_EXTERNAL_CONTROL)
             || !config.get("enabled")->asBool())
-        && phase_switcher_backend->is_external_control_allowed() && phase_switcher_backend->phase_switching_capable()) {
+        && phase_switcher_backend->is_external_control_allowed() && phase_switcher_backend->phase_switching_capable_configuration()) {
 
         // If external phase switching is enabled, assume that the last requested amount of phases
         // is whatever the contactor is switched to at the moment, in order to preserve
@@ -464,7 +465,7 @@ void PowerManager::register_urls()
 
         logger.printfln("External phase switching API enabled, starting with %lup", phases);
 
-        if (MODULE_EM_V1_AVAILABLE() && !runtime_data->dynamic_load_enabled) {
+        if (MODULE_EM_V1_AVAILABLE() && !dynamic_load_enabled) {
             // Try to enable faster allocator runs because the EM Phase Switcher needs it.
             charge_manager.enable_fast_single_charger_mode(true); // TODO Needs fixing
         }
@@ -586,7 +587,7 @@ void PowerManager::update_data()
 #endif
 
 
-    if (runtime_data->dynamic_load_enabled) {
+    if (dynamic_load_enabled) {
         float meter_currents[INDEX_CACHE_CURRENT_COUNT];
 
 #if MODULE_METERS_AVAILABLE()
@@ -622,7 +623,7 @@ void PowerManager::update_energy()
     size_t trace_log_len = 0;
 #endif
 
-    if (!runtime_data->excess_charging_enabled) {
+    if (!excess_charging_enabled) {
         runtime_data->power_available_w = INT32_MAX;
     } else {
         int32_t p_error_w;
@@ -794,7 +795,7 @@ void PowerManager::update_energy()
     Config *state_i_pp      = static_cast<Config *>(low_level_state.get("i_pp"));
 
     for (size_t cm_phase = 1; cm_phase <= 3; cm_phase++) {
-        if (!runtime_data->dynamic_load_enabled) {
+        if (!dynamic_load_enabled) {
             runtime_data->cm_limits->raw[cm_phase]    = runtime_data->max_current_limited_ma;
             runtime_data->cm_limits->min[cm_phase]    = runtime_data->max_current_limited_ma;
             runtime_data->cm_limits->spread[cm_phase] = runtime_data->max_current_limited_ma;
@@ -949,7 +950,7 @@ void PowerManager::update_energy()
     if (runtime_data->charging_blocked.combined) {
         zero_limits();
 
-        if (runtime_data->phase_switching_mode == PHASE_SWITCHING_EXTERNAL_CONTROL)
+        if (phase_switching_mode == PHASE_SWITCHING_EXTERNAL_CONTROL)
             state.get("external_control")->updateUint(EXTERNAL_CONTROL_STATE_UNAVAILABLE);
 
         return;
@@ -962,8 +963,8 @@ bool PowerManager::external_control_enabled()
 
     if (phase_switcher_backend != nullptr
         && (runtime_data == nullptr // No runtime data -> PM off -> external control allowed
-            || (MODULE_EM_V1_AVAILABLE() && !runtime_data->excess_charging_enabled && runtime_data->phase_switching_mode == PHASE_SWITCHING_EXTERNAL_CONTROL)) // PM on -> external control allowed on WEM1 when excess charging is off and phase switching is set to external control.
-        && phase_switcher_backend->is_external_control_allowed() && phase_switcher_backend->phase_switching_capable())
+            || (MODULE_EM_V1_AVAILABLE() && !excess_charging_enabled && phase_switching_mode == PHASE_SWITCHING_EXTERNAL_CONTROL)) // PM on -> external control allowed on WEM1 when excess charging is off and phase switching is set to external control.
+        && phase_switcher_backend->is_external_control_allowed() && phase_switcher_backend->phase_switching_capable_configuration())
     {
         ret = true;
         // TODO start task if not started

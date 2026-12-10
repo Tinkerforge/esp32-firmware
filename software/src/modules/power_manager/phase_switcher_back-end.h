@@ -39,7 +39,8 @@ public:
     virtual ~PhaseSwitcherBackend() = default;
 
     virtual uint32_t get_phase_switcher_priority() = 0;
-    virtual bool phase_switching_capable() = 0;
+    virtual bool phase_switching_capable_hardware() = 0;
+    virtual bool phase_switching_capable_configuration() = 0;
     virtual bool can_switch_phases_now(uint32_t phases_wanted) = 0;
     virtual uint32_t get_phases() = 0;
     virtual SwitchingState get_phase_switching_state() = 0;

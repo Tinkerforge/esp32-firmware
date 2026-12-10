@@ -214,7 +214,6 @@ private:
         micros_t cm_allocator_trigger_hysteresis = 0_us;
 
         // Config cache
-        bool     excess_charging_enabled  = false;
         uint8_t  meter_slot_power         = UINT8_MAX;
         uint8_t  meter_slot_battery_power = UINT8_MAX;
         BatteryPriority battery_priority  = BatteryPriority::PreferChargers;
@@ -222,8 +221,6 @@ private:
         bool     battery_inverted         = false;
         uint16_t battery_deadzone_w       = 0;
         int32_t  target_power_from_grid_w = 0;
-        uint8_t  phase_switching_mode     = 0;
-        bool     dynamic_load_enabled     = false;
         uint8_t  meter_slot_currents      = UINT8_MAX;
         int32_t  supply_cable_max_current_ma = 0;
 
@@ -243,15 +240,21 @@ private:
         const char *fmtstr = nullptr;
     };
 
-    ConfigRoot state;
-    ConfigRoot low_level_state;
-    ConfigRoot config;
-    ConfigRoot dynamic_load_config;
-    ConfigRoot external_control;
-    ConfigRoot external_control_update;
+    ConfigRoot state{};
+    ConfigRoot low_level_state{};
+    ConfigRoot config{};
+    ConfigRoot dynamic_load_config{};
+    ConfigRoot external_control{};
+    ConfigRoot external_control_update{};
 
     runtime_data_t *runtime_data = nullptr;
     PhaseSwitcherBackend *phase_switcher_backend = nullptr;
+
+    // Turn into a bit-field when that saves some padding.
+    uint8_t  phase_switching_mode    = 0;
+    uint8_t  excess_charging_enabled = 0;
+    uint8_t  dynamic_load_enabled    = 0;
+
     micros_t last_phase_switch_start = 0_us;
 };
 
