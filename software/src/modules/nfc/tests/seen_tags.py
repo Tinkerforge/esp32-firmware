@@ -150,13 +150,8 @@ def emulate_type4_tag(tc: TestContext, uid: bytes) -> Generator[BrickletNFC, Non
     with ExitStack() as cleanup:
         cleanup.callback(bricklet.set_mode, original_mode)
         cleanup.callback(bricklet.cardemu_set_tag_id, original_tag.tag_id_length, original_tag.tag_id_data)
-
-        # The Bricklet loads the UID when it initializes card emulation.
-        bricklet.cardemu_set_tag_id(len(uid), list(uid.ljust(7, b'\0')))
-        bricklet.set_mode(BrickletNFC.MODE_CARDEMU)
-        tc.wait_for(lambda: tc.assert_eq(BrickletNFC.CARDEMU_STATE_IDLE, bricklet.cardemu_get_state().state),
-                    timeout=WAIT_TIMEOUT_S)
-        bricklet.cardemu_start_discovery()
+        cleanup.callback(box.set_emulated_card_id, None)
+        box.set_emulated_card_id(list(uid))
 
         yield bricklet
 
