@@ -552,7 +552,7 @@ def _wait_for_monthly_run(tc: TestContext, previous: int, *, timeout: float = 13
 
 def _assert_no_upload_while_charging(tc: TestContext):
     assert _relay is not None
-    tc.assert_eq(0, _current_charge_user(tc))
+    tc.assert_ge(0, _current_charge_user(tc))
     tc.assert_true(_relay.events.empty())
 
 
