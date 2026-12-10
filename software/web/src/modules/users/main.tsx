@@ -1075,9 +1075,17 @@ export class Users extends ConfigComponent<"users/config", {}, UsersState> {
                                 // in case another user was added while the add modal was open.
                                 let next_user_id = API.get("users/config").next_user_id;
                                 if (state.editUser.id != next_user_id) {
-                                    for (let cfg of state.editUserNfcTags)
-                                        if (cfg.user_id == state.editUser.id)
+                                    for (let cfg of state.editUserNfcTags) {
+                                        if (cfg.user_id == state.editUser.id) {
                                             cfg.user_id = next_user_id;
+                                        }
+                                    }
+
+                                    for (let cfg of state.editUserEvs) {
+                                        if (cfg.user_id == state.editUser.id) {
+                                            cfg.user_id = next_user_id;
+                                        }
+                                    }
 
                                     state.editUser.id = next_user_id;
                                 }
