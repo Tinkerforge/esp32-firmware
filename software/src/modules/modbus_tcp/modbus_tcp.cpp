@@ -1363,7 +1363,7 @@ void ModbusTCP::start_server() {
     this->hook = server.add_transfer_hook([idx=this->trace_buffer_index](TFModbusTCPServerTransferDirection direction, uint64_t connection_id, const uint8_t *buffer, size_t length){
         // ('S' or 'R') + strlen(UINT64_MAX)=20 + (null terminator or \n)
         // Rest is maximum length of one modbus packet * 2 for bin->hex
-        char hex[22 + (TF_MODBUS_TCP_HEADER_LENGTH + std::max(TF_MODBUS_TCP_MAX_REQUEST_PAYLOAD_LENGTH, TF_MODBUS_TCP_MAX_RESPONSE_PAYLOAD_LENGTH)) * 2];
+        char hex[22 + (TF_MODBUS_TCP_HEADER_LENGTH + TF_MODBUS_TCP_MAX_PAYLOAD_LENGTH) * 2];
 
         size_t written = snprintf_u(hex, std::size(hex), "%llu%c", connection_id, direction == TFModbusTCPServerTransferDirection::Send ? 'S' : 'R');
 
