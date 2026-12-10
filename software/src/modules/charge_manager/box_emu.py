@@ -21,21 +21,45 @@ from dataclasses import dataclass, field
         uint16_t seq_num;
         uint8_t version;
         uint8_t padding;
-    } __attribute__((packed));
+    };
 
     struct cm_command_v1 {
         uint16_t allocated_current;
         /* command_flags
+        bit 7    - ignore allocation: If set, don't update allocated_current, cp_disconnect flag and allocated_phases. Added with cm_command_v3.
         bit 6    - control pilot permanently disconnected
+        bit 5    - central user management enabled
+        bit 4    - central charge-logging enabled
         */
         uint8_t command_flags;
-        uint8_t _padding;
+        uint8_t _padding; // In use for cm_command_v2 allocated phases
     };
 
     struct cm_command_v2 {
-        uint16_t _padding_0;
-        uint8_t _padding_1;
+        uint16_t _padding_0; // In use for cm_command_v1 allocated_current
+        uint8_t _padding_1;  // In use for cm_command_v1 command_flags
         int8_t allocated_phases; // Was padding in CM_COMMAND_VERSION 1
+    };
+
+    struct cm_command_v3 {
+        uint8_t charge_mode;
+        // This layout allows us to add more supported charge modes with cm_command_v4 if necessary
+        uint8_t supported_charge_modes[2]; // Bitmask of ConfigChargeModes. Currently there are 9 ConfigChargeModes; if this packet is a v3 packet, the upper 7 bits must be send as 0 and not be interpreted!
+        uint8_t _padding;
+    };
+
+    struct cm_command_v4 {
+        CMAuthFeedback auth_feedback;
+        uint8_t _padding[3]; // In use for cm_command_v5 ev_charging_efficiency and ev_capacity
+    };
+
+    // Charge parameters of the connected EV.
+    // The client uses them to estimate the current SoC (reported back via cm_state_v6).
+    // Redefines cm_command_v4._padding; cm_command_packet holds a union of v4 and v5.
+    struct cm_command_v5 {
+        uint8_t _padding;               // In use for cm_command_v4 auth_feedback
+        uint8_t ev_charging_efficiency; // percent, 0 = unknown
+        uint16_t ev_capacity;           // 0.1 kWh, 0 = unknown
     };
 
     struct cm_command_packet {
@@ -44,10 +68,18 @@ from dataclasses import dataclass, field
             cm_command_v1 v1;
             cm_command_v2 v2;
         };
+        cm_command_v3 v3;
+        union {
+            cm_command_v4 v4;
+            cm_command_v5 v5;
+        };
     };
 
     struct cm_state_v1 {
         /* feature_flags
+        bit 31 - "urgent": Request immediate response after processing this packet
+        bit 30 - "request_reallocation": Request reallocation between processing this packet and generating the response
+        [...]
         bit 7 - has phase_switch
         bit 6 - has cp_disconnect
         bit 5 - has evse
@@ -61,7 +93,7 @@ from dataclasses import dataclass, field
         uint32_t feature_flags;
         uint32_t esp32_uid;
         uint32_t evse_uptime;
-        uint32_t charging_time;
+        uint32_t car_stopped_charging;
         uint16_t allowed_charging_current;
         uint16_t supported_current;
 
@@ -85,37 +117,117 @@ from dataclasses import dataclass, field
         float power_total;
         float energy_rel;
         float energy_abs;
-    } __attribute__((packed));
+    };
 
     struct cm_state_v2 {
         uint32_t time_since_state_change;
-    } __attribute__((packed));
+    };
 
     struct cm_state_v3 {
+        // bit 3: currently switching
         // bit 2: can switch phases now
         // bit 0-1: phases "connected"
         uint8_t phases;
-        uint8_t padding[3];
+        uint8_t padding[3]; // padding[0] in use for cm_state_v6 ev_soc
+    };
+
+    struct cm_state_v4 {
+        uint8_t requested_charge_mode;
+        uint8_t _padding[3]; // in use for cm_state_v5 auth_method and last_seen_s
+    };
+
+    struct cm_auth_info {
+        uint8_t _padding; // in use for cm_state_v4 requested_charge_mode
+        CMAuthType auth_method;
+    protected:
+        uint16_t last_seen_s;
+    public:
+
+        // Tagged by auth_method
+        union {
+            struct {
+                uint8_t tag_type;
+                uint8_t tag_id_len;
+                uint8_t tag_id[10];
+            } nfc;
+            struct {
+                uint8_t mac[6];
+            } ev;
+        };
+
+        bool is_other_or_older_than(cm_auth_info &other) {
+            return is_older_than(other) || is_other(other);
+        }
+
+        bool is_other(cm_auth_info &other) {
+            if (this->auth_method != other.auth_method) {
+                return true;
+            }
+
+            uint8_t offset = sizeof(uint8_t) + sizeof(CMAuthType) + sizeof(uint16_t);
+            uint8_t cropped_length = sizeof(cm_auth_info) - offset;
+            if (memcmp((uint8_t *)this + offset, (uint8_t *)&other + offset, cropped_length) != 0) {
+                return true;
+            }
+
+            return false;
+        }
+
+        bool is_older_than(cm_auth_info &other) {
+            return this->last_seen_s > other.last_seen_s;
+        }
+
+        void set_last_seen(uint16_t last_seen) {
+            this->last_seen_s = last_seen;
+        }
+
+        uint16_t get_relative_last_seen_s() {
+            return this->last_seen_s;
+        }
+    };
+
+    struct cm_state_v5 {
+        cm_auth_info auth_info[3];
+    };
+
+    // Current SoC of the connected EV, estimated by the client from the
+    // charge parameters received via cm_command_v5 (or known locally),
+    // or with ISO 15118-20 reported directly by the EV.
+    // Note: senders with version < 6 don't zero cm_state_v3.padding, so this
+    // field must only be interpreted if header.version >= 6.
+    struct cm_state_v6 {
+        uint8_t _padding; // In use for cm_state_v3 phases
+        uint8_t ev_soc;   // percent (0-100), 255 = unknown
+        uint8_t _padding2[2];
     };
 
     struct cm_state_packet {
         cm_packet_header header;
         cm_state_v1 v1;
         cm_state_v2 v2;
-        cm_state_v3 v3;
-    } __attribute__((packed));
+        union {
+            cm_state_v3 v3;
+            cm_state_v6 v6;
+        };
+        union {
+            cm_state_v4 v4;
+            cm_state_v5 v5;
+        };
+    };
 """
 
 header_format = "<HHHBx"
-command_format = header_format + "HBb"
-COMMAND_VERSION = 2
+#                                v1     v2    v3       v4    v5
+command_format = header_format + "HB" + "b" + "B2sx" + "B" + "BH"
+COMMAND_VERSION = 5
+#                              v1                         v2    v3
 state_format = header_format + "IIIIHHBBBBffffffffffff" + "I" + "Bxxx"
 STATE_VERSION = 3
 
 command_len = struct.calcsize(command_format)
 state_len = struct.calcsize(state_format)
 
-assert(command_len == 12)
+assert(command_len == 20)
 assert(state_len == 88)
 
 @dataclass
@@ -132,6 +244,16 @@ class Charger:
 
     managed: bool = True
     supported_current: int = 0
+
+    # Features
+    has_phase_switch: bool = True
+    has_cp_disconnect: bool = True
+    has_evse: bool = True
+    has_nfc: bool = True
+    has_meter_all_values: bool = True
+    has_meter_phases: bool = True
+    has_meter: bool = True
+    has_button_configuration: bool = True
 
     error_state: int = 0
     line_voltages: list[float] = field(default_factory=lambda: [230, 0, 0])
@@ -222,6 +344,17 @@ class Charger:
         if self.manager_addr is None:
             return
 
+        # features
+        features = 0
+        features |= 0x80 if self.has_phase_switch else 0
+        features |= 0x40 if self.has_cp_disconnect else 0
+        features |= 0x20 if self.has_evse else 0
+        features |= 0x10 if self.has_nfc else 0
+        features |= 0x08 if self.has_meter_all_values else 0
+        features |= 0x04 if self.has_meter_phases else 0
+        features |= 0x02 if self.has_meter else 0
+        features |= 0x01 if self.has_button_configuration else 0
+
         flags = 0
         flags |= 0x80 if self.managed else 0
         flags |= 0x40 if self.cp_disconnect else 0
@@ -231,7 +364,7 @@ class Charger:
                         state_len,
                         self.next_seq_num,
                         self.state_version,
-                        0xFF,  # features
+                        features,  # features
                         self.uid,
                         self.uptime,
                         self.charging_time,
@@ -265,7 +398,8 @@ class Charger:
         if len(data) != command_len:
             return False
 
-        magic, length, seq_num, version, allocated_current, command_flags, allocated_phases = struct.unpack(command_format, data)
+        parsed_data = struct.unpack(command_format, data)
+        magic, length, seq_num, version, allocated_current, command_flags, allocated_phases, charge_mode, supported_charge_modes, auth_feedback, ev_charging_efficiency, ev_capacity = parsed_data
 
         # Newer command versions only append fields.
         if version < self.expected_command_version:
@@ -510,4 +644,3 @@ if __name__ == "__main__":
         app.exec_()
 
     main()
-
