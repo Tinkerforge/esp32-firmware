@@ -453,8 +453,7 @@ function EvsSection({
                                         labelAdd={<Plus />}
                                         error={error}
                                         onClick={() => {
-                                            evConfig[i].user_id = currentUserId;
-                                            onEvConfig(evConfig);
+                                            onEvConfig(evConfig.map((cfg, k) => k == i ? {...cfg, user_id: currentUserId} : cfg));
                                         }}
                                     >
                                         <div class="text-muted small font-monospace">
