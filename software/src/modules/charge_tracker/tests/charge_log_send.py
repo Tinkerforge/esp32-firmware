@@ -580,6 +580,8 @@ def test_monthly_upload_retries_after_charging(tc: TestContext):
         tc.api('ntp/config/enable', True)
         _boot_with_monthly_upload(tc, file_type=FileType.CSV)
         tc.wait_for_clock_synced(timeout=15)
+        _wait_for_management_connection(tc, timeout=15)
+
         first = _wait_for_monthly_run(tc, 0, timeout=20)
         # The first run may predate the first sample. Time two observed runs instead.
         second = _wait_for_monthly_run(tc, first)
@@ -588,7 +590,6 @@ def test_monthly_upload_retries_after_charging(tc: TestContext):
         tc.assert_epsilon(10, 1.5, time.monotonic() - observed_at)
         _assert_no_upload_while_charging(tc)
 
-        _wait_for_management_connection(tc, timeout=15)
         unplug_test_vehicle(tc, testbox)
         _expect_monthly_upload(tc, file_type=FileType.CSV, timeout=12)
         _receive_file(tc)
