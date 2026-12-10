@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from functools import partial
 from typing import TYPE_CHECKING
+import uuid
 
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 import tinkerforge_util as tfutil
@@ -28,6 +29,8 @@ from software.src.modules.charge_tracker.generated.csv_flavor_enum import CSVFla
 from software.src.modules.charge_tracker.generated.file_type_enum import FileType
 from software.src.modules.charge_tracker.generated.generation_state_enum import GenerationState
 from software.src.generated.language_enum import Language
+
+from software.src.modules.charge_manager.box_emu import Charger
 
 if TYPE_CHECKING:
     from software.src.modules.remote_access.tests.remote_access import WireGuardTestPeer
@@ -556,7 +559,7 @@ def _assert_no_upload_while_charging(tc: TestContext):
     tc.assert_true(_relay.events.empty())
 
 
-def test_monthly_upload_retries_after_charging(tc: TestContext):
+def test_monthly_upload_retries_after_local_charging(tc: TestContext):
     tc.set_test_timeout(180)
 
     tc.restore_before_teardown('rtc/config')
@@ -591,6 +594,129 @@ def test_monthly_upload_retries_after_charging(tc: TestContext):
         _assert_no_upload_while_charging(tc)
 
         unplug_test_vehicle(tc, testbox)
+        _expect_monthly_upload(tc, file_type=FileType.CSV, timeout=12)
+        _receive_file(tc)
+        _finish_monthly_upload(tc)
+
+
+@contextmanager
+def _emulated_charger_configured(tc: TestContext) -> (Charger, int):
+    tc.require_modules("charge_manager")
+
+    emulator_running = False
+    emulator_thread: threading.Thread | None = None
+
+    # Start emulated charger
+    emulated_charger = Charger(44920, "0.0.0.0", True)
+    emulated_charger.supported_current = 32000
+
+    def stop_emulator():
+        nonlocal emulator_running
+        nonlocal emulator_thread
+        nonlocal emulated_charger
+
+        emulator_running = False
+        if emulator_thread:
+            emulator_thread.join(1)
+            emulator_thread = None
+            emulated_charger = None
+
+    def emulator_thread_fn():
+        nonlocal emulator_running
+        nonlocal emulated_charger
+
+        while emulator_running:
+            if emulated_charger.recv():
+                emulated_charger.tick()
+                emulated_charger.send()
+
+            time.sleep(0.1)
+
+    emulator_thread = threading.Thread(target=emulator_thread_fn)
+    emulator_running = True
+    emulator_thread.start()
+
+    with ExitStack() as stack:
+        stack.callback(stop_emulator)
+
+        tc.restore_before_teardown("charge_manager/config")
+        tc.api("charge_manager/config/chargers", [{
+            "host": tc.get_local_ip(),
+            "name": "emu",
+            "rot": 1,
+            "uid": 44920
+        }])
+        tc.api("charge_manager/config/enable_charge_manager", True)
+        tc.api("charge_manager/config/enable_central_management", True)
+        tc.api("charge_manager/config/maximum_available_current", 32000)
+        tc.api("charge_manager/config/default_available_current", 32000)
+
+        next_user_id = tc.api("users/config/next_user_id")
+        tc.api("users/add", {
+            "id": next_user_id,
+            "roles": 0,
+            "current": 32000,
+            "display_name": str(uuid.uuid4())[:8], # random enough for now
+            "username": str(uuid.uuid4())[:8],
+            "digest_hash": ""
+        })
+
+        stack.callback(lambda: tc.api("users/remove", next_user_id))
+
+        tc.reboot()
+
+        # Wait for charger to receive first request
+        tc.wait_for(lambda: tc.assert_gt(0, emulated_charger.req_version), timeout=30)
+        # Wait for manager to receive first response
+        tc.wait_for(lambda: tc.assert_gt(0, tc.api("charge_manager/state/chargers/0/lu")), timeout=30)
+        yield emulated_charger, next_user_id
+
+
+def test_monthly_upload_retries_after_remote_charging(tc: TestContext):
+    tc.set_test_timeout(180)
+
+    with _emulated_charger_configured(tc) as (emulated_charger, user_id):
+        tc.restore_before_teardown('rtc/config')
+        tc.api('rtc/config/auto_sync', False)
+
+        if 'ntp' in tc.api('info/modules'):
+            tc.restore_before_teardown('ntp/config')
+            tc.api('ntp/config/enable', False)
+
+        tc.api('rtc/time_update', {
+            "year": 2026,
+            "month": 11,
+            "day": 29,
+            "hour": 23,
+            "minute": 0,
+            "second": 0,
+            "weekday": 255 # This forces rtc/time_update to accept this time
+        })
+
+        emulated_charger.charger_state = 1
+        # Wait for charge manager to see plugged in vehicle
+        tc.wait_for(lambda: tc.assert_gt(0, tc.api("charge_manager/state/chargers/0/s")))
+        tc.api("charge_manager/authorize_charger", {"charger_idx": 0, "user_id": user_id})
+        tc.wait_for(lambda: tc.assert_eq(2, emulated_charger.charger_state), timeout=300)
+
+
+        tc.api('ntp/config/enable', True)
+        _boot_with_monthly_upload(tc, file_type=FileType.CSV)
+        tc.wait_for_clock_synced(timeout=15)
+        _wait_for_management_connection(tc, timeout=15)
+
+        first = _wait_for_monthly_run(tc, 0, timeout=20)
+        # The first run may predate the first sample. Time two observed runs instead.
+        second = _wait_for_monthly_run(tc, first)
+        observed_at = time.monotonic()
+        tc.assert_eq(second + 1, _wait_for_monthly_run(tc, second))
+        tc.assert_epsilon(10, 1.5, time.monotonic() - observed_at)
+
+        # Assert that no log was uploaded
+        tc.assert_true(_relay.events.empty())
+
+        emulated_charger.charger_state = 0
+        tc.wait_for(lambda: tc.assert_eq(0, tc.api("charge_manager/state/chargers/0/s")))
         _expect_monthly_upload(tc, file_type=FileType.CSV, timeout=12)
         _receive_file(tc)
         _finish_monthly_upload(tc)
