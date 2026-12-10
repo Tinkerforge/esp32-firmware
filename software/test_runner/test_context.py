@@ -335,7 +335,7 @@ class TestContext:
             if not verify_cert:
                 ssl._create_default_https_context = old_default_context
 
-    def factory_reset(self, *):
+    def factory_reset(self):
         self.check_device_health()
 
         if self._serial_port:
