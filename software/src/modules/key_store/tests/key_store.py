@@ -26,7 +26,7 @@ from software.test_runner.test_context import TestContext, run_testsuite
 
 TEST_CA_PREFIX = "key_store test "
 TEST_CERT_ID = 7
-PE_SUBJECT = {"organization": "Test Org", "common_name": "TESTPEID", "domain_component": "PE"}
+PE_SUBJECT = {"country": "DE", "organization": "Test Org", "common_name": "ZZTSTP00000000000000000000000000000001", "domain_component": "PE"}
 
 
 def put(tc, path, payload, timeout=120):
@@ -209,7 +209,8 @@ def test_invalid_requests(tc: TestContext):
     expect_error(tc, "key_store/install", [], 400)
 
     for subject in ({"organization": "Test Org"}, {"common_name": ""}, {"common_name": "a,b"}, {"common_name": "a=b"},
-                    {"common_name": "x" * 65}, {"common_name": 1}, {"common_name": "ok", "organization": "a+b"}):
+                    {"common_name": "x" * 65}, {"common_name": 1}, {"common_name": "ok", "organization": "a+b"},
+                    {"common_name": "ok", "country": "DEU"}, {"common_name": "ok", "country": "de"}):
         expect_error(tc, "key_store/generate", {"slot": "pe", "force": True, "subject": subject}, 400, "subject")
 
 
@@ -292,9 +293,12 @@ def test_pe_key_and_request(tc: TestContext):
     tc.assert_eq("secp521r1", pe_csr.public_key().curve.name)
     tc.assert_eq("sha512", pe_csr.signature_hash_algorithm.name)
 
-    for oid, key in ((NameOID.ORGANIZATION_NAME, "organization"), (NameOID.COMMON_NAME, "common_name"),
-                     (NameOID.DOMAIN_COMPONENT, "domain_component")):
+    for oid, key in ((NameOID.COUNTRY_NAME, "country"), (NameOID.ORGANIZATION_NAME, "organization"),
+                     (NameOID.COMMON_NAME, "common_name"), (NameOID.DOMAIN_COMPONENT, "domain_component")):
         tc.assert_eq([PE_SUBJECT[key]], [attribute.value for attribute in pe_csr.subject.get_attributes_for_oid(oid)])
+
+    tc.assert_eq([NameOID.COUNTRY_NAME, NameOID.ORGANIZATION_NAME, NameOID.COMMON_NAME, NameOID.DOMAIN_COMPONENT],
+                 [attribute.oid for attribute in pe_csr.subject])
 
     expect_error(tc, "key_store/pe_request", {}, 404, "No device certificate")
 
@@ -309,9 +313,10 @@ def test_pe_key_and_request(tc: TestContext):
     certificate.public_key().verify(base64.b64decode(request["signature"], validate=True), payload_bytes, ec.ECDSA(hashes.SHA384()))
 
     payload = json.loads(payload_bytes)
-    tc.assert_eq(sorted(["purpose", "esp_uid", "csr"]), sorted(payload.keys()))
+    tc.assert_eq(sorted(["purpose", "esp_uid", "csr", "firmware_version"]), sorted(payload.keys()))
     tc.assert_eq("pe-certificate", payload["purpose"])
     tc.assert_eq(tc.api("info/name")["uid"], payload["esp_uid"])
+    tc.assert_eq(tc.api("info/version")["firmware"], payload["firmware_version"])
 
     request_csr = x509.load_pem_x509_csr(payload["csr"].encode())
     tc.assert_(request_csr.is_signature_valid)

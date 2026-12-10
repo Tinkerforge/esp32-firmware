@@ -697,6 +697,11 @@ static bool is_name_value(const char *value)
     return true;
 }
 
+static bool is_country_code(const char *value)
+{
+    return strlen(value) == 2 && isupper(static_cast<unsigned char>(value[0])) && isupper(static_cast<unsigned char>(value[1]));
+}
+
 // Without a subject the common name is the UID of the device.
 static bool build_subject(JsonVariantConst subject, char out[MAX_SUBJECT_LENGTH])
 {
@@ -709,6 +714,7 @@ static bool build_subject(JsonVariantConst subject, char out[MAX_SUBJECT_LENGTH]
         const char *key;
         const char *attribute;
     } fields[] = {
+        {"country", "C"},
         {"organization", "O"},
         {"common_name", "CN"},
         {"domain_component", "DC"},
@@ -724,6 +730,10 @@ static bool build_subject(JsonVariantConst subject, char out[MAX_SUBJECT_LENGTH]
         }
 
         if (!value.is<const char *>() || !is_name_value(value.as<const char *>())) {
+            return false;
+        }
+
+        if (strcmp(field.attribute, "C") == 0 && !is_country_code(value.as<const char *>())) {
             return false;
         }
 
@@ -882,6 +892,7 @@ static Status create_signed_request(TFJsonSerializer *json, const char *purpose,
 
     if (with_pe_csr) {
         payload_json.addMemberString("csr", pem.get());
+        payload_json.addMemberString("firmware_version", build_version_full_str());
     }
 
     payload_json.endObject();
