@@ -585,6 +585,7 @@ bool ChargeManager::have_active_charges_started_before(micros_t cutoff, time_t n
             this->charger_state[i].authenticated_user_id = NOT_AUTHORIZED;
             continue;
         }
+        return true;
     }
 
     return false;
