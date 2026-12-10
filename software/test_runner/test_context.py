@@ -244,20 +244,18 @@ class TestContext:
         if not self._serial_port:
             return False
 
-        with ESP32ROM(self._serial_port) as esp:
-            esp.connect()
-            part_table = esptool.cmds.read_flash(esp, 0x8000, 0x1000)
-            target = parttool.ParttoolTarget(part_table)
+        with esptool.cmds.connect_with_retries(self._serial_port, 115200, "esp32", max_retries=3) as esp, ExitStack() as stack:
+            stack.callback(esptool.cmds.reset_chip, esp)
 
-            for p in target.partition_table:
-                if p.type == parttool.DATA_TYPE and p.subtype == parttool.SUBTYPES[parttool.DATA_TYPE]['spiffs']:
-                    partition_offset = p.offset
-                    partition_size = p.size
+            esp.change_baud(2000000)
 
-            if partition_offset is None or partition_size is None:
-                raise Exception("Failed to get spiffs partition offset or size from partition table!")
+            esptool.cmds.attach_flash(esp)
 
-            esptool.cmds.erase_region(esp, partition_offset, 8192)
+            # Hardcode partition offset for now.
+            partition_offset = 0xc90000
+
+            esptool.cmds.erase_region(esp, partition_offset, 8192, force=True)
+
         return True
 
     def enable_digest_auth(self, user, password):
@@ -335,13 +333,20 @@ class TestContext:
             if not verify_cert:
                 ssl._create_default_https_context = old_default_context
 
-    def factory_reset(self):
-        self.check_device_health()
 
-        if self._serial_port:
-            self._erase_littlefs_header()
-        else:
-            self.api('factory_reset', {"do_i_know_what_i_am_doing": True})
+    def factory_reset(self, skip_health_check=True) -> typing.Literal['api', 'usb']:
+        if not skip_health_check:
+            self.check_device_health()
+
+        try:
+            self.api('factory_reset', {"do_i_know_what_i_am_doing": True}, timeout=10)
+            return 'api'
+        except:
+            if self._serial_port:
+                self._erase_littlefs_header()
+                return 'usb'
+            raise
+
 
     def wait_for_reboot(self, pre_reboot_delay=10):
         time.sleep(pre_reboot_delay)
@@ -1091,9 +1096,20 @@ def _reset_before_suite(tc: TestContext, suite: TestSuiteInfo) -> bool:
     tc._notify_test_start(f"{suite.module}/{suite.suite}/suite_factory_reset")
 
     try:
-        tc.factory_reset()
-        tc.wait_for_reboot(pre_reboot_delay=60)
+        reset_method = tc.factory_reset(skip_health_check=True)
+
+        reboot_start = time.monotonic()
+        if reset_method == 'usb':
+            tc.wait_for_reboot(pre_reboot_delay=60)
+        else:
+            tc.wait_for_reboot()
+
         tc.check_device_health()
+        if tc.api("info/modules").get("evse_common", False):
+            if reset_method == 'usb':
+                tc.wait_for(lambda: tc.assert_lt(int((time.monotonic() - reboot_start) * 1000), tc.api("evse/low_level_state/uptime")), timeout=65)
+            tc.wait_for(lambda: tc.assert_gt(60000, tc.api("evse/low_level_state/uptime")), timeout=65)
+
     except Exception as e:
         tc._notify_test_error(error=str(e), tb=traceback.format_exc())
         return False
@@ -1208,7 +1224,7 @@ def run_testsuite(l: dict[str, typing.Any]):
     if not args.no_shuffle:
         random.shuffle(suite.tests)
 
-    reset_suite = args.host is not None and not args.list_tests and not args.no_factory_reset
+    reset_suite = not args.list_tests and not args.no_factory_reset
     if reset_suite and not _reset_before_suite(tc, suite):
         for t in suite.tests:
             _run_test(tc, t.name, t.fn, force_skip=True, skip_reason="Suite factory reset failed")
