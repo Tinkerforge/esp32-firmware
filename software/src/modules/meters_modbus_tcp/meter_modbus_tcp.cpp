@@ -96,6 +96,7 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
             custom_table->ids = custom_ids;
             custom_table->ids_length = registers_count;
             custom_table->index = custom_index;
+            custom_table->f32_negative_max_as_nan = false;
 
             table = custom_table;
         }
