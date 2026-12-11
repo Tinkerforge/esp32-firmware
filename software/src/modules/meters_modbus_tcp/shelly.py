@@ -266,14 +266,14 @@ monophase_values = [
     },
     {
         'name': 'Channel 1 total active energy - perpetual count [0.001 kWh]',
-        'value_id': 'EnergyActiveL1ImportResettable',
+        'value_id': 'EnergyActiveL1Import',
         'start_address': 2310,
         'value_type': 'F32LE',
         'scale_factor': 0.001,
     },
     {
         'name': 'Total active energy L1 plus L2 plus L3 - perpetual count [0.001 kWh]',
-        'value_id': 'EnergyActiveLSumImportResettable',
+        'value_id': 'EnergyActiveLSumImport',
         'start_address': 2310,
         'value_type': 'F32LE',
         'scale_factor': 0.001,
@@ -281,14 +281,14 @@ monophase_values = [
     },
     {
         'name': 'Channel 1 total active returned energy - perpetual count [0.001 kWh]',
-        'value_id': 'EnergyActiveL1ExportResettable',
+        'value_id': 'EnergyActiveL1Export',
         'start_address': 2312,
         'value_type': 'F32LE',
         'scale_factor': 0.001,
     },
     {
         'name': 'Total active returned energy L1 plus L2 plus L3 - perpetual count [0.001 kWh]',
-        'value_id': 'EnergyActiveLSumExportResettable',
+        'value_id': 'EnergyActiveLSumExport',
         'start_address': 2312,
         'value_type': 'F32LE',
         'scale_factor': 0.001,
