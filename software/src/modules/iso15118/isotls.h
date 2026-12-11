@@ -164,6 +164,15 @@ public:
 
     bool get_ocsp_staple(const mbedtls_ssl_context *ssl_ctx, size_t index, const unsigned char **der, size_t *der_len) const;
 
+    // Room for the names of all trusted roots in the TLS 1.3 CertificateRequest.
+    // The rest of the record is framing and signature_algorithms.
+    static constexpr size_t ISO20_CERTIFICATE_AUTHORITIES_CAPACITY = MBEDTLS_SSL_OUT_CONTENT_LEN - 256;
+
+    // Writes the certificate_authorities list for the roots to out. All roots required by
+    // V2G20-2401 must fit, a partial list is not allowed. Returns nullptr or the reason of the failure.
+    // used_out is 2 if there is no root.
+    static const char *encode_iso20_certificate_authorities(const mbedtls_x509_crt *roots, uint8_t *out, size_t capacity, size_t *used_out);
+
 private:
     static constexpr size_t CERTS_MAX_VERIFY = 8;
 

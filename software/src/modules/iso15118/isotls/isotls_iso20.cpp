@@ -275,18 +275,14 @@ uint8_t *write_iso20_dn(uint8_t *p, const iso20_dn_field_t *fields, size_t count
 
 } // namespace
 
-bool ISOTLS::build_iso20_certificate_authorities()
+const char *ISOTLS::encode_iso20_certificate_authorities(const mbedtls_x509_crt *roots, uint8_t *out, size_t capacity, size_t *used_out)
 {
-    // Reserve CertificateRequest framing and signature_algorithms. All roots
-    // required by V2G20-2401 must fit; partial advertisement is not allowed.
-    constexpr size_t capacity = MBEDTLS_SSL_OUT_CONTENT_LEN - 256;
-    iso20_certificate_authorities = static_cast<uint8_t *>(calloc_psram_or_dram(capacity, 1));
-    if (iso20_certificate_authorities == nullptr) {
-        return false;
+    if (capacity < 2) {
+        return "No room for the root DN list";
     }
 
     size_t used = 2;
-    for (const mbedtls_x509_crt *root = trusted_ca_iso20;
+    for (const mbedtls_x509_crt *root = roots;
          root != nullptr && root->raw.p != nullptr; root = root->next) {
         unsigned char serial[40];
         size_t serial_offset = 0;
@@ -295,8 +291,7 @@ bool ISOTLS::build_iso20_certificate_authorities()
         }
         const size_t serial_len = root->serial.len - serial_offset;
         if (serial_len == 0 || serial_len > sizeof(serial) / 2) {
-            iso15118.trace("ISOTLS: Root serial is too large for V2G20-2403 DN");
-            goto fail;
+            return "Root serial is too large for V2G20-2403 DN";
         }
         static constexpr char hex[] = "0123456789ABCDEF";
         for (size_t i = 0; i < serial_len; ++i) {
@@ -324,14 +319,13 @@ bool ISOTLS::build_iso20_certificate_authorities()
         uint8_t encoded[512];
         const size_t dn_len = iso20_dn_size(fields, ARRAY_SIZE(fields));
         if (dn_len > sizeof(encoded)) {
-            iso15118.trace("ISOTLS: V2G20-2403 root DN is too large: %zu bytes", dn_len);
-            goto fail;
+            return "V2G20-2403 root DN is too large";
         }
         write_iso20_dn(encoded, fields, ARRAY_SIZE(fields));
 
         bool duplicate = false;
-        const uint8_t *existing = iso20_certificate_authorities + 2;
-        const uint8_t *existing_end = iso20_certificate_authorities + used;
+        const uint8_t *existing = out + 2;
+        const uint8_t *existing_end = out + used;
         while (existing < existing_end) {
             const size_t existing_len = (static_cast<size_t>(existing[0]) << 8) | existing[1];
             existing += 2;
@@ -344,14 +338,36 @@ bool ISOTLS::build_iso20_certificate_authorities()
         if (duplicate) {
             continue;
         }
-        if ((dn_len > UINT16_MAX) || (used > (capacity - 2 - dn_len)) || ((used - 2) > (UINT16_MAX - 2 - dn_len))) {
-            iso15118.trace("ISOTLS: All V2G/OEM root DNs do not fit in CertificateRequest [V2G20-2401]");
-            goto fail;
+        if ((capacity < (2 + dn_len)) || (used > (capacity - 2 - dn_len)) || ((used - 2) > (UINT16_MAX - 2 - dn_len))) {
+            return "All V2G/OEM root DNs do not fit in CertificateRequest [V2G20-2401]";
         }
-        iso20_certificate_authorities[used++] = static_cast<uint8_t>(dn_len >> 8);
-        iso20_certificate_authorities[used++] = static_cast<uint8_t>(dn_len);
-        memcpy(iso20_certificate_authorities + used, encoded, dn_len);
+        out[used++] = static_cast<uint8_t>(dn_len >> 8);
+        out[used++] = static_cast<uint8_t>(dn_len);
+        memcpy(out + used, encoded, dn_len);
         used += dn_len;
+    }
+
+    out[0] = static_cast<uint8_t>((used - 2) >> 8);
+    out[1] = static_cast<uint8_t>(used - 2);
+    *used_out = used;
+    return nullptr;
+}
+
+bool ISOTLS::build_iso20_certificate_authorities()
+{
+    iso20_certificate_authorities = static_cast<uint8_t *>(calloc_psram_or_dram(ISO20_CERTIFICATE_AUTHORITIES_CAPACITY, 1));
+    if (iso20_certificate_authorities == nullptr) {
+        return false;
+    }
+
+    size_t used = 0;
+    const char *error = encode_iso20_certificate_authorities(trusted_ca_iso20, iso20_certificate_authorities, ISO20_CERTIFICATE_AUTHORITIES_CAPACITY, &used);
+    if (error != nullptr) {
+        iso15118.trace("ISOTLS: %s", error);
+        free_any(iso20_certificate_authorities);
+        iso20_certificate_authorities = nullptr;
+        iso20_certificate_authorities_len = 0;
+        return false;
     }
 
     if (used == 2) {
@@ -359,17 +375,9 @@ bool ISOTLS::build_iso20_certificate_authorities()
         iso20_certificate_authorities = nullptr;
         return true; // AMD1: omit the extension when no applicable roots exist.
     }
-    iso20_certificate_authorities[0] = static_cast<uint8_t>((used - 2) >> 8);
-    iso20_certificate_authorities[1] = static_cast<uint8_t>(used - 2);
     iso20_certificate_authorities_len = used;
     iso15118.trace("ISOTLS: Built %zu-byte CertificateRequest root DN list [V2G20-2401/2403]", used);
     return true;
-
-fail:
-    free_any(iso20_certificate_authorities);
-    iso20_certificate_authorities = nullptr;
-    iso20_certificate_authorities_len = 0;
-    return false;
 }
 
 void ISOTLS::free_iso20_candidate(size_t index)
