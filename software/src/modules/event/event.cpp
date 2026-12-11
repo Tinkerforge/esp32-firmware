@@ -220,7 +220,7 @@ reg_slot_found:
 [[gnu::noreturn]]
 static void deregisterEvent_concurrent_abort(int64_t eventID)
 {
-    esp_system_abortf<128>("Tried to deregister an event handler for eventID %llu from within an event handler.", eventID);
+    esp_system_abortf<128>("Tried to deregister an event handler for eventID %lld from within an event handler.", eventID);
 }
 
 [[gnu::noinline]]

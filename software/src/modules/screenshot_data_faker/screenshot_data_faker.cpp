@@ -136,7 +136,7 @@ void ScreenshotDataFaker::register_urls()
 
 #if OPTIONS_SCREENSHOT_DATA_FAKER_PRO()
     meters.meter_slots[0].power_history.history.clear();
-    for (int i = 0; i < ARRAY_SIZE(meter_history); ++i)
+    for (size_t i = 0; i < ARRAY_SIZE(meter_history); ++i)
         meters.meter_slots[0].power_history.history.push(meter_history[i]);
 #endif
 }

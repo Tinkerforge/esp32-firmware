@@ -166,7 +166,7 @@ void EventLog::register_urls()
 
             char buf[128];
 
-            size_t written = snprintf(buf, ARRAY_SIZE(buf), "__begin_%.100s__\n", trace_buffer.name);
+            size_t written = snprintf_u(buf, ARRAY_SIZE(buf), "__begin_%.100s__\n", trace_buffer.name);
             SEND_CHUNK_OR_FAIL_LEN(request, buf, written);
 
             {
@@ -182,7 +182,7 @@ void EventLog::register_urls()
                 }
             }
 
-            written = snprintf(buf, ARRAY_SIZE(buf), "__end_%.100s__\n", trace_buffer.name);
+            written = snprintf_u(buf, ARRAY_SIZE(buf), "__end_%.100s__\n", trace_buffer.name);
             SEND_CHUNK_OR_FAIL_LEN(request, buf, written);
         }
 
@@ -395,7 +395,7 @@ void EventLog::format_timestamp(char buf[EVENT_LOG_TIMESTAMP_LENGTH + 1 /* \0 */
 
         // ISO 8601 allows omitting the T between date and time. Also  ',' is the preferred decimal sign.
         size_t written = strftime(buf, EVENT_LOG_TIMESTAMP_LENGTH + 1, "%F %T", &timeinfo);
-        snprintf(buf + written, EVENT_LOG_TIMESTAMP_LENGTH + 1 - written, ",%03ld", static_cast<uint32_t>(tv_now.tv_usec) / 1000);
+        snprintf(buf + written, EVENT_LOG_TIMESTAMP_LENGTH + 1 - written, ",%03lu", static_cast<uint32_t>(tv_now.tv_usec) / 1000);
     } else {
         auto now = now_us();
         auto secs = now.to<seconds_t>();

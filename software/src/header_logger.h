@@ -20,6 +20,7 @@
 #pragma once
 
 #include <stdarg.h>
+#include <stddef.h>
 
 [[gnu::format(__printf__, 2, 3)]]
 size_t header_printfln(const char *prefix, const char *fmt, ...);

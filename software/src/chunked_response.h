@@ -112,14 +112,14 @@ public:
     void *metadata = nullptr;
 };
 
-class BufferedChunkedResponse : public IChunkedResponse
+class BufferedChunkedResponse final : public IChunkedResponse
 {
 public:
     BufferedChunkedResponse(IBaseChunkedResponse *internal) : internal(internal) {};
 
     void begin(bool success);
     [[nodiscard]] [[gnu::format(__printf__, 2, 3)]] ChunkedResponseResult writef(const char *fmt, ...);
-    [[nodiscard]] ChunkedResponseResult vwritef(const char *fmt, va_list args);
+    [[nodiscard]] [[gnu::format(__printf__, 2, 0)]] ChunkedResponseResult vwritef(const char *fmt, va_list args);
     [[nodiscard]] ChunkedResponseResult flush();
     void end(ChunkedResponseResult result);
     void alive();

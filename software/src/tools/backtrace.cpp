@@ -27,27 +27,29 @@
 #include "freertos/portable.h"
 #include <xtensa_context.h>
 #include "esp_cpu_utils.h"
-
 #include "header_logger.h"
+#include "tools/printf.h"
+
+#include "gcc_warnings.h"
 
 size_t strn_backtrace(char *strn, size_t remaining, unsigned skip_frames)
 {
     size_t total_written = 0;
 
     esp_backtrace_frame_t frame;
-    frame.exc_frame = 0; // Unused
+    frame.exc_frame = nullptr; // Unused
 
     esp_backtrace_get_start(&(frame.pc), &(frame.sp), &(frame.next_pc));
 
-    bool corrupt = !esp_stack_ptr_is_sane(frame.sp) || !esp_ptr_executable((void *)esp_cpu_process_stack_pc(frame.pc));
+    bool corrupt = !esp_stack_ptr_is_sane(frame.sp) || !esp_ptr_executable(reinterpret_cast<void *>(esp_cpu_process_stack_pc(frame.pc)));
 
     if (remaining >= 23) {
         for (;;) {
             if (skip_frames > 0) {
                 skip_frames--;
             } else {
-                size_t written = snprintf(strn + total_written, remaining, "0x%08lx:0x%08lx ", esp_cpu_process_stack_pc(frame.pc), frame.sp);
-                if (written <= 0) {
+                size_t written = snprintf_u(strn + total_written, remaining, "0x%08lx:0x%08lx ", esp_cpu_process_stack_pc(frame.pc), frame.sp);
+                if (written == 0) {
                     return total_written;
                 }
                 total_written += written;
@@ -85,10 +87,7 @@ size_t strn_backtrace(char *strn, size_t remaining, unsigned skip_frames)
                 total_written = 0;
             }
         }
-        size_t written = snprintf(strn + total_written, remaining, fin);
-        if (written > 0) {
-            total_written += written;
-        }
+        total_written += snprintf_u(strn + total_written, remaining, "%s", fin);
     }
 
     return total_written;
@@ -105,5 +104,5 @@ void event_log_backtrace(unsigned skip_frames)
 {
     char backtrace_buf[224];
     strn_backtrace(backtrace_buf, sizeof(backtrace_buf), skip_frames + 1);
-    header_printfln("[backtrace]", backtrace_buf);
+    header_printfln("[backtrace]", "%s", backtrace_buf);
 }
