@@ -37,6 +37,7 @@ public:
     void pre_setup() override;
     void setup() override;
     void register_urls() override;
+    void register_events() override;
 
     // Protected keys must not be readable by a firmware that is not trusted.
     // The firmware update erases them before it lets such a firmware boot.
@@ -46,6 +47,7 @@ public:
 private:
     void update_state();
     void request_pe_certificate(String &errmsg);
+    void iso15118_switched_on();
     void send_pe_certificate_request();
     void post_signed_request(const char *path, const char *purpose, bool with_pe_csr, std::function<void(JsonObjectConst)> &&handler);
     void finish_pe_request(PERequestState result, const char *message, bool contact_support = false);

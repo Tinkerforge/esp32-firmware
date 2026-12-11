@@ -9,6 +9,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -531,11 +532,13 @@ def test_charger_requests_pe_certificate(tc: TestContext):
     PENDING, ISSUED, FAILED = 2, 3, 4
 
     tc.api("key_store/erase_protected", {})
-    expect_error(tc, "key_store/request_pe_certificate", None, 400, "No key server configured")
 
     with ExitStack() as cleanup:
         original_config = tc.api("key_store/config")
         cleanup.callback(tc.api, "key_store/config_update", original_config)
+
+        tc.api("key_store/config_update", {"server_url": "", "cert_id": -1})
+        expect_error(tc, "key_store/request_pe_certificate", None, 400, "No key server configured")
 
         server = tc.create_test_https_server(TEST_CERT_ID, "key-store-test", cleanup=cleanup)
         fake = FakeKeyServer()
@@ -604,6 +607,63 @@ def test_charger_requests_pe_certificate(tc: TestContext):
         # Nobody listens at the address anymore.
         server.stop()
         tc.assert_eq(False, request_pe_certificate(tc, FAILED)["contact_support"])
+
+
+def test_iso15118_switch_requests_pe_certificate(tc: TestContext):
+    PENDING, ISSUED = 2, 3
+
+    tc.api("key_store/erase_protected", {})
+
+    with ExitStack() as cleanup:
+        original_config = tc.api("key_store/config")
+        cleanup.callback(tc.api, "key_store/config_update", original_config)
+        original_iso15118_config = tc.api("iso15118/config")
+        cleanup.callback(tc.api, "iso15118/config_update", original_iso15118_config)
+
+        def switch(on):
+            tc.api("iso15118/config_update", {**original_iso15118_config, "charge_via_iso15118": on})
+
+        switch(False)
+
+        server = tc.create_test_https_server(TEST_CERT_ID, "key-store-test", cleanup=cleanup)
+        fake = FakeKeyServer()
+        server.set_response_fn(fake.handle)
+        tc.api("key_store/config_update", {"server_url": server.url, "cert_id": TEST_CERT_ID})
+
+        device_csr = generate(tc, "device")
+        put(tc, "key_store/install", device_pki.install_request("device", device_pki.issuer.issue(device_csr, "device under test")))
+
+        def wait_for_requests(count, expected_state):
+            def check():
+                tc.assert_eq(count, len(fake.requests))
+                state = tc.api("key_store/pe_request_state")
+                tc.assert_eq(expected_state, state["state"])
+                return state
+
+            return tc.wait_for(check, timeout=60, poll_delay=0.5)
+
+        fake.pending = True
+        switch(True)
+        wait_for_requests(2, PENDING)
+        tc.assert_eq(None, fake.error)
+
+        # Saving the config again with the switch on is no new switch on.
+        switch(True)
+        time.sleep(3)
+        tc.assert_eq(2, len(fake.requests))
+
+        fake.pending = False
+        switch(False)
+        switch(True)
+        wait_for_requests(4, ISSUED)
+        tc.assert_eq(None, fake.error)
+        tc.assert_(tc.api("key_store/state")["pe"]["certificate"])
+
+        # Nothing to do with an installed certificate.
+        switch(False)
+        switch(True)
+        time.sleep(3)
+        tc.assert_eq(4, len(fake.requests))
 
 
 def test_state_has_no_key_material(tc: TestContext):

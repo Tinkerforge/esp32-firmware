@@ -38,6 +38,7 @@ import { UplotLoader } from "../../ts/components/uplot_loader";
 import { InputFile } from "../../ts/components/input_file";
 import { Button } from "react-bootstrap";
 import { ModemUpdateState } from "./generated/modem_update_state.enum";
+import { PERequestState } from "../key_store/generated/pe_request_state.enum";
 
 export function ISO15118Navbar() {
     return <NavbarItem name="iso15118" module="iso15118" title="ISO 15118" symbol={<Activity />} />;
@@ -391,6 +392,28 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
 
         const uptime = API.get("info/keep_alive").uptime;
 
+        let pe_certificate_text: string = null;
+        let pe_certificate_id: string = undefined;
+
+        if (API.hasModule("key_store")) {
+            const pe = API.get("key_store/state").pe;
+            const pe_request = API.get("key_store/pe_request_state");
+
+            if (pe_request.state == PERequestState.InProgress) {
+                pe_certificate_text = __("iso15118.content.pe_certificate_in_progress");
+            } else if (pe.certificate) {
+                pe_certificate_text = __("iso15118.content.pe_certificate_installed")(new Date(pe.not_after).toLocaleDateString([], {year: 'numeric', month: '2-digit', day: '2-digit'}));
+                pe_certificate_id = pe.common_name;
+            } else if (pe_request.state == PERequestState.Pending) {
+                pe_certificate_text = __("iso15118.content.pe_certificate_pending");
+            } else if (pe_request.state == PERequestState.Failed) {
+                pe_certificate_text = pe_request.contact_support ? __("iso15118.content.pe_certificate_failed_support")(pe_request.message)
+                                                                 : __("iso15118.content.pe_certificate_failed_retry")(pe_request.message);
+            } else if (API.get("iso15118/config").charge_via_iso15118) {
+                pe_certificate_text = __("iso15118.content.pe_certificate_missing");
+            }
+        }
+
         return (
             <SubPage name="iso15118" title="ISO 15118">
                 <SubPage.Status>
@@ -415,6 +438,12 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
                             "-"
                         }/>
                     </FormRow>
+
+                    {pe_certificate_text !== null &&
+                        <FormRow label={__("iso15118.content.pe_certificate")} label_muted={pe_certificate_id}>
+                            <InputText value={pe_certificate_text}/>
+                        </FormRow>
+                    }
 
                     {seen_macs.length > 0 &&
                         <FormRow label={__("iso15118.content.seen_macs")}>

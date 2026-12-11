@@ -1261,14 +1261,14 @@ void KeyStore::post_signed_request(const char *path, const char *purpose, bool w
     url += path;
 
     https_client.set_header("Content-Type", "application/json");
-    https_client.post_async(url.c_str(), config.get("cert_id")->asInt(), body.get(), body_len, [this, handler = std::move(handler)](AsyncHTTPSClientEvent *event) {
-        switch (event->type) {
+    https_client.post_async(url.c_str(), config.get("cert_id")->asInt(), body.get(), body_len, [this, handler = std::move(handler)](AsyncHTTPSClientEvent *client_event) {
+        switch (client_event->type) {
         case AsyncHTTPSClientEventType::Error:
-            if (event->error == AsyncHTTPSClientError::HTTPStatusError) {
+            if (client_event->error == AsyncHTTPSClientError::HTTPStatusError) {
                 char message[64];
                 bool contact_support = true;
 
-                switch (event->error_http_status) {
+                switch (client_event->error_http_status) {
                 case 400:
                     snprintf(message, sizeof(message), "Key server refused the request");
                     break;
@@ -1291,7 +1291,7 @@ void KeyStore::post_signed_request(const char *path, const char *purpose, bool w
                     break;
 
                 default:
-                    snprintf(message, sizeof(message), "Key server answered with HTTP status %d", event->error_http_status);
+                    snprintf(message, sizeof(message), "Key server answered with HTTP status %d", client_event->error_http_status);
                     contact_support = false;
                     break;
                 }
@@ -1299,15 +1299,15 @@ void KeyStore::post_signed_request(const char *path, const char *purpose, bool w
                 finish_pe_request(PERequestState::Failed, message, contact_support);
             }
             else {
-                finish_pe_request(PERequestState::Failed, translate_error(event));
+                finish_pe_request(PERequestState::Failed, translate_error(client_event));
             }
 
             break;
 
         case AsyncHTTPSClientEventType::Data:
-            if (response != nullptr && response_len + event->data_chunk_len < MAX_RESPONSE_LENGTH) {
-                memcpy(response.get() + response_len, event->data_chunk, event->data_chunk_len);
-                response_len += event->data_chunk_len;
+            if (response != nullptr && response_len + client_event->data_chunk_len < MAX_RESPONSE_LENGTH) {
+                memcpy(response.get() + response_len, client_event->data_chunk, client_event->data_chunk_len);
+                response_len += client_event->data_chunk_len;
             }
             else {
                 response = nullptr;
@@ -1432,6 +1432,22 @@ void KeyStore::request_pe_certificate(String &errmsg)
 
         send_pe_certificate_request();
     });
+}
+
+void KeyStore::iso15118_switched_on()
+{
+    if (state.get(slots[SLOT_PE].name)->get("certificate")->asBool()) {
+        return;
+    }
+
+    if (config.get("server_url")->asString().length() == 0) {
+        logger.printfln("No key server configured, cannot request the ISO 15118-20 certificate");
+        return;
+    }
+
+    // Failures are written to the event log by finish_pe_request.
+    String errmsg;
+    request_pe_certificate(errmsg);
 }
 
 // Parses the request body in place. The document points into the body.
@@ -1638,4 +1654,21 @@ void KeyStore::register_urls()
 
         return request.send_plain(status.code, status.message);
     });
+}
+
+void KeyStore::register_events()
+{
+#if MODULE_EVENT_AVAILABLE() && MODULE_ISO15118_AVAILABLE()
+    // Only a switch from off to on starts a request. The state at boot does not.
+    event.registerEvent("iso15118/config", {"charge_via_iso15118"}, [this, was_on = -1](const Config *charge_via_iso15118) mutable {
+        const int on = charge_via_iso15118->asBool() ? 1 : 0;
+
+        if (was_on == 0 && on == 1) {
+            this->iso15118_switched_on();
+        }
+
+        was_on = on;
+        return EventResult::OK;
+    });
+#endif
 }
