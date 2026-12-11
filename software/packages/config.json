@@ -1,20 +1,20 @@
 [
     {
         "base": "esp32-arduino-libs",
-        "branch": "tf-esp-20261207",
-        "commit": "a4ba17264687614dc1c22a6f6797b418d557bf6b",
+        "branch": "tf-esp-20261211",
+        "commit": "3c433f3c469f91de4ad78257cad00edffea2fe23",
         "url": "https://github.com/Tinkerforge/esp32-arduino-libs"
     },
     {
         "base": "esp32-arduino-libs",
-        "branch": "tf-esp-ethernet-20261207",
-        "commit": "2f2cdc206f9b02b0e264a0faa523381b0c0cc86c",
+        "branch": "tf-esp-ethernet-20261211",
+        "commit": "ebd5dabcd735d2dadd43ae285e287ea12560ecc6",
         "url": "https://github.com/Tinkerforge/esp32-arduino-libs"
     },
     {
         "base": "esp32-arduino-libs",
-        "branch": "tf-esp-secure-20261207",
-        "commit": "6fad0f2a2e0f1510693d70f16525631af2ee897d",
+        "branch": "tf-esp-secure-20261211",
+        "commit": "1ea39bfaa34ba133b8911095fc2f551b05804014",
         "url": "https://github.com/Tinkerforge/esp32-arduino-libs"
     }
 ]
