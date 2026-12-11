@@ -2012,14 +2012,10 @@ bool MeterModbusTCP::parse()
             growatt_hybrid_inverter.ipf_raw = value;
         }
         else if (spec->start_address == GrowattHybridInverterAddress::IPF_Virtual) {
-            // ipf_raw has a range of [0..20000], while [0..10000] is underexcited and [10000..20000] is overexcited
-            value = growatt_hybrid_inverter.ipf_raw;
-
-            if (growatt_hybrid_inverter.ipf_raw > 10000.0f) {
-                value = growatt_hybrid_inverter.ipf_raw - 10000.0f;
-            }
-
-            value *= 0.0001f;
+            // ipf_raw has a range of [0..20000] and is offset by 10000. the sign of (ipf_raw - 10000)
+            // indicates under- or overexcitation, the magnitude is the power factor. 0 and 20000 both
+            // represent a power factor of 1
+            value = fabs(growatt_hybrid_inverter.ipf_raw - 10000.0f) * 0.0001f;
         }
     }
     else if (is_growatt_hybrid_inverter_grid_meter()) {
