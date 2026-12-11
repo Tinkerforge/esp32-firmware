@@ -264,6 +264,9 @@ void Meters::pre_setup()
 
 void Meters::setup()
 {
+    // All generators are registered in pre_setup. Shrink the array to the number of registered generators.
+    generators = static_cast<decltype(generators)>(realloc(generators, offsetof(generators_t, gs) + generators->count * sizeof(generators->gs[0])));
+
     // Create config prototypes, depending on available generators.
     ConfUnionPrototype<MeterClassID> *config_prototypes = perm_new_array<ConfUnionPrototype<MeterClassID>>(generators->count, DRAM);
 
@@ -291,12 +294,18 @@ void Meters::setup()
         }
 
         // Initialize config.
-        meter_slot.config_union = Config::Union(
-            *get_generator_for_class(meter_class)->get_config_prototype(),
-            meter_class,
-            config_prototypes,
-            static_cast<uint8_t>(generators->count)
-        );
+        meter_slot.config_union = ConfigRoot{
+            Config::Union(
+                *get_generator_for_class(meter_class)->get_config_prototype(),
+                meter_class,
+                config_prototypes,
+                static_cast<uint8_t>(generators->count)
+            ),
+            [this](Config &cfg, ConfigSource source) -> String {
+                MeterClassID update_meter_class = cfg.getTag<MeterClassID>();
+                return get_generator_for_class(update_meter_class)->validate_config(*static_cast<Config *>(cfg.get()), source);
+            }
+        };
 
         // Load config.
         api.restorePersistentConfig(get_path(slot, Meters::PathType::Config), &meter_slot.config_union);
@@ -343,10 +352,6 @@ void Meters::setup()
         meter_slot.meter = meter;
     }
 
-    // The generators aren't used anymore at the moment.
-    free(generators);
-    generators = nullptr;
-
     task_scheduler.scheduleUncancelable([this](){
         micros_t now = now_us();
         uint32_t current_history_slot = (now / minutes_t{HISTORY_MINUTE_INTERVAL}).as<uint32_t>();
@@ -357,7 +362,6 @@ void Meters::setup()
         bool valid_samples[OPTIONS_METERS_MAX_SLOTS()];
         const bool have_ws_client = ws.haveActiveClient();
 #endif
-
 
         for (uint32_t slot = 0; slot < OPTIONS_METERS_MAX_SLOTS(); slot++) {
             MeterSlot &meter_slot = this->meter_slots[slot];
@@ -559,6 +563,11 @@ void Meters::pre_reboot()
 
 void Meters::register_meter_generator(MeterClassID meter_class, IMeterGenerator *generator)
 {
+    if (initialized) {
+        logger.printfln("Tried to register meter generator for meter class %lu after setup.", static_cast<uint32_t>(meter_class));
+        return;
+    }
+
     for (size_t i = 0; i < generators->count; i++) {
         const generator_t *gen = generators->gs + i;
 

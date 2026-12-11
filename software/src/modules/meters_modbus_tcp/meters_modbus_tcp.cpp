@@ -104,6 +104,60 @@ const Config *MetersModbusTCP::get_errors_prototype()
     return &errors_prototype;
 }
 
+String MetersModbusTCP::validate_config(Config &update, ConfigSource source)
+{
+    if (update.get("table")->getTag<MeterModbusTCPTableID>() != MeterModbusTCPTableID::Custom) {
+        return String();
+    }
+
+    const Config *registers = static_cast<const Config *>(update.get("table")->get()->get("registers"));
+
+    for (size_t i = 0; i < registers->count(); ++i) {
+        const Config *register_ = static_cast<const Config *>(registers->get(i));
+        ModbusRegisterType register_type = register_->get("rtype")->asEnum<ModbusRegisterType>();
+        ModbusValueType value_type = register_->get("vtype")->asEnum<ModbusValueType>();
+
+        switch (register_type) {
+        case ModbusRegisterType::HoldingRegister:
+        case ModbusRegisterType::InputRegister:
+            break;
+
+        case ModbusRegisterType::Coil:
+        case ModbusRegisterType::DiscreteInput:
+            return String("Unsupported register type: ") + get_modbus_register_type_name(register_type);
+
+        default:
+            return String("Unknown register type: ") + static_cast<uint8_t>(register_type);
+        }
+
+        switch (value_type) {
+        case ModbusValueType::U16:
+        case ModbusValueType::S16:
+        case ModbusValueType::U32BE:
+        case ModbusValueType::U32LE:
+        case ModbusValueType::S32BE:
+        case ModbusValueType::S32LE:
+        case ModbusValueType::F32BE:
+        case ModbusValueType::F32LE:
+        case ModbusValueType::U64BE:
+        case ModbusValueType::U64LE:
+        case ModbusValueType::S64BE:
+        case ModbusValueType::S64LE:
+        case ModbusValueType::F64BE:
+        case ModbusValueType::F64LE:
+            break;
+
+        case ModbusValueType::None:
+            return String("Unsupported value type: ") + get_modbus_value_type_name(value_type);
+
+        default:
+            return String("Unknown value type: ") + static_cast<uint8_t>(value_type);
+        }
+    }
+
+    return String();
+}
+
 void MetersModbusTCP::trace_timestamp()
 {
     if (last_trace_timestamp < 0_us || deadline_elapsed(last_trace_timestamp + 1_s)) {
