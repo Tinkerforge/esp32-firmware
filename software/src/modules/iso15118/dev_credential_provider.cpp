@@ -21,6 +21,8 @@
 
 #include <string.h>
 
+#include "event_log_prefix.h"
+#include "generated/module_dependencies.h"
 #include "dev_certs.h"
 #include "tools.h"
 #include "options.h"
@@ -78,8 +80,22 @@ std::unique_ptr<char[]> DevCredentialProvider::get_root_bundle(RootGroup group)
         case RootGroup::V2G:
             return copy_pem(dev_v2g_root_ca_pem_iso20);
 
-        case RootGroup::OEM:
-            return copy_pem(dev_oem_root_ca_pem_iso20);
+        case RootGroup::OEM: {
+            // The stored roots are added so that their import can be tested with the development certificates.
+            auto stored = iso15118.oem_roots.get_bundle();
+            if (stored == nullptr) {
+                return copy_pem(dev_oem_root_ca_pem_iso20);
+            }
+
+            const size_t dev_len = strlen(dev_oem_root_ca_pem_iso20);
+            const size_t stored_len = strlen(stored.get());
+            auto both = heap_alloc_array<char>(dev_len + stored_len + 1);
+            if (both != nullptr) {
+                memcpy(both.get(), dev_oem_root_ca_pem_iso20, dev_len);
+                memcpy(both.get() + dev_len, stored.get(), stored_len + 1);
+            }
+            return both;
+        }
 
         case RootGroup::MO:
         default:

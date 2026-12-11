@@ -32,6 +32,7 @@
 #include "debug_mode.h"
 #include "pib_manager.h"
 #include "modem_firmware.h"
+#include "oem_roots.h"
 #include "credential_provider.h"
 #include "bindings/bricklet_evse_v2.h"
 
@@ -283,6 +284,7 @@ public:
     DebugMode debug_mode;
     PibManager pib_manager;
     ModemFirmware modem_firmware;
+    OemRoots oem_roots;
 
     char evseid_iso[38];
     uint16_t evseid_iso_len;
