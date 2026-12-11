@@ -23,10 +23,14 @@ emulator_running = False
 emulator_thread: threading.Thread | None = None
 emulated_charger: Charger | None = None
 
+setup_skipped = False
+
 def suite_setup(tc: TestContext):
     modules = tc.api("info/modules")
 
     if "em_v1" not in modules:
+        global setup_skipped
+        setup_skipped = True
         tc.skip("Target not a WEM1")
 
     tc.assert_true(modules["em_v1"])
@@ -122,6 +126,10 @@ def suite_setup(tc: TestContext):
     emulator_thread.start()
 
 def suite_teardown(tc: TestContext):
+    # Suite teardown runs even if setup was skipped
+    if setup_skipped:
+        return
+
     global emulated_charger
     global emulator_running
     global emulator_thread
