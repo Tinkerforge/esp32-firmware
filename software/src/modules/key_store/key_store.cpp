@@ -1436,7 +1436,10 @@ void KeyStore::request_pe_certificate(String &errmsg)
 
 void KeyStore::iso15118_switched_on()
 {
-    if (state.get(slots[SLOT_PE].name)->get("certificate")->asBool()) {
+    const Config *pe = static_cast<const Config *>(state.get(slots[SLOT_PE].name));
+
+    // An erased key leaves its certificate behind.
+    if (pe->get("key")->asBool() && pe->get("certificate")->asBool()) {
         return;
     }
 

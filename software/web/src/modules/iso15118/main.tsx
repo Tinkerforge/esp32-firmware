@@ -401,7 +401,7 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
 
             if (pe_request.state == PERequestState.InProgress) {
                 pe_certificate_text = __("iso15118.content.pe_certificate_in_progress");
-            } else if (pe.certificate) {
+            } else if (pe.key && pe.certificate) {
                 pe_certificate_text = __("iso15118.content.pe_certificate_installed")(new Date(pe.not_after).toLocaleDateString([], {year: 'numeric', month: '2-digit', day: '2-digit'}));
                 pe_certificate_id = pe.common_name;
             } else if (pe_request.state == PERequestState.Pending) {

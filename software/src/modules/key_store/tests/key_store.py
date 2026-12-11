@@ -622,6 +622,8 @@ def test_iso15118_switch_requests_pe_certificate(tc: TestContext):
 
         def switch(on):
             tc.api("iso15118/config_update", {**original_iso15118_config, "charge_via_iso15118": on})
+            # State updates are pushed about once per second. A faster off and on is seen as no change.
+            time.sleep(2)
 
         switch(False)
 
@@ -664,6 +666,16 @@ def test_iso15118_switch_requests_pe_certificate(tc: TestContext):
         switch(True)
         time.sleep(3)
         tc.assert_eq(4, len(fake.requests))
+
+        # An erased key leaves its certificate behind. That is not an installed certificate.
+        tc.api("key_store/erase_protected", {})
+        device_csr = generate(tc, "device")
+        put(tc, "key_store/install", device_pki.install_request("device", device_pki.issuer.issue(device_csr, "device under test")))
+        tc.assert_(tc.api("key_store/state")["pe"]["certificate"])
+        switch(False)
+        switch(True)
+        wait_for_requests(6, ISSUED)
+        tc.assert_eq(None, fake.error)
 
 
 def test_state_has_no_key_material(tc: TestContext):
