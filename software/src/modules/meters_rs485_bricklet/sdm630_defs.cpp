@@ -22,6 +22,8 @@
 #include "generated/module_dependencies.h"
 #include "modules/meters/rs485_helpers.h"
 
+#include "gcc_warnings.h"
+
 static const RegRead sdm630_slow[] {
     //{1, 88},  // Full register set, including unused demand registers.
     //{101, 8},

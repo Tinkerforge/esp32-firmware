@@ -21,6 +21,8 @@
 
 #include <math.h>
 
+#include "gcc_warnings.h"
+
 static const float scale_factors[21] = {
               0.0000000001f,    // 10^-10
               0.000000001f,     // 10^-9

@@ -22,18 +22,20 @@
 #include "event_log_prefix.h"
 #include "main_dependencies.h"
 
+#include "gcc_warnings.h"
+
 [[gnu::format(__printf__, 2, 0)]]
-int header_vprintfln(const char *prefix, const char *fmt, va_list args)
+size_t header_vprintfln(const char *prefix, const char *fmt, va_list args)
 {
     return logger.vprintfln_prefixed(prefix, strlen(prefix), fmt, args);
 }
 
 [[gnu::format(__printf__, 2, 3)]]
-int header_printfln(const char *prefix, const char *fmt, ...)
+size_t header_printfln(const char *prefix, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    int result = header_vprintfln(prefix, fmt, args);
+    size_t result = header_vprintfln(prefix, fmt, args);
     va_end(args);
 
     return result;

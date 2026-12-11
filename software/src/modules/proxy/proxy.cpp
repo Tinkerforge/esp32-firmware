@@ -25,6 +25,8 @@
 #include "bindings/errors.h"
 #include "bindings/hal_common.h"
 
+#include "gcc_warnings.h"
+
 extern TF_HAL hal;
 
 void Proxy::pre_setup()
@@ -151,14 +153,14 @@ void Proxy::apply_config()
     this->auth_secret = config.get("authentication_secret")->asString();
     const char *secret = this->auth_secret.length() == 0 ? nullptr : this->auth_secret.c_str();
 
-    int ret = tf_net_create(&net, config.get("listen_address")->asEphemeralCStr(), config.get("listen_port")->asUint(), secret);
+    int ret = tf_net_create(&net, config.get("listen_address")->asEphemeralCStr(), config.get("listen_port")->asUint16(), secret);
 
     if (ret != TF_E_OK) {
         logger.printfln("Failed to initialize proxy: Listen address invalid?");
         return;
     }
 
-    ret = tf_net_set_listen_addr6(&net, config.get("listen_address_v6")->asEphemeralCStr(), config.get("listen_port")->asUint());
+    ret = tf_net_set_listen_addr6(&net, config.get("listen_address_v6")->asEphemeralCStr(), config.get("listen_port")->asUint16());
 
     if (ret != TF_E_OK) {
         logger.printfln("Failed to initialize proxy IPv6: Listen address invalid?");

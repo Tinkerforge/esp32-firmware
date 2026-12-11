@@ -24,12 +24,14 @@
 #include "bindings/hal_common.h"
 #include "bindings/errors.h"
 
+#include "gcc_warnings.h"
+
 extern TF_HAL hal;
 
 // Parse two digit hexadecimal number
 static uint8_t hex2num(String hex)
 {
-    return strtol(hex.substring(0, 2).c_str(), nullptr, 16);
+    return static_cast<uint8_t>(strtol(hex.substring(0, 2).c_str(), nullptr, 16));
 }
 
 void TutorialPhase4::pre_setup()

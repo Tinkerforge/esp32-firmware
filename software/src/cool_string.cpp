@@ -1,5 +1,7 @@
 #include "cool_string.h"
 
+#include "gcc_warnings.h"
+
 void CoolString::setLength(int len)
 {
     setLen(len);

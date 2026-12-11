@@ -20,6 +20,8 @@
 #include "generated/module_dependencies.h"
 #include "network_helper.h"
 
+#include "gcc_warnings.h"
+
 void NetworkHelper::register_urls()
 {
     network.register_urls_late();

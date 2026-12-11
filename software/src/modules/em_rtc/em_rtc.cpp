@@ -21,6 +21,8 @@
 
 #include "generated/module_dependencies.h"
 
+#include "gcc_warnings.h"
+
 void EmRtc::setup()
 {
     if (!em_common.initialized)

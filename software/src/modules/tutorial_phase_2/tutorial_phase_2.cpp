@@ -22,6 +22,8 @@
 #include "event_log_prefix.h"
 #include "generated/module_dependencies.h"
 
+#include "gcc_warnings.h"
+
 void TutorialPhase2::pre_setup()
 {
     // ConfigRoot object to represent the data to be send to the front-end

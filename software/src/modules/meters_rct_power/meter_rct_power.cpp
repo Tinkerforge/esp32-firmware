@@ -24,6 +24,8 @@
 #include "modules/meters/generated/meter_location.enum.h"
 #include "tools/float.h"
 
+#include "gcc_warnings.h"
+
 static const MeterValueID inverter_value_ids[] = {
     MeterValueID::VoltageL1N,
     MeterValueID::VoltageL2N,

@@ -23,6 +23,8 @@
 
 #include "header_logger.h"
 
+#include "gcc_warnings.h"
+
 // The memory areas can't be checked with static asserts at compile time
 // because their addresses will be determined at link time.
 void check_memory_assumptions()

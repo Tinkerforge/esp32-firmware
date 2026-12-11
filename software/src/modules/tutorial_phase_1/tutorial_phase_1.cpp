@@ -22,6 +22,8 @@
 #include "event_log_prefix.h"
 #include "generated/module_dependencies.h"
 
+#include "gcc_warnings.h"
+
 void TutorialPhase1::pre_setup()
 {
 }

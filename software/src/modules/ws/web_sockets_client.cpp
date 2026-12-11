@@ -27,14 +27,16 @@
 #include <freertos/task.h>
 #endif
 
+#include "gcc_warnings.h"
+
 WebSocketsClient::WebSocketsClient(int fd_, WebSockets *ws_) : fd(fd_), ws(ws_)
 {
-    logger.tracefln(server.get_trace_buffer_index(), "WSC %p fd %i", this, fd);
+    logger.tracefln(server.get_trace_buffer_index(), "WSC %p fd %i", static_cast<void *>(this), fd);
 }
 
 WebSocketsClient::~WebSocketsClient()
 {
-    logger.tracefln(server.get_trace_buffer_index(), "~WSC %p fd %i", this, fd);
+    logger.tracefln(server.get_trace_buffer_index(), "~WSC %p fd %i", static_cast<void *>(this), fd);
 
     if (ctx != nullptr) {
         free(ctx);
@@ -84,7 +86,7 @@ bool WebSocketsClient::sendOwnedNoFreeBlocking_HTTPThread(char *payload, size_t 
 /* Currently unused.
 void WebSocketsClient::close_async()
 {
-    logger.tracefln(server.get_trace_buffer_index(), "WSC %p close async fd %i", this, fd);
+    logger.tracefln(server.get_trace_buffer_index(), "WSC %p close async fd %i", static_cast<void *>(this), fd);
     ws->keepAliveCloseDead_async(fd);
 }
 */
@@ -99,7 +101,7 @@ void WebSocketsClient::close_HTTPThread()
     }
 #endif
 
-    logger.tracefln(server.get_trace_buffer_index(), "WSC %p close httpd fd %i", this, fd);
+    logger.tracefln(server.get_trace_buffer_index(), "WSC %p close httpd fd %i", static_cast<void *>(this), fd);
     ws->keepAliveCloseDead_HTTPThread(fd);
 }
 

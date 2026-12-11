@@ -19,6 +19,8 @@
 
 #include "meter_defs.h"
 
+#include "gcc_warnings.h"
+
 void convert_to_float(const uint16_t *regs, float *target, const uint16_t *indices, size_t count)
 {
     union {

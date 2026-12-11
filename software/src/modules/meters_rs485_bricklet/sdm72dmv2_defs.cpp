@@ -21,6 +21,8 @@
 
 #include "generated/module_dependencies.h"
 
+#include "gcc_warnings.h"
+
 static const RegRead sdm72dmv2_slow[] {
     {1, 76},
     {201, 26},

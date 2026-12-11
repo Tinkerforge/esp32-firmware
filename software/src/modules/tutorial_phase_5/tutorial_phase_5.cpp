@@ -24,12 +24,14 @@
 #include "bindings/hal_common.h"
 #include "bindings/errors.h"
 
+#include "gcc_warnings.h"
+
 extern TF_HAL hal;
 
 // Parse two digit hexadecimal number
 static uint8_t hex2num(String hex)
 {
-    return strtol(hex.substring(0, 2).c_str(), nullptr, 16);
+    return static_cast<uint8_t>(strtol(hex.substring(0, 2).c_str(), nullptr, 16));
 }
 
 // Format two digit hexadecimal number
@@ -46,7 +48,7 @@ static String num2hex(uint8_t num)
 
 static void button_state_changed_handler(TF_RGBLEDButton *rgb_led_button, uint8_t button_state, void *user_data)
 {
-    TutorialPhase5 *tutorial = (TutorialPhase5 *)user_data;
+    TutorialPhase5 *tutorial = static_cast<TutorialPhase5 *>(user_data);
 
     // Update button state from RGB LED Button Bricklet button-state-changed callback
     tutorial->state.get("button")->updateBool(button_state == TF_RGB_LED_BUTTON_BUTTON_STATE_PRESSED);
