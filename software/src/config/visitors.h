@@ -996,7 +996,7 @@ struct from_json {
             auto res = Config::apply_visitor(from_json{arr[i], force_same_keys, permit_null_updates, false}, (*x.getVal())[i].value);
             if (!res.message.isEmpty())
                 return {String("[") + i + "] " + res.message, false};
-            (*x.getVal())[i].set_updated(res.changed ? 0xFF : 0);
+            (*x.getVal())[i].set_updated(res.changed ? API_BACKEND_FLAG_ALL : 0);
             changed |= res.changed;
         }
 
@@ -1021,7 +1021,7 @@ struct from_json {
                 if (!res.message.isEmpty())
                     return {String("(inferred) [\"") + schema->keys[0].get_val() + "\"] " + res.message + "\n", false};
                 else {
-                    x.getSlot()->get_val(0).set_updated(res.changed ? 0xFF : 0);
+                    x.getSlot()->get_val(0).set_updated(res.changed ? API_BACKEND_FLAG_ALL : 0);
                     return res;
                 }
             }
@@ -1063,7 +1063,7 @@ struct from_json {
             }
             changed |= res.changed;
             // Don't use slot: Could already be invalidated by Config::apply_visitor!
-            x.getSlot()->get_val(i).set_updated(res.changed ? 0xFF : 0);
+            x.getSlot()->get_val(i).set_updated(res.changed ? API_BACKEND_FLAG_ALL : 0);
         }
 
         if (force_same_keys) {
@@ -1125,7 +1125,7 @@ struct from_json {
         if (!res.message.isEmpty())
             return res;
 
-        x.getVal()->set_updated(res.changed ? 0xFF : 0);
+        x.getVal()->set_updated(res.changed ? API_BACKEND_FLAG_ALL : 0);
         return {res.message, changed || res.changed};
     }
 
@@ -1153,7 +1153,7 @@ struct from_json {
             auto res = Config::apply_visitor(from_json{arr[i], force_same_keys, permit_null_updates, false}, x.getSlot()->values[i].value);
             if (!res.message.isEmpty())
                 return {String("[") + i + "] " + res.message, false};
-            x.getSlot()->values[i].set_updated(res.changed ? 0xFF : 0);
+            x.getSlot()->values[i].set_updated(res.changed ? API_BACKEND_FLAG_ALL : 0);
             changed |= res.changed;
         }
 
@@ -1434,7 +1434,7 @@ struct from_update {
             if (!res.message.isEmpty())
                 return {String("[") + i + "] " + res.message, false};
 
-            (*x.getVal())[i].set_updated(res.changed ? 0xFF : 0);
+            (*x.getVal())[i].set_updated(res.changed ? API_BACKEND_FLAG_ALL : 0);
             changed |= res.changed;
         }
 
@@ -1479,7 +1479,7 @@ struct from_update {
                 return {String("[\"") + key + "\"] " + res.message, false};
 
             changed |= res.changed;
-            x.getSlot()->get_val(i).set_updated(res.changed ? 0xFF : 0);
+            x.getSlot()->get_val(i).set_updated(res.changed ? API_BACKEND_FLAG_ALL : 0);
         }
 
         return {"", changed};
@@ -1533,7 +1533,7 @@ struct from_update {
             if (!res.message.isEmpty())
                 return {String("[") + i + "] " + res.message, false};
 
-            x.getSlot()->values[i].set_updated(res.changed ? 0xFF : 0);
+            x.getSlot()->values[i].set_updated(res.changed ? API_BACKEND_FLAG_ALL : 0);
             changed |= res.changed;
         }
 

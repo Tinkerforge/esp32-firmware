@@ -114,9 +114,7 @@ void API::push_state_updates()
         if (skip_high_latency_states && !reg.get_low_latency())
             continue;
 
-        const size_t backend_count = this->backends.size();
-
-        uint8_t to_send = reg.config->was_updated(static_cast<uint8_t>((1 << backend_count) - 1));
+        uint8_t to_send = reg.config->was_updated(API_BACKEND_FLAG_ALL);
         // If the config was not updated for any API, we don't have to serialize the payload.
         if (to_send == 0) {
             continue;
@@ -125,11 +123,11 @@ void API::push_state_updates()
         uint8_t sent = 0;
         String payload;
 
-        for (size_t backend_idx = 0; backend_idx < backend_count; ++backend_idx) {
+        for (size_t backend_idx = 0; backend_idx < API_BACKEND_COUNT; ++backend_idx) {
             if ((to_send & (1 << backend_idx)) == 0)
                 continue;
 
-            switch (this->backends[backend_idx]->wantsStateUpdate(state_idx)) {
+            switch (api_backends[backend_idx]->wantsStateUpdate(state_idx)) {
                 case IAPIBackend::WantsStateUpdate::Later:
                     break;
 
@@ -147,7 +145,7 @@ void API::push_state_updates()
                     [[fallthrough]];
 
                 case IAPIBackend::WantsStateUpdate::AsConfig:
-                    if (this->backends[backend_idx]->pushStateUpdate(state_idx, payload, reg.path))
+                    if (api_backends[backend_idx]->pushStateUpdate(state_idx, payload, reg.path))
                         sent |= 1 << backend_idx;
                     break;
 
@@ -216,8 +214,8 @@ void API::addCommand(const char * const path, ConfigRoot *config, const std::vec
     const size_t commands_size = commands.size();
     const size_t commandIdx    = commands_size - 1;
 
-    for (auto *backend : this->backends) {
-        backend->addCommand(commandIdx, commands[commandIdx]);
+    for (size_t i = 0; i < API_BACKEND_COUNT; i++) {
+        api_backends[i]->addCommand(commandIdx, commands[commandIdx]);
     }
 
 #if MODULE_DEBUG_AVAILABLE()
@@ -309,8 +307,8 @@ void API::addState(const char *path, ConfigRoot *config, const std::vector<const
     const size_t states_size = states.size();
     const size_t stateIdx    = states_size - 1;
 
-    for (auto *backend : this->backends) {
-        backend->addState(stateIdx, states[stateIdx]);
+    for (size_t i = 0; i < API_BACKEND_COUNT; i++) {
+        api_backends[i]->addState(stateIdx, states[stateIdx]);
     }
 
 #if MODULE_DEBUG_AVAILABLE()
@@ -460,8 +458,8 @@ void API::addResponse(const char * const path, ConfigRoot *config, const std::ve
     const size_t responses_size = responses.size();
     const size_t responseIdx    = responses_size - 1;
 
-    for (auto *backend : this->backends) {
-        backend->addResponse(responseIdx, responses[responseIdx]);
+    for (size_t i = 0; i < API_BACKEND_COUNT; i++) {
+        api_backends[i]->addResponse(responseIdx, responses[responseIdx]);
     }
 
 #if MODULE_DEBUG_AVAILABLE()
@@ -986,15 +984,6 @@ void API::register_events() {
 
     delete reg_collector;
     reg_collector = nullptr;
-}
-
-size_t API::registerBackend(IAPIBackend *backend)
-{
-    size_t backendIdx = backends.size();
-
-    backends.push_back(backend);
-
-    return backendIdx;
 }
 
 String API::callCommand(CommandRegistration &reg, char *payload, size_t payload_len, Language language, const Config::Key *config_path, size_t config_path_len)

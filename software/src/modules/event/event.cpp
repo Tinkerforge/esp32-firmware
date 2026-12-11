@@ -32,12 +32,6 @@ void Event::pre_setup()
 {
     state_lut = static_cast<decltype(state_lut)>(calloc_32bit_addressed(1, sizeof(StateLUTBlock) + INITIAL_STATE_RESERVE * sizeof(StateUpdateRegistration *)));
     state_lut->states_count = INITIAL_STATE_RESERVE;
-
-    const size_t backendIdx = api.registerBackend(this);
-    if (backendIdx >= sizeof(api_backend_flag) * 8) {
-        esp_system_abort("backendIdx too large");
-    }
-    api_backend_flag = 1 << backendIdx;
 }
 
 void Event::setup()
@@ -134,7 +128,7 @@ int64_t Event::registerEvent(const String &path, const std::vector<Config::Key> 
 
     // If the config updated flag is currently set pushStateUpdate will call the callback soon.
     // If not, trigger the callback to make sure it is always called at least once.
-    if (!state_member->was_updated(api_backend_flag)) {
+    if (!state_member->was_updated(API_BACKEND_FLAG_EVENT)) {
         if (callback(state_member) == EventResult::Deregister) {
             // The callback only wanted to be called once, so no need to store it.
             //logger.printfln("Immediately handled %s with stateIdx %zu with eventID %li", path.c_str(), stateIdx, static_cast<int32_t>(eventID));
@@ -318,7 +312,7 @@ bool Event::pushStateUpdate(size_t stateIdx, const String &/*payload*/, const St
             }
 
             // Call callback.
-            if (config->was_updated(api_backend_flag) && reg->callback(config) != EventResult::OK) {
+            if (config->was_updated(API_BACKEND_FLAG_EVENT) && reg->callback(config) != EventResult::OK) {
                 // Remove current registration by changing the pointer that points to it so that it points to the next registration instead.
                 *reg_ptr = reg->next_registration;
                 wipe_StateUpdateRegistration(reg);

@@ -1953,13 +1953,13 @@ void FirmwareUpdate::update_install_state()
     auto progress = install_state.get("progress");
 
     origin->updateEnum(InstallOrigin::FlashFirmware);
-    origin->set_updated(0xFF);
+    origin->set_updated(API_BACKEND_FLAG_ALL);
 
     state_->updateEnum(flash_firmware_state);
-    state_->set_updated(0xFF);
+    state_->set_updated(API_BACKEND_FLAG_ALL);
 
     progress->updateEnum(flash_firmware_progress);
-    progress->set_updated(0xFF);
+    progress->set_updated(API_BACKEND_FLAG_ALL);
 }
 
 #ifdef CONFIG_SECURE_BOOT

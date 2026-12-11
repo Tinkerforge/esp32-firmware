@@ -161,8 +161,6 @@ static Language get_accept_language(WebServerRequest &req)
 
 void Http::pre_setup()
 {
-    api.registerBackend(this);
-
 #if MODULE_AUTOMATION_AVAILABLE()
     automation.register_trigger(
         AutomationTriggerID::HTTP,

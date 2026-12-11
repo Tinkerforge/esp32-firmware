@@ -44,7 +44,7 @@ bool Config::ConfUnion::changeUnionVariant(uint8_t tag)
         if (slot->prototypes[i].tag == tag) {
             slot->tag.updateUint(tag);
             slot->val = slot->prototypes[i].config;
-            slot->val.set_updated(0xFF);
+            slot->val.set_updated(API_BACKEND_FLAG_ALL);
             return true;
         }
     }

@@ -318,7 +318,7 @@ void Mqtt::refresh_state(const char *path)
 {
     const ssize_t idx = find_state_idx(path);
     if (idx >= 0) {
-        api.states[idx].config->set_updated(1 << this->backend_idx);
+        api.states[idx].config->set_updated(API_BACKEND_FLAG_MQTT);
     }
 }
 
@@ -435,7 +435,7 @@ void Mqtt::onMqttConnect()
         this->addCommand(i, reg);
     }
     for (auto &reg : api.states) {
-        reg.config->set_updated(1 << this->backend_idx);
+        reg.config->set_updated(API_BACKEND_FLAG_MQTT);
     }
 
     this->global_topic_prefix_subscribed = false;
@@ -760,10 +760,6 @@ void Mqtt::setup()
     send_interval = seconds_t{this->config.get("interval")->asUint()};
     client_name = this->config.get("client_name")->asString();
     read_only = this->config.get("read_only")->asBool();
-
-    // Always register as API backend. When MQTT is disabled/disconnected,
-    // wantsStateUpdate() returns No, so this causes no work.
-    this->backend_idx = api.registerBackend(this);
 
     esp_log_level_set("MQTT_CLIENT", ESP_LOG_NONE);
     esp_log_level_set("TRANSPORT_BASE", ESP_LOG_NONE);

@@ -138,7 +138,7 @@ String ConfigRoot::get_updated_copy(T visitor, Config *out_config, ConfigSource 
     if (!res.message.isEmpty())
         return res.message;
 
-    out_config->set_updated(res.changed ? 0xFF : 0);
+    out_config->set_updated(res.changed ? API_BACKEND_FLAG_ALL : 0);
 
     String err = Config::apply_visitor(default_validator{}, out_config->value);
 

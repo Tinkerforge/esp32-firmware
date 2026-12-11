@@ -290,12 +290,10 @@ void BatteryControl::register_events()
 #if MODULE_DAY_AHEAD_PRICES_AVAILABLE()
     if (data->have_price_rule || data->have_tariff_schedule_rule) {
         event.registerEvent("day_ahead_prices/state", {}, [this](const Config *cfg) {
-            const uint8_t event_api_backend_flag = event.get_api_backend_flag();
-
             if (this->data->have_price_rule) {
                 const Config *current_price_cfg = static_cast<const Config *>(cfg->get("current_price"));
 
-                if (current_price_cfg->was_updated(event_api_backend_flag)) {
+                if (current_price_cfg->was_updated(API_BACKEND_FLAG_EVENT)) {
                     const int32_t price = current_price_cfg->asInt();
 
                     if (price == std::numeric_limits<decltype(price)>::max()) {
@@ -314,7 +312,7 @@ void BatteryControl::register_events()
             if (this->data->have_tariff_schedule_rule) {
                 const Config *last_sync_cfg = static_cast<const Config *>(cfg->get("last_sync"));
 
-                if (last_sync_cfg->was_updated(event_api_backend_flag)) {
+                if (last_sync_cfg->was_updated(API_BACKEND_FLAG_EVENT)) {
                     const uint32_t last_sync = last_sync_cfg->asUint();
 
                     if (last_sync == 0) {

@@ -29,6 +29,7 @@
 #include "language.h"
 #include "chunked_response.h"
 #include "tools/allocator.h"
+#include "generated/api_backends.h"
 
 // Will be stored in IRAM -> store uint8_ts in one uint32_t
 struct StateRegistration {
@@ -171,15 +172,9 @@ public:
 
     static String getLittleFSConfigPath(const String &path, bool tmp = false);
 
-    size_t registerBackend(IAPIBackend *backend);
-
     std::span<StateRegistration> states;
     std::span<CommandRegistration> commands;
     std::span<ResponseRegistration> responses;
-
-    // There are currently only 4 implementors of IAPIBackend:
-    // event, http, mqtt and ws
-    CoolArray<IAPIBackend *, 4> backends;
 
     ConfigRoot features;
     ConfigRoot version;

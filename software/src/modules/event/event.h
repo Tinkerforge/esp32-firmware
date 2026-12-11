@@ -43,8 +43,6 @@ public:
     int64_t registerEvent(const String &path, const std::vector<Config::Key> values, std::function<EventResult(const Config *)> &&callback);
     void deregisterEvent(int64_t eventID);
 
-    inline uint8_t get_api_backend_flag() { return api_backend_flag; }
-
     // IAPIBackend implementation
     bool pushStateUpdate(size_t stateIdx, const String &payload, const String &path) override;
     WantsStateUpdate wantsStateUpdate(size_t stateIdx) override;
@@ -65,5 +63,4 @@ private:
     StateLUTBlock *state_lut = nullptr;
     RegistrationBlock *registration_block_chain = nullptr;
     std::atomic<bool> state_update_in_progress;
-    uint8_t api_backend_flag = 0;
 };

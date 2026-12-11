@@ -464,7 +464,7 @@ Config::Wrap Config::add()
     children = this->asArray();
 
     children.push_back(std::move(copy));
-    this->set_updated(0xFF);
+    this->set_updated(API_BACKEND_FLAG_ALL);
     return Wrap(&children.back());
 }
 
@@ -480,7 +480,7 @@ bool Config::removeLast()
         return false;
 
     children.pop_back();
-    this->set_updated(0xFF);
+    this->set_updated(API_BACKEND_FLAG_ALL);
     return true;
 }
 
@@ -494,7 +494,7 @@ bool Config::removeAll()
     std::vector<Config> &children = this->asArray();
 
     children.clear();
-    this->set_updated(0xFF);
+    this->set_updated(API_BACKEND_FLAG_ALL);
     return true;
 }
 
@@ -510,7 +510,7 @@ bool Config::remove(size_t i)
         return false;
 
     children.erase(children.begin() + static_cast<int>(i));
-    this->set_updated(0xFF);
+    this->set_updated(API_BACKEND_FLAG_ALL);
     return true;
 }
 
@@ -551,7 +551,7 @@ bool Config::setCount(size_t new_size)
         }
     }
 
-    this->set_updated(0xFF);
+    this->set_updated(API_BACKEND_FLAG_ALL);
     return true;
 }
 
@@ -795,7 +795,7 @@ inline bool Config::update_value<float, Config::ConfFloat>(float val, const char
     }
 
     conf->setVal(val);
-    this->value.updated = 0xFF;
+    this->value.updated = API_BACKEND_FLAG_ALL;
     return true;
 }
 

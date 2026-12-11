@@ -32,6 +32,7 @@
 
 #include "cool_string.h"
 #include "tools.h"
+#include "modules/api/generated/api_backends.h"
 
 struct Config;
 
@@ -1072,7 +1073,7 @@ private:
         }
 
         *target = value;
-        this->value.updated = 0xFF;
+        this->value.updated = API_BACKEND_FLAG_ALL;
         return true;
     }
 

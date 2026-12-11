@@ -252,7 +252,7 @@ void Network::update_connected()
     bool interface_added = connected && !value_changed && ((new_mask & ~connected_interface_mask) != 0);
 
     if (interface_added) {
-        state.get("connected")->set_updated(0xFF);
+        state.get("connected")->set_updated(API_BACKEND_FLAG_ALL);
     }
 
     connected_interface_mask = new_mask;

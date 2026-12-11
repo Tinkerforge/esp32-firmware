@@ -418,7 +418,7 @@ void ChargeTracker::setCurrentCharge(uint32_t timestamp_minutes, float meter_sta
     current_charge.get("timestamp_minutes")->updateUint(timestamp_minutes);
     current_charge.get("authorization_type")->updateEnum(auth_method);
     current_charge.get("authorization_info")->value = auth_info;
-    current_charge.get("authorization_info")->value.updated = 0xFF;
+    current_charge.get("authorization_info")->value.updated = API_BACKEND_FLAG_ALL;
     current_charge.get("charger_name")->updateString(get_charger_display_name_from_host(nullptr));
 }
 

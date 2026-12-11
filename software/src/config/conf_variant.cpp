@@ -24,25 +24,25 @@
 Config::ConfVariant::Val::Val() : e(Empty{}) {}
 Config::ConfVariant::Val::~Val() {}
 
-Config::ConfVariant::ConfVariant(ConfString s) : tag(Tag::STRING), updated(0xFF), val() {new(&val.s)   ConfString{s};}
-Config::ConfVariant::ConfVariant(ConfFloat f)  : tag(Tag::FLOAT),  updated(0xFF), val() {new(&val.f)   ConfFloat{f};}
-Config::ConfVariant::ConfVariant(ConfInt i)    : tag(Tag::INT),    updated(0xFF), val() {new(&val.i)   ConfInt{i};}
-Config::ConfVariant::ConfVariant(ConfUint u)   : tag(Tag::UINT),   updated(0xFF), val() {new(&val.u)   ConfUint{u};}
-Config::ConfVariant::ConfVariant(ConfBool b)   : tag(Tag::BOOL),   updated(0xFF), val() {new(&val.b)   ConfBool{b};}
-Config::ConfVariant::ConfVariant(ConfArray a)  : tag(Tag::ARRAY),  updated(0xFF), val() {new(&val.a)   ConfArray{a};}
-Config::ConfVariant::ConfVariant(ConfObject o) : tag(Tag::OBJECT), updated(0xFF), val() {new(&val.o)   ConfObject{o};}
-Config::ConfVariant::ConfVariant(ConfUnion un) : tag(Tag::UNION),  updated(0xFF), val() {new(&val.un)  ConfUnion{un};}
-Config::ConfVariant::ConfVariant(ConfInt52 i)  : tag(Tag::INT64),  updated(0xFF), val() {new(&val.i64) ConfInt52{i};}
-Config::ConfVariant::ConfVariant(ConfUint53 u) : tag(Tag::UINT64), updated(0xFF), val() {new(&val.u64) ConfUint53{u};}
-Config::ConfVariant::ConfVariant(ConfUint32 u) : tag(Tag::UINT32), updated(0xFF), val() {new(&val.u32) ConfUint32{u};}
-Config::ConfVariant::ConfVariant(ConfInt32 u)  : tag(Tag::INT32),  updated(0xFF), val() {new(&val.i32) ConfInt32{u};}
-Config::ConfVariant::ConfVariant(ConfUint16 u) : tag(Tag::UINT16), updated(0xFF), val() {new(&val.u16) ConfUint16{u};}
-Config::ConfVariant::ConfVariant(ConfInt16 u)  : tag(Tag::INT16),  updated(0xFF), val() {new(&val.i16) ConfInt16{u};}
-Config::ConfVariant::ConfVariant(ConfUint8 u)  : tag(Tag::UINT8),  updated(0xFF), val() {new(&val.u8)  ConfUint8{u};}
-Config::ConfVariant::ConfVariant(ConfInt8 u)   : tag(Tag::INT8),   updated(0xFF), val() {new(&val.i8)  ConfInt8{u};}
-Config::ConfVariant::ConfVariant(ConfTuple t)  : tag(Tag::TUPLE),  updated(0xFF), val() {new(&val.t)   ConfTuple{t};}
+Config::ConfVariant::ConfVariant(ConfString s) : tag(Tag::STRING), updated(API_BACKEND_FLAG_ALL), val() {new(&val.s)   ConfString{s};}
+Config::ConfVariant::ConfVariant(ConfFloat f)  : tag(Tag::FLOAT),  updated(API_BACKEND_FLAG_ALL), val() {new(&val.f)   ConfFloat{f};}
+Config::ConfVariant::ConfVariant(ConfInt i)    : tag(Tag::INT),    updated(API_BACKEND_FLAG_ALL), val() {new(&val.i)   ConfInt{i};}
+Config::ConfVariant::ConfVariant(ConfUint u)   : tag(Tag::UINT),   updated(API_BACKEND_FLAG_ALL), val() {new(&val.u)   ConfUint{u};}
+Config::ConfVariant::ConfVariant(ConfBool b)   : tag(Tag::BOOL),   updated(API_BACKEND_FLAG_ALL), val() {new(&val.b)   ConfBool{b};}
+Config::ConfVariant::ConfVariant(ConfArray a)  : tag(Tag::ARRAY),  updated(API_BACKEND_FLAG_ALL), val() {new(&val.a)   ConfArray{a};}
+Config::ConfVariant::ConfVariant(ConfObject o) : tag(Tag::OBJECT), updated(API_BACKEND_FLAG_ALL), val() {new(&val.o)   ConfObject{o};}
+Config::ConfVariant::ConfVariant(ConfUnion un) : tag(Tag::UNION),  updated(API_BACKEND_FLAG_ALL), val() {new(&val.un)  ConfUnion{un};}
+Config::ConfVariant::ConfVariant(ConfInt52 i)  : tag(Tag::INT64),  updated(API_BACKEND_FLAG_ALL), val() {new(&val.i64) ConfInt52{i};}
+Config::ConfVariant::ConfVariant(ConfUint53 u) : tag(Tag::UINT64), updated(API_BACKEND_FLAG_ALL), val() {new(&val.u64) ConfUint53{u};}
+Config::ConfVariant::ConfVariant(ConfUint32 u) : tag(Tag::UINT32), updated(API_BACKEND_FLAG_ALL), val() {new(&val.u32) ConfUint32{u};}
+Config::ConfVariant::ConfVariant(ConfInt32 u)  : tag(Tag::INT32),  updated(API_BACKEND_FLAG_ALL), val() {new(&val.i32) ConfInt32{u};}
+Config::ConfVariant::ConfVariant(ConfUint16 u) : tag(Tag::UINT16), updated(API_BACKEND_FLAG_ALL), val() {new(&val.u16) ConfUint16{u};}
+Config::ConfVariant::ConfVariant(ConfInt16 u)  : tag(Tag::INT16),  updated(API_BACKEND_FLAG_ALL), val() {new(&val.i16) ConfInt16{u};}
+Config::ConfVariant::ConfVariant(ConfUint8 u)  : tag(Tag::UINT8),  updated(API_BACKEND_FLAG_ALL), val() {new(&val.u8)  ConfUint8{u};}
+Config::ConfVariant::ConfVariant(ConfInt8 u)   : tag(Tag::INT8),   updated(API_BACKEND_FLAG_ALL), val() {new(&val.i8)  ConfInt8{u};}
+Config::ConfVariant::ConfVariant(ConfTuple t)  : tag(Tag::TUPLE),  updated(API_BACKEND_FLAG_ALL), val() {new(&val.t)   ConfTuple{t};}
 
-Config::ConfVariant::ConfVariant() : tag(Tag::EMPTY), updated(0xFF), val() {}
+Config::ConfVariant::ConfVariant() : tag(Tag::EMPTY), updated(API_BACKEND_FLAG_ALL), val() {}
 
 Config::ConfVariant::ConfVariant(const ConfVariant &cpy) : tag(cpy.tag), updated(cpy.updated), val()
 {

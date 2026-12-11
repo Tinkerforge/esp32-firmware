@@ -122,8 +122,6 @@ private:
     std::vector<MqttCommand> commands;
     micros_t *state_last_send;
 
-    size_t backend_idx;
-
     bool create_client();
     void stop_and_destroy_client();
     void reconfigure();

@@ -43,7 +43,6 @@ static constexpr const size_t FIRST_PACKET_BUF_SIZE = prefix_len + MAX_API_PATHL
 
 void WS::pre_setup()
 {
-    api.registerBackend(this);
     web_sockets.pre_setup();
 
     // Do this in pre-setup to be sure the first callback is the API dump.

@@ -802,6 +802,45 @@ export type {self.name.camel} =
 
 #endregion
 
+#region backend module interface implementation finder
+
+def get_backend_modules_dir():
+    return os.path.join(os.path.split(os.path.realpath(__file__))[0], 'src', 'modules')
+
+# Returns the name of the main class of a backend module, if it implements the given interface.
+# The main class has to be declared in <module>.h
+def find_backend_module_interface_implementation(module_name, interface_name, interface_description):
+    header_path = os.path.join(get_backend_modules_dir(), module_name, f'{module_name}.h')
+
+    if not os.path.exists(header_path):
+        return None
+
+    class_pattern = re.compile(rf'\bclass\s+([A-Za-z0-9_]+)(?:\s+final)?\s*:[^{{;]*\bpublic\s+{interface_name}\b')
+
+    with open(header_path, 'r', encoding='utf-8') as f:
+        class_names = class_pattern.findall(f.read())
+
+    if len(class_names) == 0:
+        return None
+
+    if len(class_names) > 1:
+        print(f'Backend module {module_name} declares more than one {interface_description} class: {", ".join(class_names)}', file=sys.stderr)
+        sys.exit(1)
+
+    return class_names[0]
+
+def get_backend_module_instance_name(module_name):
+    module_ini = configparser.ConfigParser(inline_comment_prefixes=('#', ';'))
+    module_ini.read(os.path.join(get_backend_modules_dir(), module_name, 'module.ini'), encoding='utf-8')
+    instance_name = module_name
+
+    if module_ini.has_section('Common'):
+        instance_name = module_ini['Common'].get('InstanceName', instance_name)
+
+    return instance_name
+
+#endregion
+
 #region generator lookup table generator
 
 # Generates a lookup table for all <Kind> generators of the backend modules included in this firmware.
@@ -812,31 +851,18 @@ def generate_generator_lookup_table(host_module_name, kind_name):
     host_module = FlavoredName(host_module_name).get()
     kind = FlavoredName(kind_name).get()
     root_dir = os.path.split(os.path.realpath(__file__))[0]
-    modules_dir = os.path.join(root_dir, 'src', 'modules')
+    modules_dir = get_backend_modules_dir()
     host_module_dir = os.path.join(modules_dir, host_module.under)
     interface_name = f'I{kind.camel}Generator'
     class_id_enum_name = f'{kind.camel}ClassID'
-    generator_class_pattern = re.compile(rf'\bclass\s+([A-Za-z0-9_]+)(?:\s+final)?\s*:[^{{;]*\bpublic\s+{interface_name}\b')
 
     def find_generator(module_name):
-        module_dir = os.path.join(modules_dir, module_name)
-        header_path = os.path.join(module_dir, f'{module_name}.h')
+        class_name = find_backend_module_interface_implementation(module_name, interface_name, f'{kind.lower} generator')
 
-        if not os.path.exists(header_path):
+        if class_name == None:
             return None
 
-        with open(header_path, 'r', encoding='utf-8') as f:
-            class_names = generator_class_pattern.findall(f.read())
-
-        if len(class_names) == 0:
-            return None
-
-        if len(class_names) > 1:
-            print(f'Backend module {module_name} declares more than one {kind.lower} generator class: {", ".join(class_names)}', file=sys.stderr)
-            sys.exit(1)
-
-        class_name = class_names[0]
-        source_path = os.path.join(module_dir, f'{module_name}.cpp')
+        source_path = os.path.join(modules_dir, module_name, f'{module_name}.cpp')
         get_class_pattern = re.compile(rf'\b{class_id_enum_name}\s+{class_name}::get_class\s*\(\s*\)\s*const\s*\{{\s*return\s+{class_id_enum_name}::([A-Za-z0-9_]+)\s*;\s*\}}')
 
         with open(source_path, 'r', encoding='utf-8') as f:
@@ -884,14 +910,8 @@ def generate_generator_lookup_table(host_module_name, kind_name):
             print(f'Backend module {backend_module} implements {kind.lower} class {class_id} that is already implemented by {entries[class_id]}', file=sys.stderr)
             sys.exit(1)
 
-        module_ini = configparser.ConfigParser(inline_comment_prefixes=('#', ';'))
-        module_ini.read(os.path.join(modules_dir, backend_module, 'module.ini'), encoding='utf-8')
-        instance_name = backend_module
-
-        if module_ini.has_section('Common'):
-            instance_name = module_ini['Common'].get('InstanceName', instance_name)
-
         includes.append(f'modules/{backend_module}/{backend_module}.h')
+        instance_name = get_backend_module_instance_name(backend_module)
         decls.append(f'extern {class_name} {instance_name};\n')
         entries[class_id] = instance_name
 
