@@ -322,13 +322,13 @@ for spec in specs:
 
                     calculations.setdefault(spec_name, []).append((value, pv_voltage_values))
                 elif value['value_id'] == 'CurrentPVSumExport':
-                    if len(pv_voltage_values) == 0:
+                    if len(pv_current_values) == 0:
                         print(f'Error: Value {spec_name.space} / {value["name"]} has no CurrentPV*Export values before it')
                         sys.exit(1)
 
                     calculations.setdefault(spec_name, []).append((value, pv_current_values))
                 elif value['value_id'] == 'PowerPVSumExport':
-                    if len(pv_voltage_values) == 0:
+                    if len(pv_power_values) == 0:
                         print(f'Error: Value {spec_name.space} / {value["name"]} has no PowerPV*Export values before it')
                         sys.exit(1)
 
