@@ -189,8 +189,12 @@ class WARP2TestBox(TestBox):
             self.H.set_mode(self.H.MODE_OFF)
             return
 
-        if len(tag_id) != 7:
-            raise ValueError("ID must be 7 bytes long")
+        if len(tag_id) == 7:
+            pass
+        elif len(tag_id) == 4:
+            tag_id += [0, 0, 0]
+        else:
+            raise ValueError("ID must be 4 or 7 bytes long")
 
         self.H.register_callback(self.H.CALLBACK_CARDEMU_STATE_CHANGED, lambda state, idle: self._cb_cardemu_state_changed(state, idle, self.H))
         self.H.cardemu_set_tag_id(7, tag_id)
