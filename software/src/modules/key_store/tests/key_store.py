@@ -27,6 +27,7 @@ from software.test_runner.test_context import TestContext, run_testsuite
 TEST_CA_PREFIX = "key_store test "
 TEST_CERT_ID = 7
 PE_SUBJECT = {"country": "DE", "organization": "Test Org", "common_name": "ZZTSTP00000000000000000000000000000001", "domain_component": "PE"}
+NONCE = "1796997000.28a2b4121033b3cf.9337a95d3a7becfd221ec1685cd6a78d"
 
 
 def put(tc, path, payload, timeout=120):
@@ -300,10 +301,14 @@ def test_pe_key_and_request(tc: TestContext):
     tc.assert_eq([NameOID.COUNTRY_NAME, NameOID.ORGANIZATION_NAME, NameOID.COMMON_NAME, NameOID.DOMAIN_COMPONENT],
                  [attribute.oid for attribute in pe_csr.subject])
 
-    expect_error(tc, "key_store/pe_request", {}, 404, "No device certificate")
+    expect_error(tc, "key_store/pe_request", {"nonce": NONCE}, 404, "No device certificate")
 
     put(tc, "key_store/install", device_pki.install_request("device", device_leaf))
-    request = put(tc, "key_store/pe_request", {})
+
+    for body in ({}, {"nonce": ""}, {"nonce": "a b"}, {"nonce": "x" * 65}, {"nonce": 1}):
+        expect_error(tc, "key_store/pe_request", body, 400, "nonce")
+
+    request = put(tc, "key_store/pe_request", {"nonce": NONCE})
     tc.assert_eq(sorted(["certificate", "payload", "signature"]), sorted(request.keys()))
 
     certificate = x509.load_pem_x509_certificate(request["certificate"].encode())
@@ -313,8 +318,9 @@ def test_pe_key_and_request(tc: TestContext):
     certificate.public_key().verify(base64.b64decode(request["signature"], validate=True), payload_bytes, ec.ECDSA(hashes.SHA384()))
 
     payload = json.loads(payload_bytes)
-    tc.assert_eq(sorted(["purpose", "esp_uid", "csr", "firmware_version"]), sorted(payload.keys()))
+    tc.assert_eq(sorted(["purpose", "esp_uid", "csr", "firmware_version", "nonce"]), sorted(payload.keys()))
     tc.assert_eq("pe-certificate", payload["purpose"])
+    tc.assert_eq(NONCE, payload["nonce"])
     tc.assert_eq(tc.api("info/name")["uid"], payload["esp_uid"])
     tc.assert_eq(tc.api("info/version")["firmware"], payload["firmware_version"])
 
@@ -357,7 +363,7 @@ def test_state_survives_reboot_and_factory_reset(tc: TestContext):
     tc.wait_for_reboot(30)
     tc.assert_eq(before, tc.api("key_store/state"))
 
-    request = put(tc, "key_store/pe_request", {})
+    request = put(tc, "key_store/pe_request", {"nonce": NONCE})
     certificate = x509.load_pem_x509_certificate(request["certificate"].encode())
     certificate.public_key().verify(base64.b64decode(request["signature"]), base64.b64decode(request["payload"]), ec.ECDSA(hashes.SHA384()))
 
@@ -445,7 +451,7 @@ def test_erased_key_is_gone_from_flash(tc: TestContext):
     tc.assert_(device_key not in dump)
     tc.assert_eq(state, tc.api("key_store/state"))
 
-    expect_error(tc, "key_store/pe_request", {}, 404, "No key in this slot")
+    expect_error(tc, "key_store/pe_request", {"nonce": NONCE}, 404, "No key in this slot")
     expect_error(tc, "key_store/csr", {"slot": "pe"}, 404, "No key in this slot")
     expect_error(tc, "key_store/csr", {"slot": "device"}, 404, "No key in this slot")
 
@@ -458,6 +464,8 @@ class FakeKeyServer:
         self.status = 200
         self.leaf = None
         self.error = None
+        self.nonce = NONCE
+        self.issued_nonces = []
 
     def handle(self, method, path, body):
         try:
@@ -472,7 +480,20 @@ class FakeKeyServer:
                 return self.status, json.dumps({"error": "test"})
 
             if path == "/v1/pe-subject":
-                return 200, json.dumps({"environment": "test", "pe_subject": PE_SUBJECT})
+                if "nonce" in payload:
+                    raise ValueError("subject request has a nonce")
+
+                answer = {"environment": "test", "pe_subject": PE_SUBJECT}
+
+                if self.nonce is not None:
+                    nonce = f"{self.nonce}{len(self.issued_nonces)}"
+                    self.issued_nonces.append(nonce)
+                    answer["nonce"] = nonce
+
+                return 200, json.dumps(answer)
+
+            if payload.get("nonce") != self.issued_nonces[-1]:
+                raise ValueError(f"nonce {payload.get('nonce')} was not issued last")
 
             csr = x509.load_pem_x509_csr(payload["csr"].encode())
 
@@ -502,6 +523,10 @@ def request_pe_certificate(tc, expected_state):
     return state
 
 
+def event_log(tc):
+    return tc.http_request("GET", "/event_log").decode("utf-8", errors="replace")
+
+
 def test_charger_requests_pe_certificate(tc: TestContext):
     PENDING, ISSUED, FAILED = 2, 3, 4
 
@@ -519,32 +544,37 @@ def test_charger_requests_pe_certificate(tc: TestContext):
         expect_error(tc, "key_store/config_update", {"server_url": "http://example.com", "cert_id": -1}, 400, "HTTPS")
         tc.api("key_store/config_update", {"server_url": server.url, "cert_id": TEST_CERT_ID})
         expect_error(tc, "key_store/request_pe_certificate", None, 400, "No device certificate")
+        state = tc.api("key_store/pe_request_state")
+        tc.assert_eq((FAILED, True), (state["state"], state["contact_support"]))
 
         device_csr = generate(tc, "device")
         device_leaf = device_pki.issuer.issue(device_csr, "device under test")
         put(tc, "key_store/install", device_pki.install_request("device", device_leaf))
         device_fingerprint = device_leaf.fingerprint(hashes.SHA256()).hex()
         uid = tc.api("info/name")["uid"]
+        subject_request = ("POST", "/v1/pe-subject", "pe-subject", uid, device_fingerprint)
+        certificate_request = ("POST", "/v1/pe-certificate", "pe-certificate", uid, device_fingerprint)
 
-        # The charger asks for the subject, creates the PE key and sends the CSR.
+        # The charger asks for the subject and a nonce, creates the PE key and sends the CSR.
         fake.pending = True
-        request_pe_certificate(tc, PENDING)
+        tc.assert_eq(False, request_pe_certificate(tc, PENDING)["contact_support"])
+        tc.assert_contains("ISO 15118-20 certificate was requested but is not issued yet", event_log(tc))
         tc.assert_eq(None, fake.error)
-        tc.assert_eq([("POST", "/v1/pe-subject", "pe-subject", uid, device_fingerprint),
-                      ("POST", "/v1/pe-certificate", "pe-certificate", uid, device_fingerprint)], fake.requests)
+        tc.assert_eq([subject_request, certificate_request], fake.requests)
 
         state = tc.api("key_store/state")["pe"]
         tc.assert_(state["key"])
         tc.assert_(not state["certificate"])
-        tc.assert_eq("O=Test Org,CN=TESTPEID,DC=PE", state["csr_subject"])
+        tc.assert_eq("C=DE,O=Test Org,CN=ZZTSTP00000000000000000000000000000001,DC=PE", state["csr_subject"])
         public_key_hash = state["public_key_sha256"]
 
-        # A repeat keeps the key and installs the certificate.
+        # A repeat keeps the key, gets a new nonce and installs the certificate.
         fake.pending = False
         fake.requests = []
         request_pe_certificate(tc, ISSUED)
         tc.assert_eq(None, fake.error)
-        tc.assert_eq([("POST", "/v1/pe-certificate", "pe-certificate", uid, device_fingerprint)], fake.requests)
+        tc.assert_eq([subject_request, certificate_request], fake.requests)
+        tc.assert_eq(2, len(set(fake.issued_nonces)))
 
         state = tc.api("key_store/state")["pe"]
         tc.assert_(state["certificate"])
@@ -552,15 +582,28 @@ def test_charger_requests_pe_certificate(tc: TestContext):
         tc.assert_eq(public_key_sha256(fake.leaf.public_key()), public_key_hash)
         tc.assert_eq(fake.leaf.fingerprint(hashes.SHA256()).hex(), state["fingerprint_sha256"])
 
-        for status, message in ((403, "does not accept"), (409, "another key"), (422, "rejected"), (500, "HTTP status 500")):
+        for status, message, contact_support in ((400, "refused", True), (403, "does not accept", True), (409, "another key", True),
+                                                 (422, "rejected", True), (429, "Too many", False), (500, "HTTP status 500", False)):
             fake.status = status
-            tc.assert_contains(message, request_pe_certificate(tc, FAILED)["message"])
+            state = request_pe_certificate(tc, FAILED)
+            tc.assert_contains(message, state["message"])
+            tc.assert_eq(contact_support, state["contact_support"])
+            hint = "A retry will not help, please contact support" if contact_support else "Switch ISO 15118-20 off and on again later to retry"
+            tc.assert_contains(f"Could not get the ISO 15118-20 certificate: {state['message']}. {hint}", event_log(tc))
+
+        fake.status = 200
+        fake.nonce = None
+        fake.requests = []
+        state = request_pe_certificate(tc, FAILED)
+        tc.assert_contains("nonce", state["message"])
+        tc.assert_eq(True, state["contact_support"])
+        tc.assert_eq([subject_request], fake.requests)
 
         tc.assert_eq(fake.leaf.fingerprint(hashes.SHA256()).hex(), tc.api("key_store/state")["pe"]["fingerprint_sha256"])
 
         # Nobody listens at the address anymore.
         server.stop()
-        request_pe_certificate(tc, FAILED)
+        tc.assert_eq(False, request_pe_certificate(tc, FAILED)["contact_support"])
 
 
 def test_state_has_no_key_material(tc: TestContext):

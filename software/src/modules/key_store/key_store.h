@@ -48,7 +48,7 @@ private:
     void request_pe_certificate(String &errmsg);
     void send_pe_certificate_request();
     void post_signed_request(const char *path, const char *purpose, bool with_pe_csr, std::function<void(JsonObjectConst)> &&handler);
-    void finish_pe_request(PERequestState result, const char *message);
+    void finish_pe_request(PERequestState result, const char *message, bool contact_support = false);
 
     ConfigRoot state;
     ConfigRoot config;
@@ -56,5 +56,6 @@ private:
     AsyncHTTPSClient https_client;
     std::unique_ptr<char[]> response;
     size_t response_len = 0;
+    String pe_nonce;
     std::atomic<bool> protected_key_present = false;
 };

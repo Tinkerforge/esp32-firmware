@@ -206,7 +206,7 @@ def provision_keys(host, config, esp_uid, sku=None, serial=None):
         return result
 
     _csr(host, state, 'pe', device['pe_subject'])
-    status, pe = _server(config, '/v1/pe-certificate', _charger(host, 'key_store/pe_request', {}))
+    status, pe = _server(config, '/v1/pe-certificate', _charger(host, 'key_store/pe_request', {'nonce': device['pe_nonce']}))
     if status != 200:
         raise KeyProvisioningError(f'Key server refused the PE certificate with {status}: {pe}')
 

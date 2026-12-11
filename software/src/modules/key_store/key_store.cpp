@@ -20,7 +20,6 @@
 #include "key_store.h"
 
 #include <algorithm>
-#include <array>
 #include <ArduinoJson.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
@@ -70,6 +69,7 @@
 #define PE_SUBJECT_PATH "v1/pe-subject"
 #define MAX_SERVER_URL_LENGTH 128
 #define MAX_RESPONSE_LENGTH 16384
+#define MAX_NONCE_LENGTH 64
 
 #if !MODULE_CERTS_AVAILABLE()
 #define MAX_CERT_ID -1
@@ -111,7 +111,7 @@ struct PinnedRoot {
     uint8_t sha256[SHA256_LENGTH];
 };
 
-static const std::array<PinnedRoot, 1> pinned_roots = {{
+static const PinnedRoot pinned_roots[] = {
     // Tinkerforge Device Root CA G1
     {SLOT_DEVICE, {
         0xba, 0xe5, 0x95, 0x16, 0x54, 0x2d, 0x19, 0xeb,
@@ -119,7 +119,7 @@ static const std::array<PinnedRoot, 1> pinned_roots = {{
         0xf2, 0x63, 0xdb, 0xa4, 0xfb, 0xa3, 0x38, 0x7a,
         0x38, 0xb5, 0xe4, 0xd9, 0xe9, 0x0e, 0xeb, 0x57,
     }},
-}};
+};
 #endif
 
 static const mbedtls_x509_crt_profile chain_profile = {
@@ -434,6 +434,15 @@ static bool is_pinned_root(const Slot &slot, const mbedtls_x509_crt &root)
         }
     }
 
+    // A test build can pin the PE root of a test PKI.
+    const char *test_pe_root = OPTIONS_KEY_STORE_TEST_PE_ROOT_SHA256();
+
+    if (&slot == &slots[SLOT_PE] && test_pe_root[0] != '\0') {
+        char hex[2 * SHA256_LENGTH + 1];
+        to_hex(hash, sizeof(hash), false, hex);
+        return strcasecmp(hex, test_pe_root) == 0;
+    }
+
     return false;
 #endif
 }
@@ -702,6 +711,29 @@ static bool is_country_code(const char *value)
     return strlen(value) == 2 && isupper(static_cast<unsigned char>(value[0])) && isupper(static_cast<unsigned char>(value[1]));
 }
 
+static bool is_nonce(const char *value)
+{
+    const size_t len = strlen(value);
+
+    if (len == 0 || len > MAX_NONCE_LENGTH) {
+        return false;
+    }
+
+    for (size_t i = 0; i < len; ++i) {
+        if (!isalnum(static_cast<unsigned char>(value[i])) && value[i] != '.' && value[i] != '-' && value[i] != '_') {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Missing memory and missing entropy go away by themselves. Every other local error needs support.
+static bool needs_support(const Status &status)
+{
+    return status.code != 409 && strcmp(status.message, "Out of memory") != 0;
+}
+
 // Without a subject the common name is the UID of the device.
 static bool build_subject(JsonVariantConst subject, char out[MAX_SUBJECT_LENGTH])
 {
@@ -850,11 +882,15 @@ static Status generate_key(const Slot &slot, const char *subject, bool force, ch
 
 // Only fixed requests are signed with the device key. One asks for the subject
 // and one for a certificate for the PE key of this device. There is no call
-// that signs arbitrary data.
-static Status create_signed_request(TFJsonSerializer *json, const char *purpose, bool with_pe_csr)
+// that signs arbitrary data. The nonce comes from the key server.
+static Status create_signed_request(TFJsonSerializer *json, const char *purpose, bool with_pe_csr, const char *nonce = nullptr)
 {
     const Slot &device = slots[SLOT_DEVICE];
     const Slot &pe = slots[SLOT_PE];
+
+    if (nonce != nullptr && !is_nonce(nonce)) {
+        return {400, "nonce is invalid"};
+    }
 
     FactoryFS factory;
     Rng rng;
@@ -893,6 +929,10 @@ static Status create_signed_request(TFJsonSerializer *json, const char *purpose,
     if (with_pe_csr) {
         payload_json.addMemberString("csr", pem.get());
         payload_json.addMemberString("firmware_version", build_version_full_str());
+    }
+
+    if (nonce != nullptr) {
+        payload_json.addMemberString("nonce", nonce);
     }
 
     payload_json.endObject();
@@ -1013,6 +1053,7 @@ void KeyStore::pre_setup()
     pe_request_state = Config::Object({
         {"state", Config::Enum(PERequestState::Idle)},
         {"message", Config::Str("", 0, 96)},
+        {"contact_support", Config::Bool(false)},
     });
 }
 
@@ -1154,16 +1195,39 @@ bool KeyStore::erase_protected_keys()
     return erased;
 }
 
-void KeyStore::finish_pe_request(PERequestState result, const char *message)
+// The owner retries by switching ISO 15118-20 off and on again.
+void KeyStore::finish_pe_request(PERequestState result, const char *message, bool contact_support)
 {
     response = nullptr;
     response_len = 0;
+    pe_nonce = "";
 
     pe_request_state.get("state")->updateEnum(result);
     pe_request_state.get("message")->updateString(message);
+    pe_request_state.get("contact_support")->updateBool(result == PERequestState::Failed && contact_support);
 
-    if (result == PERequestState::Failed) {
-        logger.printfln("PE certificate request failed: %s", message);
+    switch (result) {
+    case PERequestState::Issued:
+        logger.printfln("ISO 15118-20 certificate is installed");
+        break;
+
+    case PERequestState::Pending:
+        logger.printfln("ISO 15118-20 certificate was requested but is not issued yet. Switch ISO 15118-20 off and on again later to get it");
+        break;
+
+    case PERequestState::Failed:
+        if (contact_support) {
+            logger.printfln("Could not get the ISO 15118-20 certificate: %s. A retry will not help, please contact support", message);
+        }
+        else {
+            logger.printfln("Could not get the ISO 15118-20 certificate: %s. Switch ISO 15118-20 off and on again later to retry", message);
+        }
+        break;
+
+    case PERequestState::Idle:
+    case PERequestState::InProgress:
+    default:
+        break;
     }
 }
 
@@ -1180,11 +1244,11 @@ void KeyStore::post_signed_request(const char *path, const char *purpose, bool w
     }
 
     TFJsonSerializer json{body.get(), 2 * MAX_PEM_LENGTH};
-    const Status status = create_signed_request(&json, purpose, with_pe_csr);
+    const Status status = create_signed_request(&json, purpose, with_pe_csr, pe_nonce.length() > 0 ? pe_nonce.c_str() : nullptr);
     const size_t body_len = status.ok() ? json.end() : 0;
 
     if (!status.ok() || body_len >= 2 * MAX_PEM_LENGTH) {
-        finish_pe_request(PERequestState::Failed, status.ok() ? "Request is too long" : status.message);
+        finish_pe_request(PERequestState::Failed, status.ok() ? "Request is too long" : status.message, status.ok() || needs_support(status));
         return;
     }
 
@@ -1202,8 +1266,13 @@ void KeyStore::post_signed_request(const char *path, const char *purpose, bool w
         case AsyncHTTPSClientEventType::Error:
             if (event->error == AsyncHTTPSClientError::HTTPStatusError) {
                 char message[64];
+                bool contact_support = true;
 
                 switch (event->error_http_status) {
+                case 400:
+                    snprintf(message, sizeof(message), "Key server refused the request");
+                    break;
+
                 case 403:
                     snprintf(message, sizeof(message), "Key server does not accept the device certificate");
                     break;
@@ -1216,12 +1285,18 @@ void KeyStore::post_signed_request(const char *path, const char *purpose, bool w
                     snprintf(message, sizeof(message), "Certificate request was rejected");
                     break;
 
+                case 429:
+                    snprintf(message, sizeof(message), "Too many requests to the key server");
+                    contact_support = false;
+                    break;
+
                 default:
                     snprintf(message, sizeof(message), "Key server answered with HTTP status %d", event->error_http_status);
+                    contact_support = false;
                     break;
                 }
 
-                finish_pe_request(PERequestState::Failed, message);
+                finish_pe_request(PERequestState::Failed, message, contact_support);
             }
             else {
                 finish_pe_request(PERequestState::Failed, translate_error(event));
@@ -1277,18 +1352,25 @@ void KeyStore::send_pe_certificate_request()
         }
 
         if (strcmp(answer_state, "issued") != 0) {
-            finish_pe_request(PERequestState::Failed, "Key server did not issue a certificate");
+            finish_pe_request(PERequestState::Failed, "Key server did not issue a certificate", true);
             return;
         }
 
         const Status status = install_chain(slots[SLOT_PE], answer["certificate"], answer["chain"], answer["root"]);
         update_state();
-        finish_pe_request(status.ok() ? PERequestState::Issued : PERequestState::Failed, status.message);
+
+        if (!status.ok()) {
+            finish_pe_request(PERequestState::Failed, status.message, needs_support(status));
+            return;
+        }
+
+        finish_pe_request(PERequestState::Issued, "");
     });
 }
 
 // Gets a certificate for the PE key from the key server. The PE key is created
-// first if it does not exist. The key server tells which subject it expects.
+// first if it does not exist. The key server tells which subject it expects
+// and hands out the nonce for the certificate request.
 void KeyStore::request_pe_certificate(String &errmsg)
 {
     if (config.get("server_url")->asString().length() == 0) {
@@ -1303,23 +1385,35 @@ void KeyStore::request_pe_certificate(String &errmsg)
 
     if (!state.get(slots[SLOT_DEVICE].name)->get("certificate")->asBool() || !state.get(slots[SLOT_DEVICE].name)->get("key")->asBool()) {
         errmsg = "No device certificate";
+        finish_pe_request(PERequestState::Failed, "This charger has no device certificate", true);
         return;
     }
 
     pe_request_state.get("state")->updateEnum(PERequestState::InProgress);
     pe_request_state.get("message")->updateString("");
-
-    if (state.get(slots[SLOT_PE].name)->get("key")->asBool()) {
-        send_pe_certificate_request();
-        return;
-    }
+    pe_request_state.get("contact_support")->updateBool(false);
+    pe_nonce = "";
 
     post_signed_request(PE_SUBJECT_PATH, PE_SUBJECT_PURPOSE, false, [this](JsonObjectConst answer) {
+        const char *nonce = answer["nonce"] | "";
+
+        if (!is_nonce(nonce)) {
+            finish_pe_request(PERequestState::Failed, "Key server sent no valid nonce", true);
+            return;
+        }
+
+        pe_nonce = nonce;
+
+        if (state.get(slots[SLOT_PE].name)->get("key")->asBool()) {
+            send_pe_certificate_request();
+            return;
+        }
+
         char subject[MAX_SUBJECT_LENGTH];
         auto csr_pem = heap_alloc_array<char>(MAX_PEM_LENGTH);
 
         if (answer["pe_subject"].isNull() || !build_subject(answer["pe_subject"], subject)) {
-            finish_pe_request(PERequestState::Failed, "Key server sent an invalid subject");
+            finish_pe_request(PERequestState::Failed, "Key server sent an invalid subject", true);
             return;
         }
 
@@ -1332,7 +1426,7 @@ void KeyStore::request_pe_certificate(String &errmsg)
         update_state();
 
         if (!status.ok()) {
-            finish_pe_request(PERequestState::Failed, status.message);
+            finish_pe_request(PERequestState::Failed, status.message, needs_support(status));
             return;
         }
 
@@ -1458,7 +1552,22 @@ void KeyStore::register_urls()
 
     // The normal firmware only sends this request to the key server itself.
     // Handing it out would let anybody in the network use the device key.
+    // The station gets the nonce from the key server with the device certificate.
     server.on("/key_store/pe_request", HTTP_PUT, [](WebServerRequest request) {
+        std::unique_ptr<char[]> body;
+        DynamicJsonDocument doc{256};
+        Status status = receive_json(request, &body, &doc);
+
+        if (!status.ok()) {
+            return request.send_plain(status.code, status.message);
+        }
+
+        const char *nonce = doc["nonce"] | "";
+
+        if (!is_nonce(nonce)) {
+            return request.send_plain(400, "nonce is missing or invalid");
+        }
+
         auto buf = heap_alloc_array<char>(2 * MAX_PEM_LENGTH);
 
         if (buf == nullptr) {
@@ -1466,7 +1575,7 @@ void KeyStore::register_urls()
         }
 
         TFJsonSerializer json{buf.get(), 2 * MAX_PEM_LENGTH};
-        Status status = create_signed_request(&json, PE_REQUEST_PURPOSE, true);
+        status = create_signed_request(&json, PE_REQUEST_PURPOSE, true, nonce);
 
         if (!status.ok()) {
             return request.send_plain(status.code, status.message);
