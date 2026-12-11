@@ -1821,6 +1821,7 @@ def main():
         'signature_preset': signature_preset,
         'split_esptool_ota': split_esptool_ota,
         'secure_boot': secure_boot,
+        'backend_modules': [backend_module.under for backend_module in backend_modules],
         'frontend_modules': [frontend_module.under for frontend_module in frontend_modules],
         'branding_mod_path': os.path.abspath(branding_mod_path),
         'options': options_dict,

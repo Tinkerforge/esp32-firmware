@@ -36,8 +36,6 @@ static constexpr size_t API_RESPONSE_BUFFER_SIZE = 1024; // Usually about 672 ne
 
 void MetersSonnenbatterie::pre_setup()
 {
-    meters.register_meter_generator(get_class(), this);
-
     trace_buffer_index = logger.alloc_trace_buffer("meters_sonnenbatterie");
 }
 

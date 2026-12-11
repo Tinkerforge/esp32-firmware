@@ -78,8 +78,6 @@ void MetersRS485Bricklet::pre_setup()
         {"energy_import", Config::Float(0)},
         {"energy_export", Config::Float(0)}
     });
-
-    meters.register_meter_generator(get_class(), this);
 }
 
 #define MODBUS_SLAVE_ADDRESS 1

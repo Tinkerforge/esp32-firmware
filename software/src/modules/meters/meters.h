@@ -117,7 +117,6 @@ public:
     bool has_triggered(const Config *conf, void *data) override;
 #endif
 
-    void register_meter_generator(MeterClassID meter_class, IMeterGenerator *generator);
     IMeter *get_meter(uint32_t slot);
     uint32_t get_meters(MeterClassID meter_class, IMeter **found_meters, uint32_t found_meters_capacity);
     MeterClassID get_meter_class(uint32_t slot);
@@ -190,16 +189,6 @@ private:
         ValueHistory power_history;
     };
 
-    struct generator_t {
-        MeterClassID meter_class_id;
-        IMeterGenerator *generator;
-    };
-
-    struct generators_t {
-        size_t count;
-        generator_t gs[];
-    };
-
     IMeterGenerator *get_generator_for_class(MeterClassID meter_class);
     IMeter *new_meter_of_class(MeterClassID meter_class, uint32_t slot, Config *state, Config *errors);
 
@@ -211,8 +200,6 @@ private:
     MeterSlot *meter_slots;
 
     bool meters_feature_declared = false;
-
-    generators_t *generators = nullptr;
 
     size_t history_chars_per_value;
     micros_t last_live_update = 0_us;

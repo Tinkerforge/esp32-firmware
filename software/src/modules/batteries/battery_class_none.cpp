@@ -23,6 +23,8 @@
 
 #include "gcc_warnings.h"
 
+BatteryGeneratorNone battery_generator_none;
+
 // for IBatteryGenerator
 [[gnu::const]] IBattery *BatteryGeneratorNone::new_battery(uint32_t slot, Config */*state*/, Config */*errors*/)
 {

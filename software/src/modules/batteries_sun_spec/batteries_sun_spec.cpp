@@ -68,8 +68,6 @@ void BatteriesSunSpec::pre_setup()
         {"timeout", Config::Uint32(0)},
     });*/
 
-    batteries.register_battery_generator(get_class(), this);
-
     test_start_config = ConfigRoot{Config::Object({
         {"slot", Config::Uint(0, 0, OPTIONS_BATTERIES_MAX_SLOTS() - 1)},
         {"host", Config::Str("", 0, 64)},

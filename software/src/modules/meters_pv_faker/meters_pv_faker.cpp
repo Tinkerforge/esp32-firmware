@@ -37,8 +37,6 @@ void MetersPvFaker::pre_setup()
         {"zero_at_lux",   Config::Uint32(100)},      // lux
         {"peak_at_lux",   Config::Uint32(105*1000)}, // lux
     });
-
-    meters.register_meter_generator(get_class(), this);
 }
 
 MeterClassID MetersPvFaker::get_class() const

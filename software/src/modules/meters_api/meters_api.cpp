@@ -37,8 +37,6 @@ void MetersAPI::pre_setup()
             0, OPTIONS_METERS_MAX_VALUES_PER_METER(), Config::type_id<Config::ConfUint>()
         )},
     });
-
-    meters.register_meter_generator(get_class(), this);
 }
 
 [[gnu::const]]

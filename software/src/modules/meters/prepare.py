@@ -400,6 +400,8 @@ file_lines.append(f'extern const size_t meter_value_imexdiff_mappings_count = {i
 
 util.write_generated_file('generated/meter_value_imexdiff.cpp', ''.join(file_lines))
 
+util.generate_generator_lookup_table('Meters', 'Meter')
+
 for lang in translation_values:
     tfutil.specialize_template(f'../../../web/src/modules/meters/translation_{lang}.tsx.template', f'../../../web/src/modules/meters/translation_{lang}.tsx', {
         '{{{values}}}': ',\n            '.join(translation_values[lang]),

@@ -46,8 +46,6 @@ void MetersEM::pre_setup()
         {"illegal_data_value",   Config::Uint32(0)},
         {"slave_device_failure", Config::Uint32(0)},
     });
-
-    meters.register_meter_generator(get_class(), this);
 }
 
 [[gnu::const]]

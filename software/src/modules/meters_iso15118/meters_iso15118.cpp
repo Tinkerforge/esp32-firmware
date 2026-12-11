@@ -36,8 +36,6 @@ void MetersISO15118::pre_setup()
     state_prototype = Config::Object({
         {"source", Config::Enum(EVDataSource::None)}
     });
-
-    meters.register_meter_generator(get_class(), this);
 }
 
 [[gnu::const]]

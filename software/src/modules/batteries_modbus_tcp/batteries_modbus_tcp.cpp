@@ -150,8 +150,6 @@ void BatteriesModbusTCP::pre_setup()
         {"timeout", Config::Uint32(0)},
     });*/
 
-    batteries.register_battery_generator(get_class(), this);
-
     test_start_table_prototypes.push_back({BatteryModbusTCPTableID::Custom, Config::Object({
         {"device_address", Config::Uint8(1)},
         {"repeat_interval", Config::Uint16(60)},

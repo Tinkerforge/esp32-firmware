@@ -35,8 +35,6 @@ void MetersSMASpeedwire::pre_setup()
         {"excluded", Config::Bool(false)},
         {"serial_number", Config::Uint32(0)}, // 0 == accept all serial numbers
     });
-
-    meters.register_meter_generator(get_class(), this);
 }
 
 MeterClassID MetersSMASpeedwire::get_class() const

@@ -43,6 +43,8 @@ public:
     [[gnu::const]] BatteryClassID get_class() const override;
 };
 
+extern BatteryGeneratorNone battery_generator_none;
+
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif

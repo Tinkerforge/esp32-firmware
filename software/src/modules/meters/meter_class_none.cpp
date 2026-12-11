@@ -22,6 +22,8 @@
 
 #include "gcc_warnings.h"
 
+MeterGeneratorNone meter_generator_none;
+
 // for IMeterGenerator
 [[gnu::const]]
 IMeter *MeterGeneratorNone::new_meter(uint32_t slot, Config * /*state*/, Config * /*errors*/)

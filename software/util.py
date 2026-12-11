@@ -18,6 +18,7 @@ from collections.abc import Callable
 import importlib.util
 import ctypes
 import ctypes.util
+import configparser
 import tinkerforge_util as tfutil
 
 NameFlavors = namedtuple('NameFlavors', 'space lower camel headless under upper dash camel_abbrv lower_no_space camel_constant_safe')
@@ -798,6 +799,131 @@ export type {self.name.camel} =
         frontend_mod_path = os.path.join(root_dir, 'web', 'src', 'modules', module_name.under)
 
         write_generated_file(os.path.join(frontend_mod_path, 'generated', self.name.under + '.union.ts'), self.get_ts_type())
+
+#endregion
+
+#region generator lookup table generator
+
+# Generates a lookup table for all <Kind> generators of the backend modules included in this firmware.
+# A <Kind> generator is the main class of a backend module that implements the I<Kind>Generator interface.
+# Its get_class() implementation has to return a constant <Kind>ClassID. Additionally, this verifies
+# that each <Kind>ClassID has a matching <Kind> generator in any backend module.
+def generate_generator_lookup_table(host_module_name, kind_name):
+    host_module = FlavoredName(host_module_name).get()
+    kind = FlavoredName(kind_name).get()
+    root_dir = os.path.split(os.path.realpath(__file__))[0]
+    modules_dir = os.path.join(root_dir, 'src', 'modules')
+    host_module_dir = os.path.join(modules_dir, host_module.under)
+    interface_name = f'I{kind.camel}Generator'
+    class_id_enum_name = f'{kind.camel}ClassID'
+    generator_class_pattern = re.compile(rf'\bclass\s+([A-Za-z0-9_]+)(?:\s+final)?\s*:[^{{;]*\bpublic\s+{interface_name}\b')
+
+    def find_generator(module_name):
+        module_dir = os.path.join(modules_dir, module_name)
+        header_path = os.path.join(module_dir, f'{module_name}.h')
+
+        if not os.path.exists(header_path):
+            return None
+
+        with open(header_path, 'r', encoding='utf-8') as f:
+            class_names = generator_class_pattern.findall(f.read())
+
+        if len(class_names) == 0:
+            return None
+
+        if len(class_names) > 1:
+            print(f'Backend module {module_name} declares more than one {kind.lower} generator class: {", ".join(class_names)}', file=sys.stderr)
+            sys.exit(1)
+
+        class_name = class_names[0]
+        source_path = os.path.join(module_dir, f'{module_name}.cpp')
+        get_class_pattern = re.compile(rf'\b{class_id_enum_name}\s+{class_name}::get_class\s*\(\s*\)\s*const\s*\{{\s*return\s+{class_id_enum_name}::([A-Za-z0-9_]+)\s*;\s*\}}')
+
+        with open(source_path, 'r', encoding='utf-8') as f:
+            class_ids = get_class_pattern.findall(f.read())
+
+        if len(class_ids) != 1:
+            print(f'Backend module {module_name} has no {class_name}::get_class() implementation in {os.path.relpath(source_path, root_dir)} that returns a constant {class_id_enum_name}', file=sys.stderr)
+            sys.exit(1)
+
+        return class_name, class_ids[0]
+
+    # Collect generators of all backend modules, not only of the ones included in this firmware
+    all_generators = {}
+
+    for module_name in sorted(os.listdir(modules_dir)):
+        if not os.path.isdir(os.path.join(modules_dir, module_name)):
+            continue
+
+        generator = find_generator(module_name)
+
+        if generator != None:
+            all_generators[module_name] = generator
+
+    implemented_class_ids = set(['None'] + [class_id for _, class_id in all_generators.values()])
+    _, _, class_id_values, _ = parse_enum_spec(os.path.join(host_module_dir, f'{kind.space} Class ID.uint8.enum'))
+    unimplemented_class_ids = [value.name.camel for value in class_id_values if value.name.camel not in implemented_class_ids]
+
+    if len(unimplemented_class_ids) > 0:
+        for class_id in unimplemented_class_ids:
+            print(f'{class_id_enum_name}::{class_id} has no matching {kind.lower} generator in any backend module', file=sys.stderr)
+
+        sys.exit(1)
+
+    includes = [f'modules/{host_module.under}/{kind.under}_class_none.h']
+    decls = []
+    entries = collections.OrderedDict([('None', f'{kind.under}_generator_none')])
+
+    for backend_module in get_env_metadata()['backend_modules']:
+        if backend_module not in all_generators:
+            continue
+
+        class_name, class_id = all_generators[backend_module]
+
+        if class_id in entries:
+            print(f'Backend module {backend_module} implements {kind.lower} class {class_id} that is already implemented by {entries[class_id]}', file=sys.stderr)
+            sys.exit(1)
+
+        module_ini = configparser.ConfigParser(inline_comment_prefixes=('#', ';'))
+        module_ini.read(os.path.join(modules_dir, backend_module, 'module.ini'), encoding='utf-8')
+        instance_name = backend_module
+
+        if module_ini.has_section('Common'):
+            instance_name = module_ini['Common'].get('InstanceName', instance_name)
+
+        includes.append(f'modules/{backend_module}/{backend_module}.h')
+        decls.append(f'extern {class_name} {instance_name};\n')
+        entries[class_id] = instance_name
+
+    file_lines = []
+    file_lines.append('// WARNING: This file is generated.\n\n')
+    file_lines.append('#pragma once\n\n')
+    file_lines.append(f'#include "{kind.under}_class_id.enum.h"\n\n')
+    file_lines.append(f'class {interface_name};\n\n')
+    file_lines.append(f'struct {kind.camel}GeneratorEntry {{\n')
+    file_lines.append(f'    {class_id_enum_name} {kind.under}_class_id;\n')
+    file_lines.append(f'    {interface_name} *generator;\n')
+    file_lines.append('};\n\n')
+    file_lines.append(f'#define {kind.upper}_GENERATOR_COUNT {len(entries)}\n\n')
+    file_lines.append(f'extern const {kind.camel}GeneratorEntry {kind.under}_generators[{kind.upper}_GENERATOR_COUNT];\n')
+
+    write_generated_file(os.path.join(host_module_dir, 'generated', f'{kind.under}_generators.h'), ''.join(file_lines))
+
+    file_lines = []
+    file_lines.append('// WARNING: This file is generated.\n\n')
+    file_lines.append(f'#include "{kind.under}_generators.h"\n\n')
+    file_lines.append(''.join([f'#include "{include}"\n' for include in includes]))
+
+    if len(decls) > 0:
+        file_lines.append('\n')
+        file_lines.append(''.join(decls))
+
+    file_lines.append('\n')
+    file_lines.append(f'extern const {kind.camel}GeneratorEntry {kind.under}_generators[{kind.upper}_GENERATOR_COUNT] = {{\n')
+    file_lines.append(''.join([f'    {{{class_id_enum_name}::{class_id}, &{instance_name}}},\n' for class_id, instance_name in entries.items()]))
+    file_lines.append('};\n')
+
+    write_generated_file(os.path.join(host_module_dir, 'generated', f'{kind.under}_generators.cpp'), ''.join(file_lines))
 
 #endregion
 

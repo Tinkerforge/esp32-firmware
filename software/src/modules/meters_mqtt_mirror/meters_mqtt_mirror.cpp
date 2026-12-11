@@ -35,8 +35,6 @@ void MetersMqttMirror::pre_setup()
         {"meter_path",   Config::Str("", 3, 64)},
         {"value_ids",    Config::Str("", 0, 64)},
     });
-
-    meters.register_meter_generator(get_class(), this);
 }
 
 MeterClassID MetersMqttMirror::get_class() const

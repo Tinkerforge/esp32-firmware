@@ -36,8 +36,6 @@ void MetersMeta::pre_setup()
         {"source_meter_b", Config::Uint(1, 0, OPTIONS_METERS_MAX_SLOTS() - 1)},
         {"constant",       Config::Int32(0)},
     });
-
-    meters.register_meter_generator(get_class(), this);
 }
 
 MeterClassID MetersMeta::get_class() const

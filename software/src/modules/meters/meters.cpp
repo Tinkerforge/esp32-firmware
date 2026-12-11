@@ -23,6 +23,7 @@
 #include "generated/module_dependencies.h"
 #include "meter_class_none.h"
 #include "generated/comparator.enum.h"
+#include "generated/meter_generators.h"
 #include "generated/meter_value_imexdiff.h"
 #include "tools.h"
 #include "tools/malloc.h"
@@ -35,8 +36,6 @@
 // The code is this file contains several casts to a type defined by a macro, which may result in useless casts.
 #pragma GCC diagnostic ignored "-Wuseless-cast"
 #endif
-
-static MeterGeneratorNone meter_generator_none;
 
 static inline float get_value_from_concat_values(size_t index, size_t base_values_length, const float *base_values, float *extra_values)
 {
@@ -229,11 +228,6 @@ void Meters::pre_setup()
         init_uint32_array(meter_slot.index_cache_currents,      INDEX_CACHE_CURRENT_COUNT,       UINT32_MAX);
     }
 
-    generators = static_cast<decltype(generators)>(malloc(offsetof(generators_t, gs) + METER_CLASS_ID_COUNT * sizeof(generators->gs[0])));
-    generators->count = 0;
-
-    register_meter_generator(MeterClassID::None, &meter_generator_none);
-
 #if MODULE_AUTOMATION_AVAILABLE()
     automation.register_action(
         AutomationActionID::MeterReset,
@@ -264,17 +258,14 @@ void Meters::pre_setup()
 
 void Meters::setup()
 {
-    // All generators are registered in pre_setup. Shrink the array to the number of registered generators.
-    generators = static_cast<decltype(generators)>(realloc(generators, offsetof(generators_t, gs) + generators->count * sizeof(generators->gs[0])));
-
     // Create config prototypes, depending on available generators.
-    ConfUnionPrototype<MeterClassID> *config_prototypes = perm_new_array<ConfUnionPrototype<MeterClassID>>(generators->count, DRAM);
+    ConfUnionPrototype<MeterClassID> *config_prototypes = perm_new_array<ConfUnionPrototype<MeterClassID>>(METER_GENERATOR_COUNT, DRAM);
 
-    for (uint32_t i = 0; i < generators->count; i++) {
-        const generator_t *generator = generators->gs + i;
+    for (size_t i = 0; i < METER_GENERATOR_COUNT; i++) {
+        const MeterGeneratorEntry &entry = meter_generators[i];
         config_prototypes[i] = {
-            generator->meter_class_id,
-            *(generator->generator->get_config_prototype())
+            entry.meter_class_id,
+            *(entry.generator->get_config_prototype())
         };
     }
 
@@ -299,7 +290,7 @@ void Meters::setup()
                 *get_generator_for_class(meter_class)->get_config_prototype(),
                 meter_class,
                 config_prototypes,
-                static_cast<uint8_t>(generators->count)
+                METER_GENERATOR_COUNT
             ),
             [this](Config &cfg, ConfigSource source) -> String {
                 MeterClassID update_meter_class = cfg.getTag<MeterClassID>();
@@ -561,59 +552,23 @@ void Meters::pre_reboot()
     }
 }
 
-void Meters::register_meter_generator(MeterClassID meter_class, IMeterGenerator *generator)
-{
-    if (initialized) {
-        logger.printfln("Tried to register meter generator for meter class %lu after setup.", static_cast<uint32_t>(meter_class));
-        return;
-    }
-
-    for (size_t i = 0; i < generators->count; i++) {
-        const generator_t *gen = generators->gs + i;
-
-        MeterClassID known_class = gen->meter_class_id;
-        if (meter_class == known_class) {
-            logger.printfln("Tried to register meter generator for already registered meter class %lu.", static_cast<uint32_t>(meter_class));
-            return;
-        }
-    }
-
-    assert(generators->count < METER_CLASS_ID_COUNT);
-
-    generator_t *gen = generators->gs + generators->count;
-    gen->meter_class_id = meter_class;
-    gen->generator = generator;
-    generators->count++;
-}
-
 IMeterGenerator *Meters::get_generator_for_class(MeterClassID meter_class)
 {
-    for (size_t i = 0; i < generators->count; i++) {
-        const generator_t *gen = generators->gs + i;
+    for (size_t i = 0; i < METER_GENERATOR_COUNT; i++) {
+        const MeterGeneratorEntry &entry = meter_generators[i];
 
-        MeterClassID known_class = gen->meter_class_id;
-        if (meter_class == known_class) {
-            return gen->generator;
+        if (meter_class == entry.meter_class_id) {
+            return entry.generator;
         }
-    }
-
-    if (meter_class == MeterClassID::None) {
-        logger.printfln("No generator for dummy meter available. This is probably fatal.");
-        return nullptr;
     }
 
     logger.printfln("No generator for meter class %lu.", static_cast<uint32_t>(meter_class));
-    return get_generator_for_class(MeterClassID::None);
+    return &meter_generator_none;
 }
 
 IMeter *Meters::new_meter_of_class(MeterClassID meter_class, uint32_t slot, Config *state, Config *errors)
 {
-    IMeterGenerator *generator = get_generator_for_class(meter_class);
-
-    if (!generator)
-        return nullptr;
-
-    return generator->new_meter(slot, state, errors);
+    return get_generator_for_class(meter_class)->new_meter(slot, state, errors);
 }
 
 IMeter *Meters::get_meter(uint32_t slot)

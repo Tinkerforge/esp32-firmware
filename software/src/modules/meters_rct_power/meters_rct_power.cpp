@@ -41,8 +41,6 @@ void MetersRCTPower::pre_setup()
         {"timeout",           Config::Uint32(0)},
         {"checksum_mismatch", Config::Uint32(0)},
     });
-
-    meters.register_meter_generator(get_class(), this);
 }
 
 MeterClassID MetersRCTPower::get_class() const

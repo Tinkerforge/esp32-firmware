@@ -46,6 +46,8 @@ public:
     [[gnu::const]] MeterClassID get_class() const override;
 };
 
+extern MeterGeneratorNone meter_generator_none;
+
 #if defined(__GNUC__)
     #pragma GCC diagnostic pop
 #endif

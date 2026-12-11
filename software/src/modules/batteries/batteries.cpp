@@ -21,12 +21,11 @@
 
 #include "battery_class_none.h"
 #include "event_log_prefix.h"
+#include "generated/battery_generators.h"
 #include "generated/module_dependencies.h"
 
 #include "options.h"
 #include "gcc_warnings.h"
-
-static BatteryGeneratorNone battery_generator_none;
 
 static const char *batteries_path_postfixes[] = {
     "",
@@ -57,26 +56,18 @@ void Batteries::pre_setup()
     config = Config::Object({
         {"enabled", Config::Bool(false)},
     });
-
-    generators.reserve(BATTERY_CLASS_ID_COUNT);
-    register_battery_generator(BatteryClassID::None, &battery_generator_none);
 }
 
 void Batteries::setup()
 {
-    generators.shrink_to_fit();
-
     api.restorePersistentConfig("batteries/config", &config);
 
     // Create config prototypes, depending on available generators.
-    uint8_t class_count = static_cast<uint8_t>(generators.size());
-    ConfUnionPrototype<BatteryClassID> *config_prototypes = new ConfUnionPrototype<BatteryClassID>[class_count];
+    ConfUnionPrototype<BatteryClassID> *config_prototypes = new ConfUnionPrototype<BatteryClassID>[BATTERY_GENERATOR_COUNT];
 
-    for (uint32_t i = 0; i < class_count; i++) {
-        const auto &generator_tuple = generators[i];
-        BatteryClassID battery_class = std::get<0>(generator_tuple);
-        auto battery_generator = std::get<1>(generator_tuple);
-        config_prototypes[i] = {battery_class, *battery_generator->get_config_prototype()};
+    for (size_t i = 0; i < BATTERY_GENERATOR_COUNT; i++) {
+        const BatteryGeneratorEntry &entry = battery_generators[i];
+        config_prototypes[i] = {entry.battery_class_id, *entry.generator->get_config_prototype()};
     }
 
     for (uint32_t slot = 0; slot < OPTIONS_BATTERIES_MAX_SLOTS(); slot++) {
@@ -85,7 +76,7 @@ void Batteries::setup()
 
         // Initialize config.
         battery_slot.config_union = ConfigRoot{
-            Config::Union(*get_generator_for_class(battery_class)->get_config_prototype(), battery_class, config_prototypes, class_count),
+            Config::Union(*get_generator_for_class(battery_class)->get_config_prototype(), battery_class, config_prototypes, BATTERY_GENERATOR_COUNT),
             [this](Config &cfg, ConfigSource source) -> String {
                 BatteryClassID update_battery_class = cfg.getTag<BatteryClassID>();
                 return get_generator_for_class(update_battery_class)->validate_config(*static_cast<Config *>(cfg.get()), source);
@@ -153,49 +144,23 @@ void Batteries::pre_reboot()
     }
 }
 
-void Batteries::register_battery_generator(BatteryClassID battery_class, IBatteryGenerator *generator)
-{
-    for (const auto &generator_tuple : generators) {
-        BatteryClassID known_class = std::get<0>(generator_tuple);
-
-        if (battery_class == known_class) {
-            logger.printfln("Tried to register battery generator for already registered battery class %lu.",
-                            static_cast<uint32_t>(battery_class));
-            return;
-        }
-    }
-
-    generators.push_back({battery_class, generator});
-}
-
 IBatteryGenerator *Batteries::get_generator_for_class(BatteryClassID battery_class)
 {
-    for (auto generator_tuple : generators) {
-        BatteryClassID known_class = std::get<0>(generator_tuple);
+    for (size_t i = 0; i < BATTERY_GENERATOR_COUNT; i++) {
+        const BatteryGeneratorEntry &entry = battery_generators[i];
 
-        if (battery_class == known_class) {
-            return std::get<1>(generator_tuple);
+        if (battery_class == entry.battery_class_id) {
+            return entry.generator;
         }
-    }
-
-    if (battery_class == BatteryClassID::None) {
-        logger.printfln("No generator for dummy battery available. This is probably fatal.");
-        return nullptr;
     }
 
     logger.printfln("No generator for battery class %lu.", static_cast<uint32_t>(battery_class));
-    return get_generator_for_class(BatteryClassID::None);
+    return &battery_generator_none;
 }
 
 IBattery *Batteries::new_battery_of_class(BatteryClassID battery_class, uint32_t slot, Config *state, Config *errors)
 {
-    IBatteryGenerator *generator = get_generator_for_class(battery_class);
-
-    if (!generator) {
-        return nullptr;
-    }
-
-    return generator->new_battery(slot, state, errors);
+    return get_generator_for_class(battery_class)->new_battery(slot, state, errors);
 }
 
 IBattery *Batteries::get_battery(uint32_t slot)
