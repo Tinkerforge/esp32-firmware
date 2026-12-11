@@ -1275,7 +1275,7 @@ bool MeterModbusTCP::parse()
                 ++voltage_count;
             }
 
-            value = voltage_sum / voltage_count;
+            value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;
         }
         else if (spec->start_address == GoodweInverterPVAddress::TotalPVCurrent_Virtual) {
             value = goodwe_inverter.pv1_current
@@ -1998,7 +1998,7 @@ bool MeterModbusTCP::parse()
                 ++voltage_count;
             }
 
-            value = voltage_sum / voltage_count;
+            value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;
         }
         else if (spec->start_address == SolisHybridInverterPVAddress::TotalDCCurrent_Virtual) {
             value = solis_hybrid_inverter.dc_current_1
