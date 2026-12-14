@@ -461,6 +461,7 @@ def _boot_with_monthly_upload(tc: TestContext, file_type: int, *, last_upload_ti
         "filter_empty_charges": True,
         "last_upload_timestamp_min": last_upload_timestamp_min,
     }]
+    tc.restore_before_teardown("charge_tracker/config")
     tc.api("charge_tracker/config_update", config, timeout=5)
     tc.assert_eq(last_upload_timestamp_min, _monthly_upload_timestamp(tc))
     tc.reboot()
