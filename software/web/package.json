@@ -22,8 +22,8 @@
   },
   "devDependencies": {
     "autoprefixer": "^10.5.4",
-    "cssnano": "^10.1.1",
-    "cssnano-preset-advanced": "^10.0.0",
+    "cssnano": "^8.0.2",
+    "cssnano-preset-advanced": "^8.0.2",
     "esbuild": "^0.28.1",
     "html-minifier-terser": "^7.2.0",
     "median-js-bridge": "^2.19.0",
