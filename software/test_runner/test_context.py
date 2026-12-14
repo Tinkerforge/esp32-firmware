@@ -348,19 +348,17 @@ class TestContext:
             raise
 
 
-    def wait_for_reboot(self, pre_reboot_delay=10):
+    def wait_for_reboot(self, pre_reboot_delay=10, bootup_timeout=30):
         time.sleep(pre_reboot_delay)
 
         # Wait for the host to be responsive
 
-        BOOTUP_TIMEOUT = 30
-
-        for retry in range(BOOTUP_TIMEOUT):
+        for retry in range(bootup_timeout):
             try:
                 self.api('info/version', timeout=1)
                 break
             except Exception as e:
-                if retry < BOOTUP_TIMEOUT - 1:
+                if retry < bootup_timeout - 1:
                     time.sleep(1)
                     continue
                 raise
