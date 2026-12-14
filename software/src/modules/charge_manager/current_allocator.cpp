@@ -2345,12 +2345,18 @@ int allocate_current(
             // It is not an error if the charger reports != 0 phases but 0 are allocated,
             // because the charger reports the number of phases that would be active if
             // it was charging. Check is_charging instead.
-            // Don't compare allocations at all when charger is not reachable.
+            //
+            // If the charger reports more phases than allocated,
+            // but it does not support phase switching, that is not an error too:
+            // This can (for example) happen while a WEM1 phase-switches a WARP2.
+            // The current allocator will fix this in the next run.
+            //
+            // Don't compare allocations at all when charger is not reachable:
             // If we've shut down this charger above (charger.off = true),
             // it is expected that the allocation read back from it is more than 0.
             if (last_update_age < CHARGER_UNREACHABLE_TIMEOUT
                && (charger_alloc.allocated_current < charger.allowed_current
-                || (charger_alloc.allocated_phases != 0 && charger_alloc.allocated_phases < charger.phases)
+                || (charger_alloc.allocated_phases != 0 && charger_alloc.allocated_phases < charger.phases && charger.phase_switch_supported)
                 || (charger_alloc.allocated_phases == 0 && charger.is_charging))
                && sc.elapsed(charger_alloc.last_sent_config + CHARGER_UNREACHABLE_TIMEOUT)) {
                 unreachable_evse_found = true;
