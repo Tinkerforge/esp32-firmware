@@ -177,6 +177,9 @@ class WARP3TestBox(TestBox):
 
         return d[gpio]
 
+    def is_secure_boot_enabled(self):
+        return False
+
     def reset(self):
         self.set_cp('A')
         self.connect_meter('real')

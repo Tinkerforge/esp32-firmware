@@ -176,6 +176,9 @@ class WARP4TestBox(TestBox):
         self.H.cardemu_set_tag_id(7, tag_id)
         self.H.set_mode(self.H.MODE_CARDEMU)
 
+    def is_secure_boot_enabled(self):
+        return True
+
     def reset(self):
         self.set_cp('A')
         self.connect_contactor_aux(0, 'real')

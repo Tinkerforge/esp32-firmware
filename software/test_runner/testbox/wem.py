@@ -82,6 +82,9 @@ class WEMTestBox(TestBox):
     def _get_led_state(self):
         return "unknown"
 
+    def is_secure_boot_enabled(self):
+        return False
+
     def reset(self):
         self.set_input_3('open')
         self.set_input_4('contactor')
