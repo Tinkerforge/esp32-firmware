@@ -1097,16 +1097,15 @@ def _reset_before_suite(tc: TestContext, suite: TestSuiteInfo) -> bool:
         reset_method = tc.factory_reset(skip_health_check=True)
 
         reboot_start = time.monotonic()
-        if reset_method == 'usb':
-            tc.wait_for_reboot(pre_reboot_delay=60)
+        if reset_method == 'usb' and tc.get_testbox().is_secure_boot_enabled():
+            # USB factory reset destroyed the SBv2 cache. Wait for it to regenerate.
+            tc.wait_for_reboot(pre_reboot_delay=10, bootup_timeout=60)
         else:
             tc.wait_for_reboot()
 
         tc.check_device_health()
         if tc.api("info/modules").get("evse_common", False):
-            if reset_method == 'usb':
-                tc.wait_for(lambda: tc.assert_lt(int((time.monotonic() - reboot_start) * 1000), tc.api("evse/low_level_state/uptime")), timeout=65)
-            tc.wait_for(lambda: tc.assert_gt(60000, tc.api("evse/low_level_state/uptime")), timeout=65)
+            tc.wait_for_evse_phases_settled()
 
     except Exception as e:
         tc._notify_test_error(error=str(e), tb=traceback.format_exc())
