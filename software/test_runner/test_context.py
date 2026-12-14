@@ -86,6 +86,16 @@ def random_nfc_tag_id() -> str:
     return uuid4().bytes[:7].hex(':').upper()
 
 
+def listener_open(family: int, address: tuple) -> bool:
+    with socket.socket(family, socket.SOCK_STREAM) as connection:
+        connection.settimeout(1)
+        try:
+            connection.connect(address)
+        except ConnectionRefusedError:
+            return False
+        return True
+
+
 AUTOMATION_HTTP_GET_POST_PUT = 4
 
 

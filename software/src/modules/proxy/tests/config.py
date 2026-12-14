@@ -2,13 +2,13 @@
 
 from contextlib import contextmanager
 from ipaddress import IPv6Address
-from socket import AF_INET, AF_INET6, SOCK_STREAM, gaierror, getaddrinfo, if_nameindex, socket
+from socket import AF_INET, AF_INET6, SOCK_STREAM, gaierror, getaddrinfo, if_nameindex
 
 from tinkerforge.ip_connection import Error, IPConnection
 import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, 'software')
-from software.test_runner.test_context import run_testsuite, TestContext
+from software.test_runner.test_context import listener_open, run_testsuite, TestContext
 
 
 CONFIG_PATH = 'proxy/config'
@@ -18,16 +18,6 @@ def suite_setup(tc: TestContext) -> None:
     tc.require_modules('proxy')
     if tc.api(CONFIG_PATH)['authentication_secret'] != '':
         tc.skip('Proxy tests require a bench device without an existing authentication secret')
-
-
-def listener_open(family: int, address: tuple) -> bool:
-    with socket(family, SOCK_STREAM) as connection:
-        connection.settimeout(1)
-        try:
-            connection.connect(address)
-        except ConnectionRefusedError:
-            return False
-        return True
 
 
 def ipv4_address(tc: TestContext) -> str:
@@ -75,13 +65,13 @@ def proxy_client(host: str, port: int):
 
 
 def teardown(tc: TestContext) -> None:
-    address = (ipv4_address(tc), tc.api(f'{CONFIG_PATH}/listen_port') or 4223)
+    address = (ipv4_address(tc), tc.api(f'{CONFIG_PATH}/listen_port'))
     tc.wait_for(lambda: tc.assert_true(listener_open(AF_INET, address)))
 
 
 def test_rejects_malformed_addresses(tc: TestContext) -> None:
     original = tc.restore_before_teardown(CONFIG_PATH)
-    address = (ipv4_address(tc), original['listen_port'] or 4223)
+    address = (ipv4_address(tc), original['listen_port'])
     tc.assert_true(listener_open(AF_INET, address))
 
     for field in ('listen_address', 'listen_address_v6'):
@@ -92,7 +82,7 @@ def test_rejects_malformed_addresses(tc: TestContext) -> None:
 def test_listen_port_changes_live_and_persists(tc: TestContext) -> None:
     original = tc.restore_before_teardown(CONFIG_PATH)
     host = ipv4_address(tc)
-    old_address = (host, original['listen_port'] or 4223)
+    old_address = (host, original['listen_port'])
     tc.assert_true(listener_open(AF_INET, old_address))
     port = unused_proxy_port(AF_INET, old_address)
     new_address = (host, port)
@@ -110,7 +100,7 @@ def test_listen_port_changes_live_and_persists(tc: TestContext) -> None:
 def test_authentication_secret_is_applied(tc: TestContext) -> None:
     original = tc.restore_before_teardown(CONFIG_PATH)
     host = ipv4_address(tc)
-    port = unused_proxy_port(AF_INET, (host, original['listen_port'] or 4223))
+    port = unused_proxy_port(AF_INET, (host, original['listen_port']))
     address = (host, port)
     secret = 'proxy-config-test-secret'
 
@@ -133,7 +123,7 @@ def test_authentication_secret_is_applied(tc: TestContext) -> None:
 
 def test_ipv6_listener_changes_port(tc: TestContext) -> None:
     original = tc.restore_before_teardown(CONFIG_PATH)
-    old_port = original['listen_port'] or 4223
+    old_port = original['listen_port']
     for old_address in ipv6_addresses(tc, old_port):
         try:
             reachable = listener_open(AF_INET6, old_address)
