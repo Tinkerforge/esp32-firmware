@@ -1002,6 +1002,15 @@ def handle_build_cache():
         build_cache_dir.mkdir(parents=True, exist_ok=True)
         env.CacheDir(str(build_cache_dir))
 
+
+def verify_override_order():
+    inis = list(str(x) for x in pathlib.Path(".").glob("*.ini"))
+    idx = inis.index("zzz_overrides.ini")
+    if idx > 0 and idx != len(inis) - 1:
+        print('Error: zzz_overrides.ini exists but is not the last dentry of an .ini file in this directory. Overrides will not apply! Fix this by copying zzz_overrides.ini to another file, removing zzz_overrides.ini and then renaming the other file back to zzz_overrides.ini')
+        sys.exit(1)
+
+
 def main():
     if env.IsCleanTarget():
         remove_all_generated_files()
@@ -1011,6 +1020,8 @@ def main():
 
     if 'compiledb' in COMMAND_LINE_TARGETS:
         return
+
+    verify_override_order()
 
     handle_build_cache()
 
