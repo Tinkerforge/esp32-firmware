@@ -37,14 +37,14 @@ IMetersSunSpecParser *MetersSunSpecParser::new_parser(uint32_t slot, const char 
 
         if (strcmp(manufacturer_name, "Fronius") == 0) {
             if (strstr(model_name, " GEN24 ") != nullptr) {
-                // Fronius GEN24 Plus maps its battery charing/discharging at MPPT 3 and 4 that need to be
+                // Fronius GEN24 Plus maps its battery charging/discharging at MPPT 3 and 4 that need to be
                 // ignored. Check for " GEN24 " to catch "Primo GEN24 5.0" as well as "Symo GEN24 10.0"
                 logger.printfln_meter("Using Fronius GEN24 Plus mode");
 
                 mode = MetersSunSpecParser160::Mode::FroniusGEN24Plus;
             }
             else if (strncmp(model_name, "Verto ", 6) == 0) {
-                // Fronius Verto Plus maps its battery charing/discharging at MPPT 4 and 5 that need to be
+                // Fronius Verto Plus maps its battery charging/discharging at MPPT 4 and 5 that need to be
                 // ignored. Check for "Verto " to catch "Verto 10.0" as well as "Verto 20.0"
                 logger.printfln_meter("Using Fronius Verto Plus mode");
 

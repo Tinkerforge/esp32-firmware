@@ -469,7 +469,7 @@ void MeterSunSpec::resolve_result(SunSpecResolverCommonModel *common_model, uint
     }
     else if (strcmp(common_model->Mn, "Fronius") == 0) {
         if (model_id >= 200 && model_id < 300 && location == MeterLocation::Load) {
-            // in the Fronius world model import is posivtive and export is negative,
+            // in the Fronius world model import is positive and export is negative,
             // the same as in our world model. but in the Fronius world model loads
             // are viewed from the perspective of the inverter, not viewed from the
             // perspective of the load itself. this means that a load that is importing
