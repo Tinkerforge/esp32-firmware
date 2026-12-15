@@ -279,7 +279,6 @@ bool MetersSunSpecParser714::is_model_length_supported(uint32_t model_length)
     return model_length >= (MODEL_714_REGISTER_COUNT - 2) && ((model_length - (MODEL_714_REGISTER_COUNT - 2)) % MODEL_714_PORT_REGISTER_COUNT) == 0;
 }
 
-[[gnu::const]]
 uint32_t MetersSunSpecParser714::get_interesting_registers_count()
 {
     return MODEL_714_REGISTER_COUNT + cached_port_count * MODEL_714_PORT_REGISTER_COUNT;

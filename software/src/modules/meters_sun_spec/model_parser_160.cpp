@@ -251,7 +251,6 @@ bool MetersSunSpecParser160::is_model_length_supported(uint32_t model_length)
     return model_length >= (MODEL_160_REGISTER_COUNT - 2) && ((model_length - (MODEL_160_REGISTER_COUNT - 2)) % MODEL_160_MPPT_REGISTER_COUNT) == 0;
 }
 
-[[gnu::const]]
 uint32_t MetersSunSpecParser160::get_interesting_registers_count()
 {
     return MODEL_160_REGISTER_COUNT + mppt_count * MODEL_160_MPPT_REGISTER_COUNT;
