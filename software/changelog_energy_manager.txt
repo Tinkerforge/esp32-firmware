@@ -744,7 +744,7 @@
 - Wrap status popup on narrow screens
 - Update timezone database
 
-2026-12-15: 2.10.0 (<unknown>)
+2026-12-15: 2.10.0 (36e7147d)
 - Add "request support" button
 - EEBUS: Add LPP support
 - Add §9 EEG module for PV feed-in limitation via relays

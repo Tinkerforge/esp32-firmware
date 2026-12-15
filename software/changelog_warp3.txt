@@ -644,7 +644,7 @@
 - Wrap status popup on narrow screens
 - Update timezone database
 
-2026-12-15: 2.14.0 (<unknown>)
+2026-12-15: 2.14.0 (36e7147d)
 - Add "request support" button
 - Add all energy meters to "WARP Charger" Modbus TCP register set (Registers 30000+)
 - Add Modbus TCP meter support: SolarEdge inverter, EcoFlow PowerOcean [Plus] / OCEAN 2 / Stream [AC] 5000 inverter, Phoenix Contact EMpro energy meter
