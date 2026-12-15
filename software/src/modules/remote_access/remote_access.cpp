@@ -158,7 +158,7 @@ struct WgKey {
     }
 };
 
-static constexpr uint16_t DEFAULT_INNER_MTU = 1240;
+static constexpr uint16_t DEFAULT_INNER_MTU = 1280;
 
 static constexpr char MULTICAST_ADDRESS[] = "ff02::1";
 
@@ -416,7 +416,7 @@ void RemoteAccess::pre_setup()
         {"relay_port", Config::Uint16(443)},
         {"email", Config::Str("", 0, 64)},
         {"cert_id", Config::Int8(-1)},
-        {"mtu", Config::Uint16(1280)},
+        {"mtu", Config::Uint16(DEFAULT_INNER_MTU)},
     });
 
     ping_command_config = Config::Object({
