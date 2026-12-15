@@ -239,15 +239,35 @@ for spec in specs:
     for variant_spec in spec.get('variants', [None]):
         spec_name = util.FlavoredName(spec['name'].format(variant=variant_spec)).get()
         table_id = util.FlavoredName(spec['table_id'].format(variant=variant_spec)).get()
+        virtual_meter = None
 
         if 'virtual_meter' in spec:
-            virtual_meters.setdefault(table_id, []).append((util.FlavoredName(spec['virtual_meter']).get(), spec_name, spec['fixed_location']))
+            virtual_meter = spec['virtual_meter']
 
-        if spec['selection'] == 'secondary' and 'virtual_meter' in spec:
+            if isinstance(virtual_meter, dict):
+                if variant_spec == None:
+                    print(f'Error: {spec_name.space} has virtual_meter variant without variants')
+                    sys.exit(1)
+
+                virtual_meter = virtual_meter.get(variant_spec)
+
+            if virtual_meter != None:
+                virtual_meters.setdefault(table_id, []).append((util.FlavoredName(virtual_meter).get(), spec_name, spec['fixed_location']))
+
+        selection = spec['selection']
+
+        if isinstance(selection, dict):
+            if variant_spec == None:
+                print(f'Error: {spec_name.space} has selection variant without variants')
+                sys.exit(1)
+
+            selection = selection[variant_spec]
+
+        if selection == 'secondary' and virtual_meter != None:
             print(f'Error: {spec_name.space} has virtual_meter while having secondary selection')
             sys.exit(1)
 
-        if spec['selection'] == 'primary' and 'virtual_meter' not in spec:
+        if selection == 'primary' and virtual_meter == None:
             for i, line in enumerate(list(table_lookup_cases)):
                 table_lookup_cases[i] = line.replace(f'table = &{table_id.under}_table;', f'table = &{spec_name.under}_table;')
 

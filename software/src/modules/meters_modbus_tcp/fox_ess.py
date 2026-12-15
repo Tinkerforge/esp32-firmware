@@ -19,11 +19,35 @@ table_prototypes = [
     ('Fox ESS H3 Pro Hybrid Inverter', ['device_address', 'virtual_meter']),
 ]
 
+table_lookup_extras = [
+    ('Fox ESS H3 Pro Hybrid Inverter', 'reset_table_on_connect = true;'),
+]
+
 default_device_addresses = [
     ('Fox ESS H3 AC3 Hybrid Inverter', 247),
     ('Fox ESS H3 Smart Hybrid Inverter', 247),
     ('Fox ESS H3 Pro Hybrid Inverter', 247),
 ]
+
+
+def make_pro_version_detect_spec(virtual_meter, fixed_location):
+    return {
+        'name': f'Fox ESS H3 Pro Hybrid Inverter{"" if virtual_meter == "Inverter" else " " + virtual_meter} Version Detect',
+        'table_id': 'Fox ESS H3 Pro Hybrid Inverter',
+        'selection': 'primary',
+        'virtual_meter': virtual_meter,
+        'fixed_location': fixed_location,
+        'register_type': 'HoldingRegister',
+        'values': [
+            {
+                'name': 'Manager Version',  # BCD encoded, 0x0456 is version 4.56
+                'value_id': 'VALUE_ID_META',
+                'start_address': 36003,
+                'value_type': 'U16',
+            },
+        ],
+    }
+
 
 specs = [
     {
@@ -344,12 +368,19 @@ specs = [
             },
         ],
     },
+    make_pro_version_detect_spec('Inverter', 'Inverter'),
     {
-        'variants': ['Smart', 'Pro'],
+        'variants': ['Smart', 'Pro V1', 'Pro V2'],
         'name': 'Fox ESS H3 {variant} Hybrid Inverter',
         'table_id': 'Fox ESS H3 {variant} Hybrid Inverter',
-        'selection': 'primary',
-        'virtual_meter': 'Inverter',
+        'selection': {
+            'Smart': 'primary',
+            'Pro V1': 'secondary',
+            'Pro V2': 'secondary',
+        },
+        'virtual_meter': {
+            'Smart': 'Inverter',
+        },
         'fixed_location': 'Inverter',
         'register_type': 'HoldingRegister',
         'values': [
@@ -442,7 +473,7 @@ specs = [
                 'start_address': 39621,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Yield Total [0.1 kWh]',
@@ -450,16 +481,23 @@ specs = [
                 'start_address': 39621,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
         ],
     },
+    make_pro_version_detect_spec('Grid', 'Grid'),
     {
-        'variants': ['Smart', 'Pro'],
+        'variants': ['Smart', 'Pro V1', 'Pro V2'],
         'name': 'Fox ESS H3 {variant} Hybrid Inverter Grid',
         'table_id': 'Fox ESS H3 {variant} Hybrid Inverter',
-        'selection': 'primary',
-        'virtual_meter': 'Grid',
+        'selection': {
+            'Smart': 'primary',
+            'Pro V1': 'secondary',
+            'Pro V2': 'secondary',
+        },
+        'virtual_meter': {
+            'Smart': 'Grid',
+        },
         'fixed_location': 'Grid',
         'register_type': 'HoldingRegister',
         'values': [
@@ -469,7 +507,7 @@ specs = [
                 'start_address': 39613,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Smart Meter Export Total [0.1 kWh]',
@@ -477,7 +515,7 @@ specs = [
                 'start_address': 39613,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'Smart Meter Export Today [0.01 kWh]',
@@ -485,7 +523,7 @@ specs = [
                 'start_address': 39615,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Smart Meter Export Today [0.1 kWh]',
@@ -493,7 +531,7 @@ specs = [
                 'start_address': 39615,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'Smart Meter Import Total [0.01 kWh]',
@@ -501,7 +539,7 @@ specs = [
                 'start_address': 39617,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Smart Meter Import Total [0.1 kWh]',
@@ -509,7 +547,7 @@ specs = [
                 'start_address': 39617,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'Smart Meter Voltage Phase R [0.1 V]',
@@ -674,12 +712,19 @@ specs = [
             },
         ],
     },
+    make_pro_version_detect_spec('Battery 1', 'Battery'),
     {
-        'variants': ['Smart', 'Pro'],
+        'variants': ['Smart', 'Pro V1', 'Pro V2'],
         'name': 'Fox ESS H3 {variant} Hybrid Inverter Battery 1',
         'table_id': 'Fox ESS H3 {variant} Hybrid Inverter',
-        'selection': 'primary',
-        'virtual_meter': 'Battery 1',
+        'selection': {
+            'Smart': 'primary',
+            'Pro V1': 'secondary',
+            'Pro V2': 'secondary',
+        },
+        'virtual_meter': {
+            'Smart': 'Battery 1',
+        },
         'fixed_location': 'Battery',
         'register_type': 'HoldingRegister',
         'values': [
@@ -742,7 +787,7 @@ specs = [
                 'start_address': 39605,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Total Charge Energy [0.1 kWh]',  # this is the combined charge energy of both batteries, only show if battery 2 is offline
@@ -750,7 +795,7 @@ specs = [
                 'start_address': 39605,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'Today Charge Energy [0.01 kWh]',  # this is the combined charge energy of both batteries, only show if battery 1 is offline
@@ -758,7 +803,7 @@ specs = [
                 'start_address': 39607,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Today Charge Energy [0.1 kWh]',  # this is the combined charge energy of both batteries, only show if battery 1 is offline
@@ -766,7 +811,7 @@ specs = [
                 'start_address': 39607,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'Total Discharge Energy [0.01 kWh]',  # this is the combined discharge energy of both batteries, only show if battery 2 is offline
@@ -774,7 +819,7 @@ specs = [
                 'start_address': 39609,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Total Discharge Energy [0.1 kWh]',  # this is the combined discharge energy of both batteries, only show if battery 2 is offline
@@ -782,16 +827,23 @@ specs = [
                 'start_address': 39609,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
         ],
     },
+    make_pro_version_detect_spec('Battery 2', 'Battery'),
     {
-        'variants': ['Smart', 'Pro'],
+        'variants': ['Smart', 'Pro V1', 'Pro V2'],
         'name': 'Fox ESS H3 {variant} Hybrid Inverter Battery 2',
         'table_id': 'Fox ESS H3 {variant} Hybrid Inverter',
-        'selection': 'primary',
-        'virtual_meter': 'Battery 2',
+        'selection': {
+            'Smart': 'primary',
+            'Pro V1': 'secondary',
+            'Pro V2': 'secondary',
+        },
+        'virtual_meter': {
+            'Smart': 'Battery 2',
+        },
         'fixed_location': 'Battery',
         'register_type': 'HoldingRegister',
         'values': [
@@ -854,7 +906,7 @@ specs = [
                 'start_address': 39605,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Total Charge Energy [0.1 kWh]',  # this is the combined charge energy of both batteries, only show if battery 1 is offline
@@ -862,7 +914,7 @@ specs = [
                 'start_address': 39605,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'Today Charge Energy [0.01 kWh]',  # this is the combined charge energy of both batteries, only show if battery 1 is offline
@@ -870,7 +922,7 @@ specs = [
                 'start_address': 39607,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Today Charge Energy [0.1 kWh]',  # this is the combined charge energy of both batteries, only show if battery 1 is offline
@@ -878,7 +930,7 @@ specs = [
                 'start_address': 39607,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'Total Discharge Energy [0.01 kWh]',  # this is the combined discharge energy of both batteries, only show if battery 1 is offline
@@ -886,7 +938,7 @@ specs = [
                 'start_address': 39609,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Total Discharge Energy [0.1 kWh]',  # this is the combined discharge energy of both batteries, only show if battery 1 is offline
@@ -894,16 +946,23 @@ specs = [
                 'start_address': 39609,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
         ],
     },
+    make_pro_version_detect_spec('Battery 1 Plus 2', 'Battery'),
     {
-        'variants': ['Smart', 'Pro'],
+        'variants': ['Smart', 'Pro V1', 'Pro V2'],
         'name': 'Fox ESS H3 {variant} Hybrid Inverter Battery 1 Plus 2',
         'table_id': 'Fox ESS H3 {variant} Hybrid Inverter',
-        'selection': 'primary',
-        'virtual_meter': 'Battery 1 Plus 2',
+        'selection': {
+            'Smart': 'primary',
+            'Pro V1': 'secondary',
+            'Pro V2': 'secondary',
+        },
+        'virtual_meter': {
+            'Smart': 'Battery 1 Plus 2',
+        },
         'fixed_location': 'Battery',
         'register_type': 'HoldingRegister',
         'values': [
@@ -1000,7 +1059,7 @@ specs = [
                 'start_address': 39605,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Total Charge Energy [0.1 kWh]',
@@ -1008,7 +1067,7 @@ specs = [
                 'start_address': 39605,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'Today Charge Energy [0.01 kWh]',  # this is the combined charge energy of both batteries, only show if battery 1 is offline
@@ -1016,7 +1075,7 @@ specs = [
                 'start_address': 39607,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Today Charge Energy [0.1 kWh]',  # this is the combined charge energy of both batteries, only show if battery 1 is offline
@@ -1024,7 +1083,7 @@ specs = [
                 'start_address': 39607,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'Total Discharge Energy [0.01 kWh]',
@@ -1032,7 +1091,7 @@ specs = [
                 'start_address': 39609,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Total Discharge Energy [0.1 kWh]',
@@ -1040,16 +1099,23 @@ specs = [
                 'start_address': 39609,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
         ],
     },
+    make_pro_version_detect_spec('Load', 'Load'),
     {
-        'variants': ['Smart', 'Pro'],
+        'variants': ['Smart', 'Pro V1', 'Pro V2'],
         'name': 'Fox ESS H3 {variant} Hybrid Inverter Load',
         'table_id': 'Fox ESS H3 {variant} Hybrid Inverter',
-        'selection': 'primary',
-        'virtual_meter': 'Load',
+        'selection': {
+            'Smart': 'primary',
+            'Pro V1': 'secondary',
+            'Pro V2': 'secondary',
+        },
+        'virtual_meter': {
+            'Smart': 'Load',
+        },
         'fixed_location': 'Load',
         'register_type': 'HoldingRegister',
         'values': [
@@ -1059,7 +1125,7 @@ specs = [
                 'start_address': 39629,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Load Import Total [0.1 kWh]',
@@ -1067,7 +1133,7 @@ specs = [
                 'start_address': 39629,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'Load Power Phase R [W]',
@@ -1095,12 +1161,19 @@ specs = [
             },
         ],
     },
+    make_pro_version_detect_spec('PV', 'PV'),
     {
-        'variants': ['Smart', 'Pro'],
+        'variants': ['Smart', 'Pro V1', 'Pro V2'],
         'name': 'Fox ESS H3 {variant} Hybrid Inverter PV',
         'table_id': 'Fox ESS H3 {variant} Hybrid Inverter',
-        'selection': 'primary',
-        'virtual_meter': 'PV',
+        'selection': {
+            'Smart': 'primary',
+            'Pro V1': 'secondary',
+            'Pro V2': 'secondary',
+        },
+        'virtual_meter': {
+            'Smart': 'PV',
+        },
         'fixed_location': 'PV',
         'register_type': 'HoldingRegister',
         'values': [
@@ -1110,7 +1183,7 @@ specs = [
                 'start_address': 39601,
                 'value_type': 'U32BE',
                 'scale_factor': 0.01,
-                'variants': ['Smart'],
+                'variants': ['Smart', 'Pro V2'],
             },
             {
                 'name': 'Solar Energy Total [0.1 kWh]',
@@ -1118,7 +1191,7 @@ specs = [
                 'start_address': 39601,
                 'value_type': 'U32BE',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1'],
             },
             {
                 'name': 'PV1 Voltage [0.1 V]',
@@ -1182,7 +1255,7 @@ specs = [
                 'start_address': 39078,
                 'value_type': 'U16',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1', 'Pro V2'],
             },
             {
                 'name': 'PV5 Current [0.01 A]',
@@ -1190,7 +1263,7 @@ specs = [
                 'start_address': 39079,
                 'value_type': 'U16',
                 'scale_factor': 0.01,
-                'variants': ['Pro'],
+                'variants': ['Pro V1', 'Pro V2'],
             },
             {
                 'name': 'PV6 Voltage [0.1 V]',
@@ -1198,7 +1271,7 @@ specs = [
                 'start_address': 39080,
                 'value_type': 'U16',
                 'scale_factor': 0.1,
-                'variants': ['Pro'],
+                'variants': ['Pro V1', 'Pro V2'],
             },
             {
                 'name': 'PV6 Current [0.01 A]',
@@ -1206,7 +1279,7 @@ specs = [
                 'start_address': 39081,
                 'value_type': 'U16',
                 'scale_factor': 0.01,
-                'variants': ['Pro'],
+                'variants': ['Pro V1', 'Pro V2'],
             },
             {
                 'name': 'PV Voltage Average [V]',
@@ -1253,14 +1326,14 @@ specs = [
                 'value_id': 'PowerPV5Export',
                 'start_address': 39287,
                 'value_type': 'U32BE',
-                'variants': ['Pro'],
+                'variants': ['Pro V1', 'Pro V2'],
             },
             {
                 'name': 'PV6 Power [W]',
                 'value_id': 'PowerPV6Export',
                 'start_address': 39289,
                 'value_type': 'U32BE',
-                'variants': ['Pro'],
+                'variants': ['Pro V1', 'Pro V2'],
             },
         ],
     },

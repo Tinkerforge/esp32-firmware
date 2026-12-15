@@ -34,6 +34,55 @@
 
 #include "gcc_warnings.h"
 
+// Pro V1 and Pro V2 read the same registers, just with different scale factors
+namespace FoxESSH3ProHybridInverterBattery1Address = FoxESSH3ProV1HybridInverterBattery1Address;
+namespace FoxESSH3ProHybridInverterBattery2Address = FoxESSH3ProV1HybridInverterBattery2Address;
+namespace FoxESSH3ProHybridInverterBattery1Plus2Address = FoxESSH3ProV1HybridInverterBattery1Plus2Address;
+
+struct FoxESSH3ProVersionTables {
+    const MeterModbusTCP::TableSpec *detect;
+    const MeterModbusTCP::TableSpec *v1;
+    const MeterModbusTCP::TableSpec *v2;
+};
+
+static const FoxESSH3ProVersionTables fox_ess_h3_pro_version_tables[] = {
+    {
+        &fox_ess_h3_pro_hybrid_inverter_version_detect_table,
+        &fox_ess_h3_pro_v1_hybrid_inverter_table,
+        &fox_ess_h3_pro_v2_hybrid_inverter_table,
+    },
+    {
+        &fox_ess_h3_pro_hybrid_inverter_grid_version_detect_table,
+        &fox_ess_h3_pro_v1_hybrid_inverter_grid_table,
+        &fox_ess_h3_pro_v2_hybrid_inverter_grid_table,
+    },
+    {
+        &fox_ess_h3_pro_hybrid_inverter_battery_1_version_detect_table,
+        &fox_ess_h3_pro_v1_hybrid_inverter_battery_1_table,
+        &fox_ess_h3_pro_v2_hybrid_inverter_battery_1_table,
+    },
+    {
+        &fox_ess_h3_pro_hybrid_inverter_battery_2_version_detect_table,
+        &fox_ess_h3_pro_v1_hybrid_inverter_battery_2_table,
+        &fox_ess_h3_pro_v2_hybrid_inverter_battery_2_table,
+    },
+    {
+        &fox_ess_h3_pro_hybrid_inverter_battery_1_plus_2_version_detect_table,
+        &fox_ess_h3_pro_v1_hybrid_inverter_battery_1_plus_2_table,
+        &fox_ess_h3_pro_v2_hybrid_inverter_battery_1_plus_2_table,
+    },
+    {
+        &fox_ess_h3_pro_hybrid_inverter_load_version_detect_table,
+        &fox_ess_h3_pro_v1_hybrid_inverter_load_table,
+        &fox_ess_h3_pro_v2_hybrid_inverter_load_table,
+    },
+    {
+        &fox_ess_h3_pro_hybrid_inverter_pv_version_detect_table,
+        &fox_ess_h3_pro_v1_hybrid_inverter_pv_table,
+        &fox_ess_h3_pro_v2_hybrid_inverter_pv_table,
+    },
+};
+
 #define NUMBER_TO_ADDRESS(number) ((number) - 1u)
 
 #define MODBUS_VALUE_TYPE_TO_REGISTER_COUNT(x) (static_cast<uint8_t>(x) & 0x07)
@@ -954,6 +1003,32 @@ bool MeterModbusTCP::parse()
         }
 
         return false;
+    }
+
+    if (is_any_fox_ess_h3_pro_hybrid_inverter_meter()) {
+        for (size_t i = 0; i < ARRAY_SIZE(fox_ess_h3_pro_version_tables); ++i) {
+            const FoxESSH3ProVersionTables *version_tables = &fox_ess_h3_pro_version_tables[i];
+
+            if (table != version_tables->detect) {
+                continue;
+            }
+
+            // all version detect tables are generated from the same template, the manager version address is the same for all of them
+            if (spec->start_address == FoxESSH3ProHybridInverterVersionDetectAddress::ManagerVersion) {
+                logger.printfln_meter("Fox ESS H3 Pro hybrid inverter with manager version %X.%02X detected", c16.u >> 8, c16.u & 0xFF);
+
+                if (c16.u <= 0x0122) {
+                    table = version_tables->v1;
+                }
+                else {
+                    table = version_tables->v2;
+                }
+
+                meters.declare_value_ids(slot, table->ids, table->ids_length);
+            }
+
+            return false;
+        }
     }
 
     if (table == &phoenix_contact_empro_detect_table) {
