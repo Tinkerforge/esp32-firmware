@@ -39,8 +39,6 @@ import { NavbarItem } from "../../ts/components/navbar_item";
 import { BatteryPriority } from "./generated/battery_priority.enum";
 import { StatusSection } from "../../ts/components/status_section";
 import { CheckCircle, Circle, Sun } from "react-feather";
-import { get_allowed_charge_modes } from "modules/charge_manager/main";
-import { ConfigChargeMode } from "modules/cm_networking/generated/config_charge_mode.enum";
 import { register_status_provider, ModuleStatus } from "../../ts/status_registry";
 
 const METER_SLOT_BATTERY_NO_BATTERY = 255;

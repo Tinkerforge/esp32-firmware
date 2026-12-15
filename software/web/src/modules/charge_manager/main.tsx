@@ -80,35 +80,6 @@ export function ChargeManagerChargersNavbar() {
     return <NavbarItem name="charge_manager_chargers" module="charge_manager" title={__("charge_manager.navbar.charge_manager_chargers")} symbol={<Server {...{style: "transform: rotate(180deg);"} as any} />} />;
 }
 
-export function get_allowed_charge_modes(params: {with_default: boolean, pv_enabled_override?: boolean, add_pv_if_disabled?: boolean}) {
-    const pv_enabled = params.pv_enabled_override !== undefined ? params.pv_enabled_override : API.get('power_manager/config').excess_charging_enable;
-    const eco_enabled = API.get_unchecked('eco/config')?.enable ?? false;
-
-    /*
-        PV Eco  Buttons
-        0   0   PV, Min+PV
-        0   1   Eco, Min+Eco
-        1   0   PV, Min+PV
-        1   1   PV, Eco+PV
-    */
-
-    let allowed_modes: ConfigChargeMode[] = [ConfigChargeMode.Off];
-    if (!pv_enabled && !eco_enabled && params.add_pv_if_disabled)
-        allowed_modes.push(ConfigChargeMode.PV, ConfigChargeMode.MinPV);
-    else if (!pv_enabled && eco_enabled)
-        allowed_modes.push(ConfigChargeMode.Eco, ConfigChargeMode.EcoMin);
-    else if (pv_enabled && !eco_enabled)
-        allowed_modes.push(ConfigChargeMode.PV, ConfigChargeMode.MinPV);
-    else if (pv_enabled && eco_enabled)
-        allowed_modes.push(ConfigChargeMode.PV, ConfigChargeMode.EcoPV);
-
-    allowed_modes.push(ConfigChargeMode.Fast);
-    if (params.with_default)
-        allowed_modes.push(ConfigChargeMode.Default);
-
-    return allowed_modes;
-}
-
 type AuthInfo = ChargeAuth & {seen_at_str: string, charger_name: string}
 
 export const auth_info = computed<AuthInfo[]>(() => {

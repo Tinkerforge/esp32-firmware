@@ -161,34 +161,7 @@ let x = {
 
             "charge_mode_switch": "Switch charge mode",
             "charge_mode": "Charge mode",
-            "charge_mode_switch_action_text": /*FFN*/(mode: number, default_mode: number) => {
-                const modes = ["Fast", "Disabled", "PV-Excess", "Min + PV"];
-
-                let ret = <></>;
-                switch (mode) {
-                    case 0:
-                        ret = <><b>Fast</b></>
-                        break;
-
-                    case 1:
-                        ret = <><b>Disabled</b></>
-                        break;
-
-                    case 2:
-                        ret = <><b>PV-Excess</b></>
-                        break;
-
-                    case 3:
-                        ret = <><b>Min + PV</b></>
-                        break;
-
-                    default:
-                        ret = <><b>Default mode ({modes[default_mode]})</b></>
-                        break;
-                }
-                return <>switch charge mode to {ret}.</>
-            }/*NF*/
-
+            "charge_mode_switch_action_text": /*FFN*/(mode: string) => <>switch charge mode to <b>{mode}</b>.</>/*NF*/
         },
         "script": {
             "charge_state": /*SFN*/(s: CASState) => {

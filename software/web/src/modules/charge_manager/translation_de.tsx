@@ -161,10 +161,7 @@ let x = {
 
             "charge_mode_switch": "Wechsle Lademodus",
             "charge_mode": "Lademodus",
-            "charge_mode_switch_action_text": /*FFN*/(mode: number, default_mode: number) => {
-                let mode_str = __("cm_networking.status.mode_by_index")(mode, default_mode);
-                return <>wechsle Lademodus auf <b>{mode_str}</b>.</>
-            }/*NF*/
+            "charge_mode_switch_action_text": /*FFN*/(mode: string) => <>wechsle Lademodus auf <b>{mode}</b>.</>/*NF*/
         },
         "script": {
             "charge_state": /*SFN*/(s: CASState) => {

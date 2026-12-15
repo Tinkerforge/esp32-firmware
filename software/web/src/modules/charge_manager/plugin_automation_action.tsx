@@ -27,7 +27,7 @@ import { InputFloat } from "../../ts/components/input_float";
 import { FormRow } from "../../ts/components/form_row";
 import * as API from "../../ts/api"
 import { InputSelect } from "ts/components/input_select";
-import { get_allowed_charge_modes } from "./main";
+import { ConfigChargeMode } from "modules/cm_networking/generated/config_charge_mode.enum";
 
 //#region SetManagerCurrent
 export type SetManagerCurrentAutomationAction = [
@@ -71,25 +71,24 @@ function new_set_manager_current_config(): AutomationAction {
 export type PMChargeModeSwitchAutomationAction = [
     AutomationActionID.PMChargeModeSwitch,
     {
-        mode: number;
+        mode: ConfigChargeMode;
     },
 ];
 
 function get_pm_charge_mode_switch_table_children(action: PMChargeModeSwitchAutomationAction) {
-    return __("charge_manager.automation.charge_mode_switch_action_text")(action[1].mode, API.get("power_manager/config").default_mode);
+    return __("charge_manager.automation.charge_mode_switch_action_text")(__("cm_networking.status.mode_by_index")(action[1].mode));
 }
 
 function get_pm_charge_mode_switch_edit_children(action: PMChargeModeSwitchAutomationAction, on_action: (action: AutomationAction) => void) {
-    const default_mode = API.get("power_manager/config").default_mode;
-    const allowed_modes = get_allowed_charge_modes({with_default: true});
-    const modes = allowed_modes.map(i => [i.toString(), __("cm_networking.status.mode_by_index")(i, default_mode)] as [string, string]);
-
+    const allowed_modes = API.get("charge_manager/supported_charge_modes");
+    const modes = allowed_modes.map(i => [i.toString(), __("cm_networking.status.mode_by_index")(i)] as [string, string]);
 
     return [
         <FormRow label={__("charge_manager.automation.charge_mode")}>
             <InputSelect
                 items={modes}
                 value={action[1].mode.toString()}
+                placeholder={__("cm_networking.status.mode_by_index")(action[1].mode)}
                 onValue={(v) => {
                     on_action(util.get_updated_union(action, {mode: parseInt(v)}));
                 }} />
@@ -101,7 +100,7 @@ function new_pm_charge_mode_switch_config(): AutomationAction {
     return [
         AutomationActionID.PMChargeModeSwitch,
         {
-            mode: 4,
+            mode: ConfigChargeMode.Off,
         },
     ];
 }
