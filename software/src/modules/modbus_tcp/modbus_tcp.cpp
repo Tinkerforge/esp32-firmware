@@ -44,7 +44,8 @@
 // 3 - Add phase switch, EVSE LED color, EVSE GPIOs, NFC tag injection
 // 4 - Add button state
 // 5 - Add beta version number
-#define MODBUS_TABLE_VERSION 5
+// 6 - Add all energy meters
+#define MODBUS_TABLE_VERSION 6
 
 struct WarpInputRegisterCtx {
         Option<float> energy_abs = {};

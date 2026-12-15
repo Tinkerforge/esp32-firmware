@@ -42,7 +42,7 @@ let x = {
                         <td>Register table version</td>
                         <td>uint32</td>
                         <td>---</td>
-                        <td>Current version: 5</td>
+                        <td>Current version: 6</td>
                     </tr>
                     <tr>
                         <td>2</td>
