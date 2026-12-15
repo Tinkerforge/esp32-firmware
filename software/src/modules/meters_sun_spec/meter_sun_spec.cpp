@@ -126,7 +126,7 @@ void MeterSunSpec::setup(Config *ephemeral_config)
             read_allowed = false;
 
             if (deadline_elapsed(last_update + UPDATE_TIMEOUT)) {
-                logger.printfln("Last update occurred too long ago, reconnecting to %s:%u", host.c_str(), port);
+                logger.printfln_meter("Last update occurred too long ago, reconnecting to %s:%u", host.c_str(), port);
                 force_reconnect();
                 return;
             }
