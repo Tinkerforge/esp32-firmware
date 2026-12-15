@@ -9,7 +9,7 @@ import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
-from software.src.modules.charge_tracker.tests._common import make_standalone_charger, unplug_test_vehicle
+from software.src.modules.charge_tracker.tests._common import make_standalone_charger, stop_charge_manager, unplug_test_vehicle
 from software.src.modules.charge_manager.generated.cm_phase_rotation_enum import CMPhaseRotation
 
 RESTORE_TIMEOUT_S = 60
@@ -77,12 +77,6 @@ def _check_resumed(tc: TestContext, before: dict, tracked_charges: int) -> None:
     tc.assert_eq(tracked_charges, _tracked_charges(tc))
 
 
-def _stop_charge_manager(tc: TestContext) -> None:
-    # Shrinking the charger list while the manager is running crashes the firmware, so stop the manager first.
-    tc.api("charge_manager/config_update", {**tc.api("charge_manager/config"), "enable_charge_manager": False})
-    tc.reboot()
-
-
 def _start_local_charge(tc: TestContext, cleanup: ExitStack) -> dict:
     tc.set_test_timeout(300)
     tc.require_modules("evse_common", "charge_tracker")
@@ -135,7 +129,7 @@ def _start_centrally_managed_charge(tc: TestContext, cleanup: ExitStack) -> dict
         "maximum_available_current": 32000,
         "chargers": [{"host": "127.0.0.1", "name": "local", "rot": CMPhaseRotation.UNKNOWN, "uid": 0}],
     })
-    cleanup.callback(_stop_charge_manager, tc)
+    cleanup.callback(stop_charge_manager, tc)
     tc.override_config(cleanup, "evse/management_enabled", {"enabled": True})
 
     tc.reboot()

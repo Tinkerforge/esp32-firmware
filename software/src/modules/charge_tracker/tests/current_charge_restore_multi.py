@@ -5,91 +5,24 @@
 The second charger is simulated with the charger emulator of the charge_manager module.
 """
 
-import ipaddress
 import socket
-import struct
-import threading
 import time
-from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack
 
 import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
-from software.src.modules.charge_manager.box_emu import Charger
-from software.src.modules.charge_tracker.tests._common import unplug_test_vehicle
+from software.src.modules.charge_tracker.tests._common import (
+    CHARGER_STATE_CHARGING,
+    CHARGER_STATE_WAITING_FOR_RELEASE,
+    SimulatedCharger,
+    override_charge_manager_config,
+    unplug_test_vehicle,
+)
 from software.src.modules.charge_manager.generated.cm_phase_rotation_enum import CMPhaseRotation
 
-CHARGER_STATE_NOT_PLUGGED_IN = 0
-CHARGER_STATE_WAITING_FOR_RELEASE = 1
-CHARGER_STATE_CHARGING = 3
-
 CHARGE_KEYS = ("user_id", "meter_start", "timestamp_minutes", "evse_uptime_start", "charger_name")
-
-SIMULATED_REBOOT_DURATION_S = 10
-
-
-class SimulatedCharger:
-    def __init__(self, listen_addr: str):
-        uid = struct.unpack(">I", ipaddress.ip_address(listen_addr).packed)[0]
-        self._charger = Charger(uid=uid, listen_addr=listen_addr, auto_mode=True, supported_current=32000, energy_abs=100.0)
-        self._lock = threading.Lock()
-        self._vehicle_charging = False
-        self._offline = False
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
-
-    def _run(self):
-        last_send = 0.0
-        while not self._stop.is_set():
-            with self._lock:
-                if not self._offline:
-                    received = self._charger.recv()
-                    if received or time.monotonic() - last_send > 1:
-                        self._charger.tick()
-                        # The vehicle starts to draw current as soon as the charger allows it.
-                        if self._vehicle_charging and self._charger.charger_state == 2:
-                            self._charger.charger_state = CHARGER_STATE_CHARGING
-                        self._charger.send()
-                        last_send = time.monotonic()
-            time.sleep(0.01)
-
-    @property
-    def charger_state(self) -> int:
-        with self._lock:
-            return self._charger.charger_state
-
-    def plug_in(self):
-        with self._lock:
-            self._vehicle_charging = True
-            self._charger.charger_state = CHARGER_STATE_WAITING_FOR_RELEASE
-
-    def plug_out(self):
-        with self._lock:
-            self._vehicle_charging = False
-            self._charger.charger_state = CHARGER_STATE_NOT_PLUGGED_IN
-            self._charger.iec61851_state = 0
-
-    @contextmanager
-    def reboot(self) -> Iterator[None]:
-        # The ESP of a managed charger reboots: No packets are sent and the sequence number restarts. The EVSE uptime keeps counting.
-        with self._lock:
-            self._offline = True
-        try:
-            time.sleep(SIMULATED_REBOOT_DURATION_S)
-            yield
-        finally:
-            with self._lock:
-                self._charger.next_seq_num = 0
-                self._offline = False
-
-    def stop(self):
-        self._stop.set()
-        self._thread.join()
-        self._charger._sock.close()
-
 
 def _local_address_towards(host: str) -> str:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -107,7 +40,7 @@ def _wait_for_simulated_state(tc: TestContext, sim: SimulatedCharger, charger_st
 
 def _reboot_simulated_charger(tc: TestContext, sim: SimulatedCharger) -> None:
     def last_update() -> int:
-        return tc.api("charge_manager/state", timeout=3)["chargers"][0]["lu"]
+        return tc.api("charge_manager/state", timeout=3)["chargers"][1]["lu"]
 
     with sim.reboot():
         offline_last_update = last_update()
@@ -132,22 +65,6 @@ def _plug_out_simulated(tc: TestContext, sim: SimulatedCharger, user_id: int) ->
         tc.assert_eq(user_id, charge["user_id"])
 
     tc.wait_for(check, timeout=30, poll_delay=1)
-
-
-def _stop_charge_manager(tc: TestContext) -> None:
-    # Shrinking the charger list while the manager is running crashes the firmware, so stop the manager first.
-    tc.api("charge_manager/config_update", {**tc.api("charge_manager/config"), "enable_charge_manager": False})
-    tc.reboot()
-
-
-def _override_charge_manager_config(tc: TestContext, cleanup: ExitStack, changes: dict) -> None:
-    # A running manager assigns the UIDs of its current chargers to the entries at the same index of a changed charger list.
-    original = tc.api("charge_manager/config")
-    cleanup.callback(tc.api, "charge_manager/config_update", original)
-    cleanup.callback(_stop_charge_manager, tc)
-
-    _stop_charge_manager(tc)
-    tc.api("charge_manager/config_update", {**original, **changes})
 
 
 def _snapshot(tc: TestContext) -> dict:
@@ -212,15 +129,14 @@ def test_local_and_simulated_charger(tc: TestContext):
         tc.override_config(cleanup, "evse/user_enabled", {"enabled": False})
         tc.override_config(cleanup, "evse/auto_start_charging", {"auto_start_charging": True})
 
-        # The simulated charger comes first to make sure the local charger is not tracked as charger 0 only.
-        _override_charge_manager_config(tc, cleanup, {
+        override_charge_manager_config(tc, cleanup, {
             "enable_charge_manager": True,
             "enable_central_management": True,
             "default_available_current": 32000,
             "maximum_available_current": 32000,
             "chargers": [
-                {"host": sim_address, "name": "simulated", "rot": CMPhaseRotation.UNKNOWN, "uid": 0},
                 {"host": "127.0.0.1", "name": "local", "rot": CMPhaseRotation.UNKNOWN, "uid": 0},
+                {"host": sim_address, "name": "simulated", "rot": CMPhaseRotation.UNKNOWN, "uid": 0},
             ],
         })
         tc.override_config(cleanup, "evse/management_enabled", {"enabled": True})
@@ -244,7 +160,7 @@ def test_local_and_simulated_charger(tc: TestContext):
         _wait_for_simulated_state(tc, sim, CHARGER_STATE_CHARGING)
 
         tc.wait_for(lambda: tc.assert_eq(user_ids, _snapshot(tc)["auth_users"]), timeout=30, poll_delay=1)
-        tc.wait_for(lambda: tc.assert_eq(user_ids[1], tc.api("charge_tracker/current_charge")["user_id"]), timeout=30, poll_delay=1)
+        tc.wait_for(lambda: tc.assert_eq(user_ids[0], tc.api("charge_tracker/current_charge")["user_id"]), timeout=30, poll_delay=1)
 
         before = _snapshot(tc)
 
@@ -268,7 +184,7 @@ def test_local_and_simulated_charger(tc: TestContext):
         tc.api("charge_manager/available_current_update", {"current": 32000})
         _check_after_reboot(tc, sim, before, CHARGER_STATE_CHARGING, "resumed after pause")
 
-        _plug_out_simulated(tc, sim, user_ids[0])
+        _plug_out_simulated(tc, sim, user_ids[1])
 
 
 if __name__ == "__main__":
