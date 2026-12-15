@@ -1419,6 +1419,7 @@ def main(stage3, scanner, result):
         dprint("post bricklet tests")
 
         if generation >= 4:
+            dprint("Updating iso15118 modem firmware; takes ~ 30 s...")
             update_iso15118_modem_firmware()
             dprint("post iso15118 modem firmware")
 
