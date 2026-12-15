@@ -74,7 +74,7 @@ private:
     Config *state;
     Config *errors;
 
-    char print_prefix[9 + 1]; // strlen("Meter XY: ") == 9
+    char print_prefix[10 + 1]; // strlen("Meter XY: ") == 10
     char trace_prefix[5 + 1]; // strlen("mXYr ") == 5
 
     bool read_allowed = false;
