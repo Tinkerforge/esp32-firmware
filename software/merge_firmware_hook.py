@@ -26,6 +26,10 @@ firmware_basename = metadata['firmware_basename']
 split_esptool_ota = metadata['split_esptool_ota']
 secure_boot = metadata['secure_boot']
 
+# no use of caching those as the embedded build timestamp changes on each build
+env.NoCache(f'$BUILD_DIR{os.sep}${{PROGNAME}}.elf',
+            f'$BUILD_DIR{os.sep}${{PROGNAME}}.bin')
+
 
 def symlink(src, dst):
     try:
