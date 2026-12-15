@@ -484,16 +484,18 @@ static void update_charge_tracking(
                                                       Config::ConfVariant(),
                                                       is_local_charger ? nullptr : uid_str);
 
+            if (started) {
 #if MODULE_USERS_AVAILABLE() && MODULE_EVSE_COMMON_AVAILABLE()
             // Allows Users::setup to restore the current charge after a reboot.
-            if (started && is_local_charger)
-                users.remember_charge_start(target.authenticated_user_id, v1->evse_uptime, charge_start, v1->energy_abs);
+                if (is_local_charger)
+                    users.remember_charge_start(target.authenticated_user_id, v1->evse_uptime, charge_start, v1->energy_abs);
 #else
-            (void)started;
+                (void)started;
 #endif
 
-            set_currently_charging(true, charger_idx, cache);
-            target.charge_start_tracked = now;
+                set_currently_charging(true, charger_idx, cache);
+                target.charge_start_tracked = now;
+            }
         }
     } else { // If a start was tracked but either the vehicle or the authorization is missing, track a stop.
         if (start_tracked) {
