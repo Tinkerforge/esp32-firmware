@@ -1096,7 +1096,6 @@ def _reset_before_suite(tc: TestContext, suite: TestSuiteInfo) -> bool:
     try:
         reset_method = tc.factory_reset(skip_health_check=True)
 
-        reboot_start = time.monotonic()
         if reset_method == 'usb' and tc.get_testbox().is_secure_boot_enabled():
             # USB factory reset destroyed the SBv2 cache. Wait for it to regenerate.
             tc.wait_for_reboot(pre_reboot_delay=10, bootup_timeout=60)
