@@ -1114,47 +1114,72 @@ def flash_firmware(firmware_path, ssid, do_factory_reset=True):
     if do_factory_reset:
         factory_reset(ssid)
 
+
 def detect_meter(stage3, expected_variant):
     meter_type, c = stage3.detect_meter()
 
-    if meter_type == 'unknown':
-        stage3.beep_notify()
-        while (i := my_input(
-            f'Meter detection inconclusive ({c=}). Press [p] if there is a meter, [s] otherwise.'
-        )) not in ('p', 's'):
-            pass
-        meter_type = {'p': 'meter', 's': 'no_meter'}
+    if meter_type == 'meter' and expected_variant == 'P':
+        print(f"Meter detected ({c=})")
+        return
 
-    match meter_type:
-        case 'meter':
-            if expected_variant != 'P':
-                fatal_error(f'Detected meter ({c=}), but QR code indicates this is not a Pro!')
-            print(f"Meter detected ({c=})")
-        case 'no_meter':
-            if expected_variant == 'P':
-                fatal_error(f'Detected no meter ({c=}), but QR code indicates this is a Pro!')
-            print(f"No meter detected ({c=})")
+    if meter_type == 'no_meter' and expected_variant != 'P':
+        print(f"No meter detected ({c=})")
+        return
+
+    stage3.beep_notify()
+
+    msg = {
+        'meter': f'Detected meter ({c=}), but QR code indicates this is not a Pro!',
+        'no_meter': f'Detected no meter ({c=}), but QR code indicates this is a Pro!',
+        'unknown': f'Meter detection inconclusive ({c=}).'
+    }[meter_type]
+
+    print(msg)
+
+    while (i := my_input(
+        f'Press [p] if there is a meter, [s] otherwise.'
+    ).lower()) not in ('p', 's'):
+        pass
+
+    if i == 'p' and i != expected_variant.lower():
+        fatal_error(msg)
+
+    if i == 's' and expected_variant not in ['S', 'B']:
+        fatal_error(msg)
+
 
 def detect_front_plate(stage3, expected_material):
     front_plate_type, c = stage3.detect_front_plate_type()
 
-    if front_plate_type == 'unknown':
-        stage3.beep_notify()
-        while (i := my_input(
-            f'Front plate detection inconclusive ({c=}). Press [p] if the front plate is power-coated, [s] if it is stainless steel.'
-        )) not in ('p', 's'):
-            pass
-        front_plate_type = {'p': 'powder', 's': 'stainless'}
+    if front_plate_type == 'powder' and expected_material == 'PC':
+        print(f"Power coated front plate detected ({c=})")
+        return
 
-    match front_plate_type:
-        case 'powder':
-            if expected_material != 'PC':
-                fatal_error(f'Detected power coated front plate ({c=}), but QR code indicates it should be stainless steel!')
-            print(f"Power coated front plate detected ({c=})")
-        case 'stainless':
-            if expected_material != 'SS':
-                fatal_error(f'Detected stainless steel front plate ({c=}), but QR code indicates it should be power coated!')
-            print(f"Stainless steel front plate detected ({c=})")
+    if front_plate_type == 'stainless' and expected_material != 'PC':
+        print(f"stainless steel front plate detected ({c=})")
+        return
+
+    stage3.beep_notify()
+
+    msg = {
+        'powder': f'Detected power coated front plate ({c=}), but QR code indicates it should be stainless steel!',
+        'stainless': f'Detected stainless steel front plate ({c=}), but QR code indicates it should be power coated!',
+        'unknown': f'Front plate detection inconclusive ({c=}).'
+    }[front_plate_type]
+
+    print(msg)
+
+    while (i := my_input(
+        f'Press [p] if the front plate is power-coated, [s] if it is stainless steel.'
+    ).lower()) not in ('p', 's'):
+        pass
+
+    if i == 'p' and expected_material != 'PC':
+        fatal_error(msg)
+
+    if i == 's' and expected_material != 'SS':
+        fatal_error(msg)
+
 
 def main(stage3, scanner, result):
     global host

@@ -486,10 +486,10 @@ class Stage3:
         time.sleep(0.4)
         c = self.try_action('20A', lambda device: device.get_color()).c
 
-        if 1100 <= c <= 1500:
+        if 700 <= c <= 3000:
             return 'stainless', c
 
-        if 200 <= c <= 600:
+        if 200 <= c <= 400:
             return 'powder', c
 
         return 'unknown', c
@@ -500,10 +500,10 @@ class Stage3:
         time.sleep(0.4)
         c = self.try_action('20B', lambda device: device.get_color()).c
 
-        if 1450 <= c <= 1600:
+        if 1200 <= c <= 1800:
             return 'meter', c
 
-        if 200 <= c <= 500:
+        if 360 <= c <= 440:
             return 'no_meter', c
 
         return 'unknown', c
