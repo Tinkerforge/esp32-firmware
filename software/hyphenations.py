@@ -1698,6 +1698,9 @@ de_hyph = [
     "an-ge-for-der-te",
     "nied-rigs-ten",
     "An-ge-for-der-tes",
+    "Ab-ste-cken",
+    "in-ter-pre-tie-ren",
+    "Zäh-ler-wer-ten"
 ]
 
 en_hyph = [
@@ -2286,6 +2289,11 @@ en_hyph = [
     "datasheet",
     "Lim-i-ta-tion",
     "Re-quest-ed",
+    "au-to-charge",
+    "Stan-dard-mä-ßig",
+    "un-ter-nimmt",
+    "Ent-hal-te-ne",
+    "über-prüft",
 ]
 
 hyphenations = [(x.replace("-", ""), x.replace("-", "\u00AD")) for x in de_hyph + en_hyph]
@@ -2372,4 +2380,7 @@ allowed_missing = set([
     "secret_nonce",
     "secret_salt",
     "control_update",
+    "un-plugged",
+    "Ver-i-fy-ing",
+    "pa-ram-e-ters",
 ])
