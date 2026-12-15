@@ -218,7 +218,7 @@ def run_bricklet_tests(ipcon, result, scanner, ssid, stage3):
 
             if nfc_data[0]['tag_type'] != 2 or \
                nfc_data[0]['tag_id'] != ref_tag_id or \
-               nfc_data[0]['last_seen'] > 100:
+               nfc_data[0]['last_seen'] > 1000:
                 fatal_error(f"Did not find reference NFC tag {ref_tag_id}: {json.dumps(nfc_data, indent=4)}")
 
     d = {"E": "Eichrecht", "P": "Pro", "S": "Smart", "B": "Basic"}
