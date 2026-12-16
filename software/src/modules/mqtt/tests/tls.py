@@ -19,8 +19,6 @@ from software.src.modules.mqtt.tests._common import *
 PREFIX = "tls_test"
 CERT_ID = 4
 
-original_mqtt_config: dict | None = None
-original_automation_config: dict | None = None
 tls_broker: "TestMQTTBroker | None" = None
 plain_broker: "TestMQTTBroker | None" = None
 tls_helper: "MqttHelper | None" = None
@@ -81,8 +79,6 @@ def get_tls_helper() -> MqttHelper:
 
 def suite_setup(tc: TestContext) -> None:
     global \
-        original_mqtt_config, \
-        original_automation_config, \
         tls_broker, \
         plain_broker, \
         tls_helper, \
@@ -96,8 +92,6 @@ def suite_setup(tc: TestContext) -> None:
     logging.getLogger("amqtt").setLevel(logging.WARNING)
 
     tc.require_modules('mqtt', 'automation', 'certs')
-    original_mqtt_config = tc.api("mqtt/config")
-    original_automation_config = tc.api("automation/config")
 
     broker_host = tc.get_local_ip()
 
@@ -251,24 +245,6 @@ def suite_teardown(tc: TestContext) -> None:
     if tls_helper:
         tls_helper.disconnect()
         tls_helper = None
-
-    # Restore original configs
-    for _ in range(5):
-        try:
-            if original_automation_config is not None:
-                tc.api("automation/config_update", {"tasks": original_automation_config.get("tasks", [])})
-            break
-        except (TimeoutError, OSError):
-            time.sleep(2)
-
-    for _ in range(5):
-        try:
-            if original_mqtt_config is not None:
-                restore = dict(original_mqtt_config)
-                tc.api("mqtt/config_update", restore)
-            break
-        except (TimeoutError, OSError):
-            time.sleep(2)
 
     # Remove the uploaded cert from the device
     for _ in range(5):

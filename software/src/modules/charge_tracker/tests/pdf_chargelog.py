@@ -5,17 +5,16 @@ from pathlib import Path
 import re
 import typing
 import itertools
-from datetime import datetime, timedelta
+from datetime import datetime
 import struct
 import io
 import csv
 import json
 import math
 import time
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
-from pikepdf import Pdf
 import pikepdf
 
 from tinkerforge.ip_connection import base58encode
@@ -281,7 +280,7 @@ def generate_test_data(tc: TestContext):
         charger_names += f'warp-{uid_str}'.encode('utf-8').ljust(32, b'\0')
         print(uid_num, f'warp-{uid_str}');
 
-    tc.upload_file(f"/charge_manager/all_charger_names", charger_names.ljust(256*36, b'\0'))
+    tc.upload_file("/charge_manager/all_charger_names", charger_names.ljust(256*36, b'\0'))
 
 # ---------------------------------------------------------------------------
 # Tests for the current PDF layout
@@ -602,16 +601,6 @@ def parse_pdf_v2(tc: TestContext, data: bytes, show_cost: bool) -> ParsedPDF:
 
 # --- Device helpers ---
 
-def wait_for_device(tc: TestContext):
-    def ping():
-        try:
-            tc.api('info/version', timeout=1)
-        except (URLError, OSError, HTTPError) as e:
-            raise AssertionError(str(e))
-
-    tc.wait_for(ping, timeout=30, poll_delay=1)
-
-
 def delete_path(tc: TestContext, path: str):
     try:
         tc.http_request('DELETE', f"/debug/fs{path}")
@@ -839,16 +828,6 @@ def verify_pages(tc: TestContext, parsed: ParsedPDF, lang: Language):
 def suite_setup(tc: TestContext):
     if not tc.debug_fs_enabled():
         tc.skip("Firmware was built without DEBUG_FS_ENABLE")
-
-    tc.restore_before_suite_teardown('charge_tracker/config')
-
-    try:
-        tc.api('charge_tracker/remove_all_charges', {"do_i_know_what_i_am_doing": True})
-    except (URLError, OSError):
-        pass  # The device reboots.
-
-    time.sleep(5)
-    wait_for_device(tc)
 
 
 def suite_teardown(tc: TestContext):

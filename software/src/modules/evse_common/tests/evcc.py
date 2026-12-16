@@ -50,10 +50,6 @@ evcc: Evcc | None = None
 meter_slot = -1
 has_evse = False
 
-original_meter_config: list | None = None
-original_external_current: int | None = None
-original_phase_auto_switch: bool | None = None
-
 
 # ---- Helpers -----------------------------------------------------------------
 
@@ -104,7 +100,7 @@ def connect_vehicle(tc: TestContext, cp: str, iec_state: int) -> None:
 # ---- Suite -------------------------------------------------------------------
 
 def suite_setup(tc: TestContext) -> None:
-    global evcc, meter_slot, has_evse, original_meter_config, original_external_current, original_phase_auto_switch
+    global evcc, meter_slot, has_evse
 
     if not tc.device_type().is_warp():
         tc.skip("Not a WARP charger")
@@ -122,14 +118,6 @@ def suite_setup(tc: TestContext) -> None:
     meter_slot = tc.find_free_meter_slot()
     if meter_slot < 0:
         tc.skip("No free meter slot")
-
-    original_meter_config = tc.api(f"meters/{meter_slot}/config")
-    original_external_current = tc.api("evse/external_current")["current"]
-    try:
-        original_phase_auto_switch = tc.api("evse/phase_auto_switch")["enabled"]
-    except HTTPError as e:
-        if e.code != 404:
-            raise
 
     tc.api(f"meters/{meter_slot}/config_update", [
         MeterClassID.API,
@@ -214,8 +202,15 @@ def test_reconnect_after_reboot(tc: TestContext) -> None:
 
 
 def test_phase_auto_switch_disabled(tc: TestContext) -> None:
-    if original_phase_auto_switch is None or tc.device_type().is_warp(2):
+    if tc.device_type().is_warp(2):
         tc.skip("No automatic phase switching")
+
+    try:
+        tc.api("evse/phase_auto_switch")
+    except HTTPError as e:
+        if e.code == 404:
+            tc.skip("No automatic phase switching")
+        raise
 
     tc.api("evse/phase_auto_switch_update", {"enabled": True})
     if not tc.api("evse/phase_auto_switch")["enabled"]:
@@ -281,16 +276,6 @@ def suite_teardown(tc: TestContext) -> None:
         else:
             evcc.stop()
         evcc = None
-
-    if original_phase_auto_switch is not None:
-        tc.api("evse/phase_auto_switch_update", {"enabled": original_phase_auto_switch})
-
-    if original_external_current is not None:
-        tc.api("evse/external_current_update", {"current": original_external_current})
-
-    if original_meter_config is not None:
-        tc.api(f"meters/{meter_slot}/config_update", original_meter_config)
-        tc.reboot()
 
 
 if __name__ == "__main__":

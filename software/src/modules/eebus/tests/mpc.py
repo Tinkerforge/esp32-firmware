@@ -8,12 +8,11 @@ from software.test_runner.test_context import run_testsuite, TestContext
 from software.src.modules.eebus.tests._common import *
 from software.src.modules.meters.generated.meter_location_enum import MeterLocation
 
-original_meter_config = None
 meter_slot = 0
 
 
 def suite_setup(tc: TestContext):
-    global original_meter_config, meter_slot
+    global meter_slot
 
     # Look up the charger meter slot from EVSE config
     try:
@@ -22,7 +21,6 @@ def suite_setup(tc: TestContext):
     except Exception:
         tc.skip("evse/meter_config not available; MPC requires EVSE mode")
 
-    original_meter_config = tc.api(f"meters/{meter_slot}/config")
     enable_eebus(tc)
     if "mpc" not in tc.api("eebus/usecases"):
         tc.skip("MPC use case not available on this device")
@@ -93,14 +91,6 @@ def test_no_activation_without_power(tc: TestContext):
         tc.assert_eq(False, mpc["active"])
 
     tc.wait_for(check_mpc_not_activated, timeout=15)
-
-
-def suite_teardown(tc: TestContext):
-    global original_meter_config
-    if original_meter_config is not None:
-        tc.api(f"meters/{meter_slot}/config_update", original_meter_config)
-        original_meter_config = None
-        tc.reboot()
 
 
 if __name__ == "__main__":

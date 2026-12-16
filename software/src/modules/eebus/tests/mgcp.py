@@ -9,15 +9,10 @@ from software.src.modules.eebus.tests._common import *
 from software.src.modules.meters.generated.meter_location_enum import MeterLocation
 
 
-original_meter_config = None
-
-
 def suite_setup(tc: TestContext):
-    global original_meter_config
     enable_eebus(tc)
     if "mgcp" not in tc.api("eebus/usecases"):
         tc.skip("MGCP use case not available on this device")
-    original_meter_config = tc.api("meters/0/config")
 
 
 def test_all_values(tc: TestContext):
@@ -74,14 +69,6 @@ def test_no_activation_without_power(tc: TestContext):
         tc.assert_eq(False, mgcp["active"])
 
     tc.wait_for(check_mgcp_not_activated, timeout=15)
-
-
-def suite_teardown(tc: TestContext):
-    global original_meter_config
-    if original_meter_config is not None:
-        tc.api("meters/0/config_update", original_meter_config)
-        original_meter_config = None
-        tc.reboot()
 
 
 if __name__ == "__main__":

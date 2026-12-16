@@ -7,11 +7,8 @@ triggers another action).
 
 Prerequisites on the device:
     - Energy Manager v2 with relays and SG Ready outputs
-    - If the heating module is controlling SG Ready outputs, it will be
-      temporarily disabled during the test and restored afterward
 """
 
-from contextlib import ExitStack
 import time
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
@@ -300,19 +297,12 @@ def test_08_modify_sg_ready_rule(tc: TestContext):
     wait_for_sg_ready(tc, 0, False)
 
 
-cleanup = ExitStack()
-
-
 def suite_setup(tc: TestContext):
-    prepare_automation(tc, cleanup, 'em_v2', 'temperatures', sg_ready=True)
+    prepare_automation(tc, 'em_v2', 'temperatures')
 
 
 def teardown(tc: TestContext):
     reset_outputs(tc, sg_ready=True)
-
-
-def suite_teardown(tc: TestContext):
-    cleanup.close()
 
 
 if __name__ == "__main__":

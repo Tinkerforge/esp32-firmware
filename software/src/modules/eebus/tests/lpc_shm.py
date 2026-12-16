@@ -23,7 +23,6 @@ from software.src.modules.eebus.generated.loadcontrol_state_enum import Loadcont
 peer: EebusPeer | None = None
 lpc: LpcEnergyGuard | None = None
 other: LpcEnergyGuard | None = None
-removed_peers: list[dict] = []
 
 
 def stop_peer(tc: TestContext):
@@ -39,11 +38,9 @@ def stop_peer(tc: TestContext):
 
 
 def suite_setup(tc: TestContext):
-    global removed_peers
     enable_eebus(tc)
     if "lpc" not in tc.api("eebus/usecases"):
         tc.skip("LPC not available on this device")
-    removed_peers = isolate_eebus_peers(tc)
 
 
 def setup(tc: TestContext):
@@ -66,16 +63,6 @@ def setup(tc: TestContext):
 
 def teardown(tc: TestContext):
     stop_peer(tc)
-
-
-def suite_teardown(tc: TestContext):
-    stop_peer(tc)
-    # Restart the use cases: Tests leave an active limit behind that would otherwise be applied to §14a for its duration.
-    set_eebus_enabled(tc, False)
-    time.sleep(1)
-    set_eebus_enabled(tc, True)
-    time.sleep(2)
-    restore_eebus_peers(tc, removed_peers)
 
 
 def bind_entity1(tc: TestContext):

@@ -5,11 +5,13 @@
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
-from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
 
 
-original_config: dict | None = None
 SLOT_P14A_ENWG = 16
+
+
+def suite_setup(tc: TestContext) -> None:
+    tc.require_modules("p14a_enwg")
 
 
 def make_api_config(
@@ -19,6 +21,8 @@ def make_api_config(
     limit_heating: bool = False,
     heating_max_power: int = 0,
 ) -> dict:
+    from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
+
     return {
         "enable": enable,
         "source": [P14aEnwgSource.API, None],
@@ -33,18 +37,13 @@ def set_control(tc: TestContext, active: bool, limit_w: int) -> None:
     tc.api("p14a_enwg/control_update", {"active": active, "limit_w": limit_w})
 
 
-def suite_setup(tc: TestContext) -> None:
-    global original_config
-    original_config = tc.api("p14a_enwg/config")
-
-
 def test_switch_to_api_source(tc: TestContext) -> None:
     cfg = make_api_config(enable=True)
     tc.api("p14a_enwg/config_update", cfg)
 
     readback = tc.api("p14a_enwg/config")
     tc.assert_true(readback["enable"])
-    tc.assert_eq([P14aEnwgSource.API, None], readback["source"])
+    tc.assert_eq(cfg["source"], readback["source"])
 
 
 def test_disable_module(tc: TestContext) -> None:
@@ -137,6 +136,7 @@ def test_state_limit_zero_when_inactive(tc: TestContext) -> None:
 
 def test_control_ignored_when_source_is_eebus(tc: TestContext) -> None:
     """When source is EEBus, control_update should not affect state."""
+    from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
 
     # Disable eebus if enabled
     eebus_config = tc.api("eebus/config")
@@ -164,8 +164,7 @@ def test_control_ignored_when_source_is_eebus(tc: TestContext) -> None:
 
 def test_slot_default_when_not_active(tc: TestContext) -> None:
     """When p14a is enabled but not active, slot 16 should be 32A."""
-    if not tc.device_type().is_warp([2, 3, 4]):
-        tc.skip("Not available on this device")
+    tc.require_modules("evse_common")
 
     tc.api("p14a_enwg/config_update", make_api_config(enable=True, limit_charger=True))
     set_control(tc, False, 0)
@@ -178,9 +177,8 @@ def test_slot_default_when_not_active(tc: TestContext) -> None:
 
 
 def test_slot_limited_when_active(tc: TestContext) -> None:
-    """When active with limit_charger, slot 16 should reflect computed current    """
-    if not tc.device_type().is_warp([2, 3, 4]):
-        tc.skip("Not available on this device")
+    """When active with limit_charger, slot 16 should reflect the computed current."""
+    tc.require_modules("evse_common")
 
     tc.api("p14a_enwg/config_update", make_api_config(enable=True, limit_charger=True))
     set_control(tc, True, 4200)
@@ -199,8 +197,7 @@ def test_slot_limited_when_active(tc: TestContext) -> None:
 
 def test_slot_unrestricted_without_limit_charger(tc: TestContext) -> None:
     """When active but limit_charger=false, slot 16 should stay at 32A."""
-    if not tc.device_type().is_warp([2, 3, 4]):
-        tc.skip("Not available on this device")
+    tc.require_modules("evse_common")
 
     tc.api(
         "p14a_enwg/config_update", make_api_config(enable=True, limit_charger=False)
@@ -219,8 +216,7 @@ def test_slot_unrestricted_without_limit_charger(tc: TestContext) -> None:
 
 def test_slot_recovers_on_deactivate(tc: TestContext) -> None:
     """After deactivating, slot 16 should return to 32A."""
-    if not tc.device_type().is_warp([2, 3, 4]):
-        tc.skip("Not available on this device")
+    tc.require_modules("evse_common")
 
     tc.api("p14a_enwg/config_update", make_api_config(enable=True, limit_charger=True))
     set_control(tc, True, 4200)
@@ -257,9 +253,8 @@ def test_disabled_ignores_control(tc: TestContext) -> None:
 
 
 def suite_teardown(tc: TestContext) -> None:
+    tc.require_modules("p14a_enwg")
     set_control(tc, False, 0)
-    if original_config is not None:
-        tc.api("p14a_enwg/config_update", original_config)
 
 
 if __name__ == "__main__":

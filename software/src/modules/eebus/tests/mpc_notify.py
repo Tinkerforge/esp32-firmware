@@ -4,9 +4,6 @@
 #
 # A charger meter updates all its values about once per second. The device coalesces them into one notification and
 # sends at most one every 5 seconds (one notification per value and second overloaded the SMA Sunny Home Manager 2.0).
-#
-# The charger meter slot is reconfigured as an API meter (reboot), restored afterwards (reboot).
-# Other trusted EEBUS peers are removed during the suite and restored afterwards.
 
 import time
 
@@ -23,8 +20,6 @@ from software.src.modules.meters.generated.meter_location_enum import MeterLocat
 NOTIFY_INTERVAL_S = 5
 
 peer: EebusPeer | None = None
-removed_peers: list[dict] = []
-original_meter_config = None
 meter_slot = 0
 client: dict | None = None
 server: dict | None = None
@@ -65,7 +60,7 @@ total_power_id: int | None = None
 
 
 def suite_setup(tc: TestContext):
-    global peer, removed_peers, original_meter_config, meter_slot, client, server, total_power_id
+    global peer, meter_slot, client, server, total_power_id
     tc.set_test_timeout(180)
 
     try:
@@ -73,7 +68,6 @@ def suite_setup(tc: TestContext):
     except Exception:
         tc.skip("evse/meter_config not available; MPC requires a charger")
 
-    original_meter_config = tc.api(f"meters/{meter_slot}/config")
     tc.api(f"meters/{meter_slot}/config_update", [MeterClassID.API, {"display_name": "MPC Notify Test Meter", "location": MeterLocation.CHARGER, "excluded": False, "value_ids": METER_VALUE_IDS}])
     tc.reboot()
     enable_eebus(tc)
@@ -84,7 +78,6 @@ def suite_setup(tc: TestContext):
     push_meter(tc, 1000)
     tc.wait_for(lambda: tc.assert_true(tc.api("eebus/usecases")["mpc"]["active"]), timeout=10)
 
-    removed_peers = isolate_eebus_peers(tc)
     peer = start_test_peer(tc, monitoring_appliance_layout())
     peer.discover()
     uc = peer.find_remote_use_case("MonitoredUnit", "monitoringOfPowerConsumption")
@@ -103,10 +96,6 @@ def suite_setup(tc: TestContext):
 
 def suite_teardown(tc: TestContext):
     stop_test_peer(tc, peer)
-    restore_eebus_peers(tc, removed_peers)
-    if original_meter_config is not None:
-        tc.api(f"meters/{meter_slot}/config_update", original_meter_config)
-        tc.reboot()
 
 
 def test_coalesced_and_rate_limited(tc: TestContext):

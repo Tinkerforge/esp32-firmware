@@ -10,9 +10,6 @@ tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
 
 
-original_ntp_config: dict | None = None
-
-
 def time_to_datetime(t: dict) -> datetime.datetime:
     return datetime.datetime(
         year=t["year"],
@@ -30,12 +27,6 @@ def has_ntp(tc: TestContext) -> bool:
         return True
     except HTTPError:
         return False
-
-
-def suite_setup(tc: TestContext) -> None:
-    global original_ntp_config
-    if has_ntp(tc):
-        original_ntp_config = tc.api("ntp/config")
 
 
 # Time consistency
@@ -180,11 +171,6 @@ def test_reject_ancient_time(tc: TestContext) -> None:
 
     diff = abs((after - before).total_seconds())
     tc.assert_le(5.0, diff)
-
-
-def suite_teardown(tc: TestContext) -> None:
-    if original_ntp_config is not None:
-        tc.api("ntp/config_update", original_ntp_config)
 
 
 if __name__ == "__main__":

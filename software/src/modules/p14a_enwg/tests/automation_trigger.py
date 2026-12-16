@@ -5,17 +5,15 @@
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
-from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
 
 
 RULE_TRIGGERED = 0
 RULE_NOT_TRIGGERED = 1
 
-original_p14a_config: dict | None = None
-original_automation_config: dict | None = None
-
 
 def make_api_config(enable: bool = True) -> dict:
+    from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
+
     return {
         "enable": enable,
         "source": [P14aEnwgSource.API, None],
@@ -71,10 +69,7 @@ def wait_fired(tc: TestContext, rule: int, since: int) -> int:
 
 
 def suite_setup(tc: TestContext) -> None:
-    global original_p14a_config, original_automation_config
     tc.require_modules('p14a_enwg', 'automation')
-    original_p14a_config = tc.api("p14a_enwg/config")
-    original_automation_config = tc.api("automation/config")
 
 
 def test_trigger_registered(tc: TestContext) -> None:
@@ -168,14 +163,8 @@ def test_disabled_saving_config_does_not_fire(tc: TestContext) -> None:
 
 
 def suite_teardown(tc: TestContext) -> None:
-    if original_p14a_config == None:
-        return
-
+    tc.require_modules('p14a_enwg', 'automation')
     set_control(tc, False, 0)
-    if original_automation_config is not None:
-        tc.api("automation/config_update", original_automation_config)
-    if original_p14a_config is not None:
-        tc.api("p14a_enwg/config_update", original_p14a_config)
 
 
 if __name__ == "__main__":

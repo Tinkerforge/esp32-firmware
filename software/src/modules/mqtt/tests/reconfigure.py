@@ -16,8 +16,6 @@ from software.src.modules.mqtt.generated.mqtt_connection_state_enum import MqttC
 
 PREFIX = "test"
 
-original_mqtt_config: dict | None = None
-original_automation_config: dict | None = None
 broker: "TestMQTTBroker | None" = None
 mqtt_helper: "MqttHelper | None" = None
 broker_host: str = ""
@@ -51,20 +49,12 @@ def get_helper() -> MqttHelper:
 
 
 def suite_setup(tc: TestContext) -> None:
-    global \
-        original_mqtt_config, \
-        original_automation_config, \
-        broker, \
-        mqtt_helper, \
-        broker_host, \
-        broker_port
+    global broker, mqtt_helper, broker_host, broker_port
 
     # Suppress noisy amqtt logging
     logging.getLogger("amqtt").setLevel(logging.WARNING)
 
     tc.require_modules('mqtt', 'automation')
-    original_mqtt_config = tc.api("mqtt/config")
-    original_automation_config = tc.api("automation/config")
 
     broker_host = tc.get_local_ip()
     broker_port = tc.find_free_port(1883)
@@ -473,26 +463,6 @@ def suite_teardown(tc: TestContext) -> None:
     if mqtt_helper:
         mqtt_helper.disconnect()
         mqtt_helper = None
-
-    # The device may be temporarily unresponsive (e.g. after a wrong-broker
-    # test), so retry the restore calls a few times.
-    for _ in range(5):
-        try:
-            if original_automation_config is not None:
-                tc.api("automation/config_update", {"tasks": original_automation_config.get("tasks", [])})
-            break
-        except (TimeoutError, OSError):
-            time.sleep(2)
-
-    for _ in range(5):
-        try:
-            # Does not restore the original password...
-            if original_mqtt_config is not None:
-                restore = dict(original_mqtt_config)
-                tc.api("mqtt/config_update", restore)
-            break
-        except (TimeoutError, OSError):
-            time.sleep(2)
 
     if broker:
         broker.stop()

@@ -19,10 +19,9 @@ import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
-from software.src.modules.mqtt.tests._common import MqttHelper, ensure_mqtt_connected, wait_mqtt_state
+from software.src.modules.mqtt.tests._common import MqttHelper, ensure_mqtt_connected
 from software.test_runner.docker_container import docker_skip_reason
 from software.src.modules.mqtt_auto_discovery.tests._home_assistant import HomeAssistant, MosquittoBroker, DOCKER_IMAGES
-from software.src.modules.mqtt.generated.mqtt_connection_state_enum import MqttConnectionState
 from software.src.modules.mqtt_auto_discovery.generated.mqtt_auto_discovery_mode_enum import MqttAutoDiscoveryMode
 from software.src.generated.language_enum import Language
 
@@ -51,13 +50,7 @@ broker_host = ""
 broker_port = 0
 meter_slot = -1
 
-original_mqtt_config: dict | None = None
-original_auto_discovery_config: dict | None = None
-original_i18n_config: dict | None = None
-original_charge_manager_config: dict | None = None
-original_meter_config: list | None = None
-original_charge_mode: int | None = None
-reboot_on_restore = False
+has_charge_manager = False
 ha_log_offset = 0
 
 
@@ -101,9 +94,7 @@ def get_helper() -> MqttHelper:
 
 
 def make_mqtt_config(**overrides: object) -> dict:
-    assert original_mqtt_config is not None
-    cfg = dict(original_mqtt_config)
-    cfg.update({
+    return {
         "enable_mqtt": True,
         "broker_host": broker_host,
         "broker_port": broker_port,
@@ -118,9 +109,8 @@ def make_mqtt_config(**overrides: object) -> dict:
         "client_key_id": -1,
         "path": "",
         "read_only": False,
-    })
-    cfg.update(overrides)
-    return cfg
+        **overrides,
+    }
 
 
 def set_auto_discovery(tc: TestContext, mode: int, prefix: str = DISCOVERY_PREFIX) -> None:
@@ -262,9 +252,7 @@ def ensure_discovery_enabled(tc: TestContext) -> None:
 # ---- Suite -------------------------------------------------------------------
 
 def suite_setup(tc: TestContext) -> None:
-    global broker, mqtt_helper, ha, broker_host, broker_port, meter_slot, reboot_on_restore, \
-        original_mqtt_config, original_auto_discovery_config, original_i18n_config, \
-        original_charge_manager_config, original_meter_config, original_charge_mode
+    global broker, mqtt_helper, ha, broker_host, broker_port, meter_slot, has_charge_manager
 
     skip_reason = docker_skip_reason(DOCKER_IMAGES)
     if skip_reason is not None:
@@ -286,17 +274,7 @@ def suite_setup(tc: TestContext) -> None:
     if meter_slot < 0:
         tc.skip("No free meter slot")
 
-    original_mqtt_config = tc.api("mqtt/config")
-    original_auto_discovery_config = tc.api("mqtt/auto_discovery_config")
-    original_i18n_config = tc.api("system/i18n_config")
-    original_meter_config = tc.api(f"meters/{meter_slot}/config")
-
-    if modules.get('charge_manager') and modules.get('cm_networking'):
-        original_charge_manager_config = tc.api("charge_manager/config")
-        original_charge_mode = tc.api("power_manager/charge_mode")["mode"]
-
     # Configure everything that requires a reboot first.
-    reboot_on_restore = True
     tc.api(f"meters/{meter_slot}/config_update", [
         MeterClassID.API,
         {
@@ -307,19 +285,18 @@ def suite_setup(tc: TestContext) -> None:
         },
     ])
 
-    if original_charge_manager_config is not None and not original_charge_manager_config["enable_charge_manager"]:
+    has_charge_manager = modules.get('charge_manager', False) and modules.get('cm_networking', False)
+    if has_charge_manager:
         # The charge mode select is only announced if the charge manager is enabled.
         # The charge manager requires at least one charger. Use an unreachable dummy (TEST-NET-1).
         from software.src.modules.charge_manager.generated.cm_phase_rotation_enum import CMPhaseRotation
 
-        cm = dict(original_charge_manager_config)
-        cm["enable_charge_manager"] = True
-        cm["maximum_available_current"] = max(cm["maximum_available_current"], 32000)
-        cm["chargers"] = [{"host": "192.0.2.1", "name": "Dummy", "rot": CMPhaseRotation.UNKNOWN, "uid": 0}]
-        tc.api("charge_manager/config_update", cm)
-
-    # Disable discovery before switching the broker: Otherwise we would clear the discovery topics on the original broker.
-    set_auto_discovery(tc, MqttAutoDiscoveryMode.DISABLED)
+        cm = tc.api("charge_manager/config")
+        if not cm["enable_charge_manager"]:
+            cm["enable_charge_manager"] = True
+            cm["maximum_available_current"] = max(cm["maximum_available_current"], 32000)
+            cm["chargers"] = [{"host": "192.0.2.1", "name": "Dummy", "rot": CMPhaseRotation.UNKNOWN, "uid": 0}]
+            tc.api("charge_manager/config_update", cm)
 
     tc.reboot()
 
@@ -430,7 +407,7 @@ def test_device(tc: TestContext) -> None:
 
 
 def test_charge_mode_select(tc: TestContext) -> None:
-    if original_charge_manager_config is None:
+    if not has_charge_manager:
         tc.skip("No charge manager")
 
     from software.src.modules.cm_networking.generated.config_charge_mode_enum import ConfigChargeMode
@@ -466,7 +443,7 @@ def test_charge_mode_select(tc: TestContext) -> None:
 
 
 def test_read_only_makes_commands_unavailable(tc: TestContext) -> None:
-    if original_charge_manager_config is None:
+    if not has_charge_manager:
         tc.skip("No charge manager")
 
     from software.src.modules.meters.generated.meter_value_id import MeterValueID
@@ -499,7 +476,7 @@ def test_language(tc: TestContext) -> None:
 
     wait_name(f"Zähler {METER_DISPLAY_NAME} Spannung")
 
-    if original_charge_manager_config is not None:
+    if has_charge_manager:
         from software.src.modules.cm_networking.generated.config_charge_mode_enum import ConfigChargeMode
 
         tc.api("power_manager/charge_mode_update", {"mode": ConfigChargeMode.FAST})
@@ -511,7 +488,7 @@ def test_language(tc: TestContext) -> None:
         set_language(tc, Language.ENGLISH)
         wait_name(f"Meter {METER_DISPLAY_NAME} Voltage")
 
-        if original_charge_manager_config is not None:
+        if has_charge_manager:
             select_entity = entity_id_of(tc, charge_mode_select_id())
             tc.wait_for(lambda: tc.assert_eq(["Fast", "Off"], ha_state(tc, select_entity)["attributes"]["options"]), timeout=DISCOVERY_TIMEOUT, poll_delay=1)
 
@@ -526,7 +503,7 @@ def test_language(tc: TestContext) -> None:
 
     wait_name(f"Zähler {METER_DISPLAY_NAME} Spannung")
 
-    if original_charge_manager_config is not None:
+    if has_charge_manager:
         sensor_entity = entity_id_of(tc, f"{CLIENT_NAME}-current_charge_mode")
         tc.wait_for(lambda: tc.assert_eq(CHARGE_MODE_SENSOR_OPTIONS_DE, ha_state(tc, sensor_entity)["attributes"]["options"]), timeout=DISCOVERY_TIMEOUT, poll_delay=1)
         tc.assert_eq("Schnell", ha_state(tc, sensor_entity)["state"])
@@ -639,46 +616,6 @@ def suite_teardown(tc: TestContext) -> None:
         else:
             ha.stop()
         ha = None
-
-    # The device may be temporarily unresponsive, so retry the restore calls a few times.
-    def restore(api: str, payload: object) -> None:
-        for attempt in range(5):
-            try:
-                tc.api(api, payload)
-                return
-            except (TimeoutError, OSError):
-                if attempt == 4:
-                    raise
-                time.sleep(2)
-
-    # Disable discovery first: Restoring the MQTT config (and with it the client name) must not
-    # announce entities with the test's client name to the original broker.
-    if original_auto_discovery_config is not None:
-        restore("mqtt/auto_discovery_config_update", {"auto_discovery_mode": MqttAutoDiscoveryMode.DISABLED, "auto_discovery_prefix": DISCOVERY_PREFIX})
-
-    if original_i18n_config is not None:
-        restore("system/i18n_config_update", original_i18n_config)
-
-    if original_charge_mode is not None:
-        restore("power_manager/charge_mode_update", {"mode": original_charge_mode})
-
-    if original_mqtt_config is not None:
-        # Does not restore the original password...
-        restore("mqtt/config_update", original_mqtt_config)
-        if not original_mqtt_config["enable_mqtt"]:
-            wait_mqtt_state(tc, MqttConnectionState.NOT_CONFIGURED)
-
-    if reboot_on_restore:
-        if original_meter_config is not None:
-            restore(f"meters/{meter_slot}/config_update", original_meter_config)
-        if original_charge_manager_config is not None:
-            restore("charge_manager/config_update", original_charge_manager_config)
-
-    if original_auto_discovery_config is not None:
-        restore("mqtt/auto_discovery_config_update", original_auto_discovery_config)
-
-    if reboot_on_restore:
-        tc.reboot()
 
     if broker is not None:
         if os.environ.get("HA_TEST_KEEP") != "1":

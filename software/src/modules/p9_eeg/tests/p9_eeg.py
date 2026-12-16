@@ -16,7 +16,6 @@ RELAY_UNUSED = 255
 RULE_LIMITED = 0
 RULE_NOT_LIMITED = 1
 
-original_config: dict | None = None
 relay_count = 2
 
 
@@ -60,14 +59,8 @@ def wait_for_state(tc: TestContext, **expected) -> dict:
 
 
 def suite_setup(tc: TestContext):
-    global original_config, relay_count
-    original_config = tc.api("p9_eeg/config")
-    relay_count = len(original_config["relays"])
-
-
-def suite_teardown(tc: TestContext):
-    if original_config is not None:
-        tc.api("p9_eeg/config_update", original_config)
+    global relay_count
+    relay_count = len(tc.api("p9_eeg/config")["relays"])
 
 
 def test_inverter_power_required(tc: TestContext):

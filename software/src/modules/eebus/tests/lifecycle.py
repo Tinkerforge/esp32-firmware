@@ -17,14 +17,7 @@ from software.src.modules.eebus.generated.loadcontrol_state_enum import Loadcont
 # Longest deferred usecase task (ack cleanup) plus margin
 PENDING_TASK_WINDOW = 25
 
-removed_peers: list[dict] = []
 peer_skis: list[str] = []
-
-
-def suite_setup(tc: TestContext):
-    global removed_peers
-    enable_eebus(tc)
-    removed_peers = isolate_eebus_peers(tc)
 
 
 def setup(tc: TestContext):
@@ -40,12 +33,6 @@ def teardown(tc: TestContext):
         except HTTPError:
             pass  # Not trusted anymore
     peer_skis.clear()
-
-
-def suite_teardown(tc: TestContext):
-    set_eebus_enabled(tc, True)
-    time.sleep(2)
-    restore_eebus_peers(tc, removed_peers)
 
 
 def connect_peer_with_pending_tasks(tc: TestContext):

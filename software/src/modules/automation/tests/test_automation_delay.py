@@ -1,7 +1,6 @@
 #!/usr/bin/env -S uv run --group tests --script
 """Integration tests for automation action delays and retrigger suppression."""
 
-from contextlib import ExitStack
 import time
 
 import tinkerforge_util as tfutil
@@ -88,16 +87,15 @@ def test_04_two_rules_different_delays(tc: TestContext):
 
 
 def test_05_delay_with_temperature_trigger(tc: TestContext):
-    with ExitStack() as temperature_cleanup:
-        prepare_automation(tc, temperature_cleanup, 'temperatures')
-        marker = log_marker()
-        set_automation_config(tc, [
-            make_task(make_temp_trigger(comparison=0, value_c10=-100), make_print_action(marker), delay=3),
-        ])
+    prepare_automation(tc, 'temperatures')
+    marker = log_marker()
+    set_automation_config(tc, [
+        make_task(make_temp_trigger(comparison=0, value_c10=-100), make_print_action(marker), delay=3),
+    ])
 
-        started = time.monotonic()
-        push_temperatures(tc, 310)
-        wait_for_delayed_print(tc, marker, started, delay=3)
+    started = time.monotonic()
+    push_temperatures(tc, 310)
+    wait_for_delayed_print(tc, marker, started, delay=3)
 
 
 def test_06_config_change_resets_cooldown(tc: TestContext):
@@ -139,15 +137,8 @@ def test_08_modify_delay_at_runtime(tc: TestContext):
     wait_for_print(tc, marker, count=2, timeout=2)
 
 
-cleanup = ExitStack()
-
-
 def suite_setup(tc: TestContext):
-    prepare_automation(tc, cleanup, 'http')
-
-
-def suite_teardown(tc: TestContext):
-    cleanup.close()
+    prepare_automation(tc, 'http')
 
 
 if __name__ == '__main__':

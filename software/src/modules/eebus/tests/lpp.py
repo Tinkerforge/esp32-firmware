@@ -5,7 +5,6 @@
 #
 # The device under test is the Controllable System (energy manager). The test peer connects to its SHIP server,
 # announces the Energy Guard actor of LPP, binds to LoadControl and DeviceConfiguration and writes limits.
-# Other trusted EEBUS peers are removed during the suite and restored afterwards.
 #
 # Every test starts with a connected and bound Energy Guard that controls the device without a limit
 # ("unlimited/controlled"), with the failsafe values BASE_FAILSAFE and, if §9 EEG is available, with §9 EEG configured
@@ -30,10 +29,7 @@ LPP_LAYOUT_USE_CASES = ("limitationOfPowerProduction",)
 peer: EebusPeer | None = None
 lpp: LppEnergyGuard | None = None
 BASE_FAILSAFE = (5000, 2 * 3600)  # (power W, duration s)
-removed_peers: list[dict] = []
-original_failsafe: tuple[int, int] | None = None  # (power W, duration s), restored after the suite, as they are persistent
-original_automation_config: dict | None = None
-original_p9_eeg_config: dict | None = None
+p9_relay_count: int | None = None
 
 
 def lpp_state(tc: TestContext) -> dict:
@@ -57,7 +53,7 @@ def get_last_run(tc: TestContext) -> list[int]:
 
 
 def require_p9_eeg(tc: TestContext):
-    if original_p9_eeg_config is None:
+    if p9_relay_count is None:
         tc.skip("§9 EEG not available on this device")
 
 
@@ -73,7 +69,7 @@ def p9_eeg_config(**changes) -> dict:
         "default_level_pct": 100,
         **changes,
     }
-    config["relays"] = config["relays"][:len(original_p9_eeg_config["relays"])]
+    config["relays"] = config["relays"][:p9_relay_count]
     return config
 
 
@@ -136,18 +132,15 @@ def take_control(tc: TestContext, guard_lpp: LppEnergyGuard):
 
 
 def suite_setup(tc: TestContext):
-    global removed_peers, original_failsafe, original_automation_config, original_p9_eeg_config
+    global p9_relay_count
     tc.set_test_timeout(120)
 
     modules = tc.require_modules('eebus', 'automation')
     enable_eebus(tc)
     if "lpp" not in tc.api("eebus/usecases"):
         tc.skip("LPP not available on this device")
-    state = lpp_state(tc)
-    original_failsafe = (state["failsafe_limit_power_w"], state["failsafe_limit_duration_s"])
-    original_automation_config = tc.api("automation/config")
-    original_p9_eeg_config = tc.api("p9_eeg/config") if modules.get('p9_eeg') else None
-    removed_peers = isolate_eebus_peers(tc)
+    if modules.get('p9_eeg'):
+        p9_relay_count = len(tc.api("p9_eeg/config")["relays"])
 
 
 def setup(tc: TestContext):
@@ -162,42 +155,14 @@ def setup(tc: TestContext):
     state = lpp_state(tc)
     if (state["failsafe_limit_power_w"], state["failsafe_limit_duration_s"]) != BASE_FAILSAFE:
         expect_ack(tc, lpp.write_failsafe(*BASE_FAILSAFE))
-    if original_p9_eeg_config is not None:
+    if p9_relay_count is not None:
         tc.api("p9_eeg/config_update", p9_eeg_config())
         tc.wait_for(lambda: tc.assert_eq(100, tc.api("p9_eeg/state")["level_pct"]))
         set_rules(tc)
 
 
-def restore_failsafe(tc: TestContext):
-    """The failsafe values are stored persistently. Write the values from before the suite back."""
-    if original_failsafe is None:
-        return
-    state = lpp_state(tc)
-    if (state["failsafe_limit_power_w"], state["failsafe_limit_duration_s"]) == original_failsafe:
-        return
-    guard = start_test_peer(tc, energy_guard_layout(LPP_LAYOUT_USE_CASES))
-    try:
-        guard.discover()
-        guard_lpp = LppEnergyGuard(guard)
-        guard_lpp.setup()
-        take_control(tc, guard_lpp)
-        expect_ack(tc, guard_lpp.write_failsafe(*original_failsafe))
-    finally:
-        stop_test_peer(tc, guard)
-
-
 def suite_teardown(tc: TestContext):
-    tc.require_modules('eebus')
     disconnect_guard(tc)
-    if not tc.api("eebus/config")["enable"]:
-        set_eebus_enabled(tc, True)
-        time.sleep(2)
-    restore_failsafe(tc)
-    restore_eebus_peers(tc, removed_peers)
-    if original_automation_config is not None:
-        tc.api("automation/config_update", original_automation_config)
-    if original_p9_eeg_config is not None:
-        tc.api("p9_eeg/config_update", original_p9_eeg_config)
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +214,7 @@ def test_positive_limit_rejected(tc: TestContext):
     """A positive production limit is rejected and the state is kept (LPP-001, LPP-003/1)."""
     expect_nack(tc, lpp.write_limit(1000, active=True))
     tc.assert_eq(LoadcontrolState.UNLIMITED_CONTROLLED, lpp_state(tc)["usecase_state"])
-    if original_p9_eeg_config is not None:
+    if p9_relay_count is not None:
         tc.assert_eq([0, 0], get_last_run(tc))
 
 

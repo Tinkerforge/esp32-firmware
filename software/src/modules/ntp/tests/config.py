@@ -8,7 +8,6 @@ tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
 
 
-
 def make_config(
     enable=True,
     use_dhcp=True,
@@ -24,10 +23,6 @@ def make_config(
         "server": server,
         "server2": server2,
     }
-
-
-def suite_setup(tc: TestContext):
-    tc.restore_before_suite_teardown('ntp/config')
 
 
 def test_read_config(tc: TestContext):

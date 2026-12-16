@@ -134,14 +134,5 @@ def test_push_plus_calendar(tc: TestContext):
     tc.assert_eq(expected_combined, actual_prices)
 
 
-def suite_teardown(tc: TestContext):
-    tc.require_modules('day_ahead_prices', 'rtc')
-    tc.api('day_ahead_prices/calendar', {'prices': [0] * SLOTS_TOTAL})
-
-    config = tc.api('day_ahead_prices/config')
-    config['enable_calendar'] = False
-    tc.api('day_ahead_prices/config_update', config)
-
-
 if __name__ == '__main__':
     run_testsuite(locals())

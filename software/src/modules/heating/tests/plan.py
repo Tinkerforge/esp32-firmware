@@ -409,21 +409,14 @@ def generate_test_data(case: TestCase, tz_offset_minutes: int = 0):
     return prices, first_date
 
 
-# Module state + suite setup/teardown
 device_tz_offset_minutes = 0
-original_heating_config = None
-original_dap_config = None
 
 
 def suite_setup(tc: TestContext):
-    global device_tz_offset_minutes, original_heating_config, original_dap_config
+    global device_tz_offset_minutes
 
     # The heating plan is only calculated once the clock is synced
     tc.wait_for_clock_synced()
-
-    # Save original configs for teardown restoration.
-    original_heating_config = tc.api("heating/config")
-    original_dap_config = tc.api("day_ahead_prices/config")
 
     # Detect timezone offset from the device's NTP config.
     ntp_config = tc.api("ntp/config")
@@ -842,13 +835,6 @@ def test_60min_random(tc: TestContext):
 
 def test_60min_realistic(tc: TestContext):
     run_case(tc, 6, 3, ControlPeriod.HOURS24, 30, "realistic_de", price_resolution=60)
-
-
-def suite_teardown(tc: TestContext):
-    if original_heating_config is not None:
-        tc.api("heating/config_update", original_heating_config)
-    if original_dap_config is not None:
-        tc.api("day_ahead_prices/config_update", original_dap_config)
 
 
 if __name__ == "__main__":

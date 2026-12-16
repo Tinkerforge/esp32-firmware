@@ -125,12 +125,5 @@ def test_push_daylight_saving_time(tc: TestContext):
     tc.assert_eq(forecast, result.get('forecast'))
 
 
-def suite_teardown(tc: TestContext):
-    tc.require_modules('solar_forecast', 'rtc')
-    plane_cfg = tc.api('solar_forecast/planes/1/config')
-    plane_cfg['enable'] = False
-    tc.api('solar_forecast/planes/1/config_update', plane_cfg)
-
-
 if __name__ == '__main__':
     run_testsuite(locals())

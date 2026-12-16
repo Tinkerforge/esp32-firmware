@@ -128,8 +128,6 @@ def suite_setup(tc: TestContext):
     global https_server, skip_reason
 
     tc.require_modules('solar_forecast')
-    original_config = tc.api('solar_forecast/config')
-    suite_cleanup.callback(tc.api, 'solar_forecast/config_update', original_config)
     https_server = tc.create_test_https_server(CERT_ID, 'sf-pull-test', cleanup=suite_cleanup)
     suite_cleanup.callback(disable_forecast, tc)
     place = configure_and_probe(tc)
@@ -149,7 +147,7 @@ def suite_setup(tc: TestContext):
     disable_forecast(tc)
 
     if place != PROBE_PLACE:
-        skip_reason = f"Firmware uses hardcoded test data (unsigned build)"
+        skip_reason = "Firmware uses hardcoded test data (unsigned build)"
 
 
 def test_pull(tc: TestContext):

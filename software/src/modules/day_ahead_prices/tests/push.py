@@ -2,11 +2,10 @@
 
 # Tests for push api
 
-import time
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext, midnight_today_minutes
-from software.src.modules.day_ahead_prices.tests._common import make_prices, SLOTS_TOTAL
+from software.src.modules.day_ahead_prices.tests._common import make_prices
 from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
 from software.src.modules.day_ahead_prices.generated.resolution_enum import Resolution
 
@@ -17,9 +16,6 @@ def suite_setup(tc: TestContext):
     config['enable'] = True
     config['source'] = PriceSource.PUSH
     tc.api('day_ahead_prices/config_update', config)
-
-    # Zero out calendar price
-    tc.api('day_ahead_prices/calendar', {'prices': [0] * SLOTS_TOTAL})
 
 
 def test_push_60min(tc: TestContext):

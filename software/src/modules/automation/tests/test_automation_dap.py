@@ -1,8 +1,6 @@
 #!/usr/bin/env -S uv run --group tests --script
 """Integration tests for absolute and relative day-ahead price triggers."""
 
-from contextlib import ExitStack
-
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 
@@ -124,19 +122,12 @@ def test_08_delete_dap_rules(tc: TestContext):
     assert_print_count(tc, marker, count=0)
 
 
-cleanup = ExitStack()
-
-
 def suite_setup(tc: TestContext):
-    prepare_automation(tc, cleanup, 'day_ahead_prices', 'ntp')
+    prepare_automation(tc, 'day_ahead_prices', 'ntp')
 
 
 def teardown(tc: TestContext):
     clear_automation(tc)
-
-
-def suite_teardown(tc: TestContext):
-    cleanup.close()
 
 
 if __name__ == '__main__':

@@ -1,7 +1,6 @@
 #!/usr/bin/env -S uv run --group tests --script
 """Integration tests for cron triggers using the device's local time."""
 
-from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -65,15 +64,8 @@ def test_02_cron_wrong_minute_no_fire(tc: TestContext):
     assert_print_count(tc, wrong_hour, count=0)
 
 
-cleanup = ExitStack()
-
-
 def suite_setup(tc: TestContext):
-    prepare_automation(tc, cleanup, 'ntp')
-
-
-def suite_teardown(tc: TestContext):
-    cleanup.close()
+    prepare_automation(tc, 'ntp')
 
 
 if __name__ == '__main__':

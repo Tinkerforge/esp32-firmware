@@ -1,4 +1,3 @@
-from contextlib import ExitStack
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -12,84 +11,25 @@ from software.src.modules.automation.generated.automation_action_id_enum import 
 from software.src.modules.automation.generated.automation_trigger_id_enum import AutomationTriggerID
 
 
-HEATING_SGR_FIELDS = ('pv_excess_control', 'yield_forecast', 'p14enwg', 'blocking', 'extended', 'enable_heating_curve')
-
-
-# Only call after tc.require_modules(module) passed: the enums are only generated if the module is built.
-def get_push_input(module):
-    if module == 'temperatures':
-        from software.src.modules.temperatures.generated.temperature_source_enum import TemperatureSource
-        return 'temperatures', TemperatureSource.PUSH
-
-    if module == 'day_ahead_prices':
-        from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
-        return 'prices', PriceSource.PUSH
-
-    return None
-
-
-def restore_push_input(tc: TestContext, module, field, config, data):
-    if tc.api(f'{module}/{field}', timeout=5) == data:
-        return
-    if data[field]:
-        tc.api(f'{module}/{field}_update', data, timeout=10)
-    else:
-        # Neither push endpoint accepts an empty series. Disabling the input clears it.
-        path = f'{module}/config_update'
-        try:
-            tc.api(path, {**config, 'enable': False}, timeout=10)
-        finally:
-            tc.api(path, config, timeout=10)
-
-
-def prepare_automation(tc: TestContext, cleanup: ExitStack, *modules: str, sg_ready=False):
-    available = tc.require_modules('automation', *modules)
+def prepare_automation(tc: TestContext, *modules: str):
+    tc.require_modules('automation', *modules)
     if any(module in modules for module in ('temperatures', 'day_ahead_prices', 'ntp')):
         tc.wait_for_clock_synced()
-    original = get_automation_config(tc)
 
-    changes = []
-    push_inputs = []
     for module in modules:
-        push_input = get_push_input(module)
-        if push_input == None:
+        if module == 'temperatures':
+            from software.src.modules.temperatures.generated.temperature_source_enum import TemperatureSource
+            source = TemperatureSource.PUSH
+        elif module == 'day_ahead_prices':
+            from software.src.modules.day_ahead_prices.generated.price_source_enum import PriceSource
+            source = PriceSource.PUSH
+        else:
             continue
-        path = f'{module}/config'
-        field, push_source = push_input
-        config = tc.api(path, timeout=5)
-        updated = {**config, 'enable': True, 'source': push_source}
-        if module == 'day_ahead_prices' and 'enable_calendar' in config:
-            updated['enable_calendar'] = False
-        if config != updated:
-            changes.append((path, config, updated))
-        if config['enable'] and config['source'] == push_source:
-            push_inputs.append((module, field, updated))
 
-    if sg_ready and available.get('heating'):
-        path = 'heating/config'
-        config = tc.api(path, timeout=5)
-        if any(config.get(field, False) for field in HEATING_SGR_FIELDS):
-            changes.append((path, config, {**config, **dict.fromkeys(HEATING_SGR_FIELDS, False)}))
-
-    cleanup.callback(set_automation_config, tc, original['tasks'], wait=False)
-    for path, config, _ in changes:
-        cleanup.callback(tc.api, f'{path}_update', config, timeout=10)
-
-    clear_automation(tc)
-    for path, _, updated in changes:
-        tc.api(f'{path}_update', updated, timeout=10)
-    if changes:
-        time.sleep(1)
-
-    # Disabling the price calendar exposes the raw pushed prices for the snapshot.
-    for module, field, config in push_inputs:
-        data = tc.api(f'{module}/{field}', timeout=5)
-        cleanup.callback(restore_push_input, tc, module, field, config, data)
-
-    if 'em_v2' in modules:
-        cleanup.callback(reset_outputs, tc, sg_ready=sg_ready)
-    else:
-        cleanup.callback(clear_automation, tc)
+        config = tc.api(f'{module}/config', timeout=5)
+        if not config['enable'] or config['source'] != source:
+            tc.api(f'{module}/config_update', {**config, 'enable': True, 'source': source}, timeout=10)
+            time.sleep(1)
 
 
 def reset_outputs(tc: TestContext, *, sg_ready=False):

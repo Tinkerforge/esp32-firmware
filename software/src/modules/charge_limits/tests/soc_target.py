@@ -7,13 +7,6 @@ import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, "software")
 from software.test_runner.test_context import run_testsuite, TestContext
 
-saved_config = None
-
-
-def suite_setup(tc: TestContext):
-    global saved_config
-    saved_config = tc.api("charge_limits/default_limits")
-
 
 def test_default_limits_has_soc_field(tc: TestContext):
     config = tc.api("charge_limits/default_limits")
@@ -89,9 +82,6 @@ def test_override_soc_updates_state(tc: TestContext):
 
 
 def suite_teardown(tc: TestContext):
-    if saved_config is not None:
-        tc.api("charge_limits/default_limits_update", saved_config)
-
     if tc.device_type().is_warp(4):
         tc.api("charge_limits/override_soc", {"soc_pct": 0})
 

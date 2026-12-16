@@ -1,8 +1,6 @@
 #!/usr/bin/env -S uv run --group tests --script
 """Integration tests for HTTP automation triggers and their response codes."""
 
-from contextlib import ExitStack
-
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 
@@ -126,15 +124,8 @@ def test_09_put_method(tc: TestContext):
     wait_for_print(tc, marker)
 
 
-cleanup = ExitStack()
-
-
 def suite_setup(tc: TestContext):
-    prepare_automation(tc, cleanup, 'http')
-
-
-def suite_teardown(tc: TestContext):
-    cleanup.close()
+    prepare_automation(tc, 'http')
 
 
 if __name__ == '__main__':

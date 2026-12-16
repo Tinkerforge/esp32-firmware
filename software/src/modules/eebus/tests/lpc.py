@@ -4,7 +4,6 @@
 #
 # The device under test is the Controllable System. The test peer connects to its SHIP server,
 # announces the Energy Guard actor, binds to LoadControl and DeviceConfiguration and writes limits.
-# Other trusted EEBUS peers are removed during the suite and restored afterwards.
 #
 # Every test starts with a connected and bound Energy Guard that controls the device without a limit
 # ("unlimited/controlled") and with the failsafe values BASE_FAILSAFE, see setup().
@@ -25,13 +24,11 @@ peer: EebusPeer | None = None
 lpc: LpcEnergyGuard | None = None
 OTHER_DEVICE = "d:_i:Tinkerforge_TestEnergyGuard2"  # A second Energy Guard on another device (IG-LPC 3.5)
 BASE_FAILSAFE = (5000, 2 * 3600)  # (power W, duration s)
-removed_peers: list[dict] = []
-p14a_config = None
-original_failsafe: tuple[int, int] | None = None  # (power W, duration s), restored after the suite, as they are persistent
+has_p14a = False
 
 
 def p14a(tc: TestContext) -> dict | None:
-    if p14a_config is None:
+    if not has_p14a:
         return None
     return tc.api("p14a_enwg/state")
 
@@ -83,24 +80,20 @@ def take_control(tc: TestContext, guard_lpc: LpcEnergyGuard):
 
 
 def suite_setup(tc: TestContext):
-    global removed_peers, p14a_config, original_failsafe
+    global has_p14a
     tc.set_test_timeout(120)
 
     modules = tc.require_modules('eebus')
     enable_eebus(tc)
     if "lpc" not in tc.api("eebus/usecases"):
         tc.skip("LPC not available on this device")
-    state = lpc_state(tc)
-    original_failsafe = (state["failsafe_limit_power_w"], state["failsafe_limit_duration_s"])
-    removed_peers = isolate_eebus_peers(tc)
 
-    if modules.get('p14a_enwg'):
+    has_p14a = modules.get('p14a_enwg', False)
+    if has_p14a:
         from software.src.modules.p14a_enwg.generated.p14a_enwg_source_enum import P14aEnwgSource
 
         p14a_config = tc.api("p14a_enwg/config")
         tc.api("p14a_enwg/config_update", p14a_config | {"enable": True, "source": [P14aEnwgSource.EEBUS, None], "limit_charger": True})
-    else:
-        p14a_config = None
 
 
 def setup(tc: TestContext):
@@ -117,28 +110,8 @@ def setup(tc: TestContext):
         expect_ack(tc, lpc.write_failsafe(*BASE_FAILSAFE))
 
 
-def restore_failsafe(tc: TestContext):
-    """The failsafe values are stored persistently. Write the values from before the suite back."""
-    if original_failsafe is None or lpc_state(tc)["failsafe_limit_power_w"] == original_failsafe[0] and lpc_state(tc)["failsafe_limit_duration_s"] == original_failsafe[1]:
-        return
-    guard = start_test_peer(tc, energy_guard_layout())
-    try:
-        guard.discover()
-        guard_lpc = LpcEnergyGuard(guard)
-        guard_lpc.setup()
-        take_control(tc, guard_lpc)
-        expect_ack(tc, guard_lpc.write_failsafe(*original_failsafe))
-    finally:
-        stop_test_peer(tc, guard)
-
-
 def suite_teardown(tc: TestContext):
-    tc.require_modules('eebus')
     disconnect_guard(tc)
-    restore_failsafe(tc)
-    restore_eebus_peers(tc, removed_peers)
-    if p14a_config is not None:
-        tc.api("p14a_enwg/config_update", p14a_config)
 
 
 def test_heartbeat_subscription(tc: TestContext):
@@ -475,7 +448,7 @@ def test_failsafe_values_persistent(tc: TestContext):
 
 def test_disable_eebus_removes_limit(tc: TestContext):
     """Disabling EEBUS removes an active EEBUS limit from §14a."""
-    if p14a_config is None:
+    if not has_p14a:
         tc.skip("p14a_enwg not available")
     write_active_limit(tc, 4400)
     tc.wait_for(lambda: expect_p14a(tc, True, 4400), timeout=3)

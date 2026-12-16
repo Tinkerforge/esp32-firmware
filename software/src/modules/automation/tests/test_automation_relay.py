@@ -10,7 +10,6 @@ Prerequisites on the device:
     - temperatures module available
 """
 
-from contextlib import ExitStack
 import json
 import time
 import tinkerforge_util as tfutil
@@ -253,15 +252,8 @@ def test_08_rapid_config_changes(tc: TestContext):
         raise AssertionError("energy_manager/state malformed after rapid changes")
 
 
-cleanup = ExitStack()
-
-
 def suite_setup(tc: TestContext):
-    prepare_automation(tc, cleanup, 'em_v2', 'temperatures')
-
-
-def suite_teardown(tc: TestContext):
-    cleanup.close()
+    prepare_automation(tc, 'em_v2', 'temperatures')
 
 
 if __name__ == "__main__":

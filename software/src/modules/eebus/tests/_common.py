@@ -98,32 +98,6 @@ def wait_for_lpc_state(tc, state: int, timeout: float = 5.0) -> dict:
     return tc.wait_for(check, timeout=timeout, poll_delay=0.5)
 
 
-def isolate_eebus_peers(tc, keep_skis: tuple[str, ...] = ()) -> list[dict]:
-    """Removes all trusted peers (e.g. a real energy manager), so that they do not interfere with the test peer.
-    Returns the removed peers for restore_eebus_peers()."""
-    removed = []
-    for peer in tc.api("eebus/state")["peers"]:
-        if peer["trusted"] and peer["ski"] not in keep_skis:
-            removed.append(peer)
-            tc.api("eebus/remove", {"ski": peer["ski"]})
-    if removed:
-        time.sleep(2)
-    return removed
-
-
-def restore_eebus_peers(tc, removed: list[dict]):
-    for peer in removed:
-        tc.api("eebus/add", {
-            "ski": peer["ski"],
-            "ip": peer["ip"].split(";")[0],
-            "port": peer["port"],
-            "trusted": peer["trusted"],
-            "persistent": peer["persistent"],
-            "dns_name": peer["dns_name"],
-            "wss_path": peer["wss_path"],
-        })
-
-
 def configure_api_meter(tc, slot: int, display_name: str, location: int, value_ids: list):
     """Configures the meter slot as API meter with the given value IDs and reboots, so that the
     use cases start with this meter and without values of a previous test. Enables EEBUS."""

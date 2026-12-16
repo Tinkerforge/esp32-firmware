@@ -37,9 +37,6 @@ def suite_setup(tc: TestContext):
     # The DUT only pulls once its clock is synced
     tc.wait_for_clock_synced()
 
-    original_config = tc.api('temperatures/config')
-    suite_cleanup.callback(tc.api, 'temperatures/config_update', original_config)
-
     https_server = tc.create_test_https_server(CERT_ID, 'temp-pull-test', cleanup=suite_cleanup)
 
     # Configure device for pull mode
