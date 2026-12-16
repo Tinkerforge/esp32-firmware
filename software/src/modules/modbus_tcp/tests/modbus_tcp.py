@@ -436,8 +436,7 @@ def verify_warp_registers(tc, regs):
     # fresh Modbus request, including on retries by tc.wait_for.
     inputs, holding = regs['input'], regs['holding']
 
-    # WARP table version 5 added the firmware beta register.
-    tc.wait_for(lambda: tc.assert_eq(5, inputs['table_version']()))
+    tc.wait_for(lambda: tc.assert_eq(6, inputs['table_version']()))
     version, timestamp = tc.api('info/version/firmware').split('+')
     release, _, beta = version.partition('-beta.')
     major, minor, patch = map(int, release.split('.'))
@@ -916,7 +915,6 @@ def test_warp_phase_switch(tc: TestContext):
         writes_enabled=True,
     ) as session:
         client = session.client
-        tc.wait_for_evse_phases_settled()
         # External control code 0 means ready; toggle between single- and three-phase charging.
         if not phase_switch_control_available(tc):
             tc.skip('External phase control is not available')
@@ -1047,6 +1045,9 @@ def test_warp_reboot(tc: TestContext):
         write_u32(tc, client, WARP_REBOOT_HOLDING_REGISTER, 0)  # Zero is not a valid command for the reboot register.
         tc.wait_for(lambda: tc.assert_ge(uptime_before_reboot, read_uptime()))
 
+        # The reboot also restarts the EVSE. Its single-phase fallback disconnects CP if a later test plugs in a vehicle.
+        # Wait for it even if this test fails after the reboot.
+        session.cleanup.callback(tc.wait_for_evse_phases_settled)
         write_u32(tc, client, WARP_REBOOT_HOLDING_REGISTER, 0x012EB007)  # The WARP reboot command token.
         client.close()
         # Give the reboot two seconds to begin before polling the HTTP API.
@@ -1096,7 +1097,6 @@ def test_keba(tc: TestContext):
         ignore_writes=True,
     ) as session:
         client = session.client
-        tc.wait_for_evse_phases_settled()
         verify_register_blocks(tc, client, KEBA_REGISTER_MAP)
         holding = build_register_readers(tc, client, KEBA_REGISTER_MAP)['holding']
 
