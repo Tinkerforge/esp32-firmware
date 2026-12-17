@@ -36,6 +36,9 @@ let x = {
                 <>The firmware file was <strong>not</strong> published by <span class="text-success">{expected_publisher}</span>
                 {actual_publisher == null ? <> and is <strong>not</strong> to be trusted</> : <>, but supposedly by <span class="text-danger">{actual_publisher}</span> instead</>}!
                 The publisher <span class="text-success">{expected_publisher}</span> does <strong>not</strong> warrant the security and functionality of this unknown firmware!</>/*NF*/,
+            "key_protection_missing_title": "Firmware without key protection",
+            "key_protection_missing_body": <>This older firmware does not support device key protection.</>,
+            "erases_keys_warning": <><strong>Warning: The device keys will be permanently erased before this firmware is installed. The charger will no longer be able to communicate with the vehicle via ISO 15118-20.</strong> Reinstalling the current firmware will not restore the device keys.</>,
             "abort_update": "Abort",
             "confirm_override": "Install firmware anyway",
             "check_for_update": "Check for update",
@@ -90,6 +93,7 @@ let x = {
             "install_state_29": "Signature info in firmware file is corrupted (checksum error)",
             "install_state_30": "Application in firmware file is corrupted (checksum error)",
             "install_state_31": "Secure Boot signature generation failed",
+            "install_state_32": "This older firmware does not support key protection. It can only be installed by uploading a firmware file",
             "build_time": /*SFN*/(build_time: string) => `created ${build_time}`/*NF*/,
             "publisher": /*SFN*/(publisher: string) => `by ${publisher}`/*NF*/,
             "install_failed": "Install failed"

@@ -36,6 +36,9 @@ let x = {
                 <>Die Firmware-Datei wurde <strong>nicht</strong> von <span class="text-success">{expected_publisher}</span>
                 {actual_publisher == null ? <> herausgegeben und ist <strong>nicht</strong> vertrauenswürdig</> : <>, sondern angeblich von <span class="text-danger">{actual_publisher}</span> herausgegeben</>}!
                 Der Herausgeber <span class="text-success">{expected_publisher}</span> garantiert <strong>nicht</strong> für die Sicherheit und Funktionalität dieser unbekannten Firmware!</>/*NF*/,
+            "key_protection_missing_title": "Firmware ohne Schlüsselschutz",
+            "key_protection_missing_body": <>Diese ältere Firmware unterstützt den Schutz der Geräteschlüssel noch nicht.</>,
+            "erases_keys_warning": <><strong>Achtung: Vor der Installation dieser Firmware werden die Geräteschlüssel unwiderruflich gelöscht. Danach ist keine Kommunikation mit dem Fahrzeug über ISO 15118-20 mehr möglich.</strong> Auch eine Rückkehr zur aktuellen Firmware stellt die Geräteschlüssel nicht wieder her.</>,
             "abort_update": "Abbrechen",
             "confirm_override": "Firmware trotzdem installieren",
             "check_for_update": "Nach Aktualisierung suchen",
@@ -90,6 +93,7 @@ let x = {
             "install_state_29": "Signatur-Info in Firmware-Datei ist beschädigt (Prüfsummenfehler)",
             "install_state_30": "Applikation in der Firmware-Datei ist beschädigt (Prüfsummenfehler)",
             "install_state_31": "Signatur für Secure Boot konnte nicht erzeugt werden",
+            "install_state_32": "Diese ältere Firmware unterstützt keinen Schlüsselschutz. Sie kann nur über eine Firmware-Datei installiert werden",
             "build_time": /*SFN*/(build_time: string) => `erstellt ${build_time}`/*NF*/,
             "publisher": /*SFN*/(publisher: string) => `von ${publisher}`/*NF*/,
             "install_failed": "Installation fehlgeschlagen"
