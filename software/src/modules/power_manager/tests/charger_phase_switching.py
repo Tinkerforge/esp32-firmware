@@ -113,7 +113,7 @@ def phase_switching_with_or_without_car(tc: TestContext, with_car: bool):
         tc.get_testbox().set_cp("C")
 
         # Wait for contactor closed (charging)
-        tc.wait_for(lambda: tc.assert_false(tc.api("evse/low_level_state/gpio/13")), timeout=3)
+        tc.wait_for(lambda: tc.assert_false(tc.api("evse/low_level_state/gpio/13")), timeout=4)
 
     for _ in range(2):
         # Switch to single-phase

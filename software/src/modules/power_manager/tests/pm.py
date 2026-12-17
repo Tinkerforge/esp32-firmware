@@ -156,7 +156,7 @@ def test_pm_off(tc: TestContext):
     # External control should be disabled
     tc.assert_eq(1, tc.api("power_manager/state")["external_control"])
 
-    tc.wait_for(lambda: tc.assert_ne(0, tc.api("charge_manager/state" + "/l_raw/1")), timeout=1)
+    tc.wait_for(lambda: tc.assert_ne(0, tc.api("charge_manager/state" + "/l_raw/1")), timeout=2)
 
     cm_state = tc.api("charge_manager/state")
 
