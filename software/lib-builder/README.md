@@ -65,13 +65,7 @@ cd ~/esp32-arduino-lib-builder
 ../esp32-firmware/software/lib-builder/apply_patches.py . ../esp32-firmware/software/patches/lib-builder
 ```
 
-Use `defconfig.esp32brick` for the ESP32 Brick and WARP1, `defconfig.esp32ethernetbrick`
-for the ESP32 Ethernet Brick, WARP2, WARP3 and WEM, and `defconfig.esp32secure` for WARP4.
-
-Apply only the common patches above. `build_idf_libs.py` applies `patches/lib-builder-secure`
-when `CONFIG_SECURE_BOOT=y` and removes them after the build, including on build failure.
-The same checkout can build all three variants. If the build was killed before cleanup,
-restore the common-only source tree before building again.
+**Replace .esp32brick with .esp32ethernetbrick in the next sections for ESP32 Ethernet, WARP2, WARP3 and WEM firmwares**
 
 ### To modify settings:
 
