@@ -934,13 +934,13 @@ static bool cert_signature_is_valid(const mbedtls_x509_crt *child, mbedtls_x509_
 
 void ISOTLS::verify_intermediate_certs()
 {
-    mbedtls_x509_crt **certs = verification_context->certs;
+    mbedtls_x509_crt **vehicle_certs = verification_context->certs;
     bool success = true;
 
     // Check all intermediate certificates; first is leaf, last is root
     for (size_t i = 1; i < CERTS_MAX_VERIFY - 1; i++) {
-        mbedtls_x509_crt *child  = certs[i];
-        mbedtls_x509_crt *parent = certs[i + 1];
+        mbedtls_x509_crt *child  = vehicle_certs[i];
+        mbedtls_x509_crt *parent = vehicle_certs[i + 1];
 
         if (parent == nullptr) {
             // End of chain, don't check root signature

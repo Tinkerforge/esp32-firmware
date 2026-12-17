@@ -136,6 +136,15 @@ public:
     // Returns 0 on success, non-zero on failure.
     int select_certificate_for_handshake(mbedtls_ssl_context *ssl);
 
+    // Reload before the next handshake.
+    bool certs_dirty = false;
+
+    // Reserve space for framing and signature_algorithms in CertificateRequest.
+    static constexpr size_t ISO20_CERTIFICATE_AUTHORITIES_CAPACITY = MBEDTLS_SSL_OUT_CONTENT_LEN - 256;
+
+    // V2G20-2401 forbids partial lists. An empty vector still has a two-byte length.
+    static const char *encode_iso20_certificate_authorities(const mbedtls_x509_crt *roots, uint8_t *out, size_t capacity, size_t *used_out);
+
 private:
     static constexpr size_t CERTS_MAX_VERIFY = 8;
 
