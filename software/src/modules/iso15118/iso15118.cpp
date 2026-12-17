@@ -221,6 +221,21 @@
 #include "options.h"
 #include "gcc_warnings.h"
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wsuggest-attribute=const"
+class NoCredentialProvider final : public IIso15118CredentialProvider
+{
+public:
+    const char *get_name() const override { return "none"; }
+    bool is_available() override { return false; }
+    bool supports_iso2_ac() const override { return false; }
+    size_t get_secc_chains(bool /*iso20*/, SeccChain * /*chains_out*/, size_t /*capacity*/) override { return 0; }
+    std::unique_ptr<char[]> get_root_bundle(RootGroup /*group*/) override { return nullptr; }
+};
+#pragma GCC diagnostic pop
+
+static NoCredentialProvider no_credential_provider;
+
 // RFC 4648 Base32 alphabet: A-Z (0-25), 2-7 (26-31)
 static const char base32_alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -300,6 +315,28 @@ void ISO15118::trace(const char *fmt, ...)
     logger.vtracefln_plain(trace_buffer_index, fmt, args);
     va_end(args);
 #endif
+}
+
+void ISO15118::register_credential_provider(IIso15118CredentialProvider *provider, IIso15118CredentialProvider::Priority priority)
+{
+    const size_t idx = static_cast<size_t>(priority);
+
+    if (idx >= ARRAY_SIZE(credential_providers) || credential_providers[idx] != nullptr) {
+        esp_system_abort("Invalid or duplicate ISO 15118 credential provider priority!");
+    }
+
+    credential_providers[idx] = provider;
+}
+
+IIso15118CredentialProvider &ISO15118::credentials() const
+{
+    for (IIso15118CredentialProvider *provider : credential_providers) {
+        if (provider != nullptr && provider->is_available()) {
+            return *provider;
+        }
+    }
+
+    return no_credential_provider;
 }
 
 void ISO15118::pre_setup()

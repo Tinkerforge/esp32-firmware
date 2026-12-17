@@ -32,6 +32,7 @@
 #include "debug_mode.h"
 #include "pib_manager.h"
 #include "modem_firmware.h"
+#include "credential_provider.h"
 #include "bindings/bricklet_evse_v2.h"
 
 #include "options.h"
@@ -75,6 +76,8 @@ private:
     bool is_setup = false;
     uint64_t state_machine_task = 0;
 
+    IIso15118CredentialProvider *credential_providers[static_cast<size_t>(IIso15118CredentialProvider::Priority::_COUNT)] = {};
+
 public:
     ConfigRoot config;
 #if OPTIONS_ISO15118_ENABLE_TESTING_OPTIONS()
@@ -92,6 +95,11 @@ public:
     void state_machines_loop();
     [[gnu::format(__printf__, 2, 3)]] void trace(const char *fmt, ...);
     void trace_packet(const uint8_t *packet, const size_t packet_size);
+
+    void register_credential_provider(IIso15118CredentialProvider *provider, IIso15118CredentialProvider::Priority priority);
+
+    // Do not cache the provider across availability changes.
+    IIso15118CredentialProvider &credentials() const;
 
     // Returns true if ISO 15118 is enabled (any of autocharge, read_soc, or charge_via_iso15118 is set)
     bool is_enabled() const {
