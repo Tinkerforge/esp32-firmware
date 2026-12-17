@@ -77,6 +77,23 @@ except ImportError:
     HAS_REQUESTS = False
 
 
+def patch_vehicle_tls():
+    from vehicle_tls import vehicle_context
+    from iso15118.shared import security as shared_security
+    from iso15118.shared.settings import SettingKey, shared_settings
+    from iso15118.evcc.transport import tcp_client
+
+    orig_get_ssl_context = shared_security.get_ssl_context
+
+    def patched_get_ssl_context(server_side):
+        if not server_side and shared_settings[SettingKey.ENABLE_TLS_1_3]:
+            return vehicle_context(ISO20_CERTS_DIR.parent)
+        return orig_get_ssl_context(server_side)
+
+    shared_security.get_ssl_context = patched_get_ssl_context
+    tcp_client.get_ssl_context = patched_get_ssl_context
+
+
 # Protocol mappings - individual protocols
 PROTOCOLS = {
     "din": "DIN_SPEC_70121",
@@ -289,46 +306,21 @@ def setup_pki_for_tls(use_tls13: bool = False) -> Optional[Path]:
     _symlink_to_pki(v2g_root_ca, target_v2g_root)
     print(f"  Linked V2G Root CA -> {v2g_root_ca}")
 
-    # For TLS 1.3, the iso15118 library requires OEM certificates for mutual TLS.
-    # The charger verifies the client certificate against its trusted OEM/V2G root CAs
-    # during the TLS 1.3 handshake (ISO 15118-20 mutual authentication [V2G20-2400]).
+    # Mutual TLS uses the EV identity, separate from OEM provisioning for PnC.
     if use_tls13:
-        oem_cert_chain = source_certs_dir / "oemCertChain.pem"
-        oem_leaf_key = source_keys_dir / "oemLeaf.key"
-        oem_leaf_password = source_keys_dir / "oemLeafPassword.txt"
         secc_leaf_password = source_keys_dir / "seccLeafPassword.txt"
-
-        missing = []
-        if not oem_cert_chain.exists():
-            missing.append(str(oem_cert_chain))
-        if not oem_leaf_key.exists():
-            missing.append(str(oem_leaf_key))
-        if not oem_leaf_password.exists():
-            missing.append(str(oem_leaf_password))
+        required = [source_certs_dir / "vehicleCertChain.pem", source_keys_dir / "vehicleLeaf.key",
+                    source_keys_dir / "oemLeafPassword.txt"]
+        missing = [path for path in required if not path.exists()]
 
         if missing:
-            print("Error: OEM certificates required for TLS 1.3 not found:")
+            print("Error: Vehicle credentials required for TLS 1.3 not found:")
             for f in missing:
                 print(f"    {f}")
             print("Please regenerate certificates:")
             print(f"  cd {source_certs_dir.parent.parent}")
             print("  ./generate_certs.sh")
             return None
-
-        # Symlink OEM cert chain
-        target_oem_chain = certs_path / "oemCertChain.pem"
-        _symlink_to_pki(oem_cert_chain, target_oem_chain)
-        print(f"  Linked OEM cert chain -> {oem_cert_chain}")
-
-        # Symlink OEM leaf key
-        target_oem_key = keys_path / "oemLeaf.key"
-        _symlink_to_pki(oem_leaf_key, target_oem_key)
-        print(f"  Linked OEM leaf key -> {oem_leaf_key}")
-
-        # Symlink password files
-        target_oem_password = keys_path / "oemLeafPassword.txt"
-        _symlink_to_pki(oem_leaf_password, target_oem_password)
-        print(f"  Linked OEM leaf password -> {oem_leaf_password}")
 
         if secc_leaf_password.exists():
             target_secc_password = keys_path / "seccLeafPassword.txt"
@@ -484,6 +476,7 @@ async def run_evcc(config: EVCCConfig, interface: str):
 
     # Load shared settings (required for EXI codec and message logging)
     load_shared_settings()
+    patch_vehicle_tls()
 
     # Create and start the EVCC handler
     handler = EVCCHandler(
@@ -866,9 +859,7 @@ Examples:
     signal.signal(signal.SIGINT, cleanup_handler)
     signal.signal(signal.SIGTERM, cleanup_handler)
 
-    # Setup TLS if requested
-    # Note: TLS is always supported by the charger. When the EV requests TLS in SDP,
-    # the charger will respond with TLS. No need to enable it on the charger side.
+    # The charger offers TLS only with charge_via_iso15118 enabled.
     use_tls = getattr(args, 'tls', False)
     pki_path = None
 
@@ -892,6 +883,7 @@ Examples:
         # Set PKI_PATH environment variable for iso15118 library
         os.environ["PKI_PATH"] = str(pki_path)
         print(f"  TLS enabled, PKI_PATH={pki_path}")
+        print("  Note: the charger only offers TLS when charge_via_iso15118 is enabled in its iso15118 config")
     elif has_iso20:
         print("\nWarning: ISO 15118-20 protocols selected without --tls.")
         print("  ISO 15118-20 requires TLS 1.3. Consider adding --tls.")
