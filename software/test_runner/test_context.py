@@ -118,6 +118,7 @@ class TestContext:
     _debug_fs_enabled: bool | None = None
 
     _args: typing.Any = None
+    _host_only: bool = False
 
     _test_start: float = None
 
@@ -1029,6 +1030,9 @@ class TestContext:
             return False
 
     def check_device_health(self):
+        if self._host_only:
+            return
+
         self.assert_false(self.api('coredump/state/coredump_available'))
 
         if self.debug_fs_enabled():
@@ -1175,7 +1179,7 @@ def brace_expand(test_filter):
     return prefix
 
 
-def run_testsuite(l: dict[str, typing.Any]):
+def run_testsuite(l: dict[str, typing.Any], *, factory_reset: bool = True, host_only: bool = False):
     suite = TestSuiteInfo(Path(l['__file__']).parts[-3], Path(l['__file__']).stem, [])
 
     parser = argparse.ArgumentParser()
@@ -1211,7 +1215,8 @@ def run_testsuite(l: dict[str, typing.Any]):
             args.tty,
             args.host,
             args.brickd,
-            _args=args
+            _args=args,
+            _host_only=host_only
         )
 
     if len(suite.tests) == 0:
@@ -1220,7 +1225,7 @@ def run_testsuite(l: dict[str, typing.Any]):
     if not args.no_shuffle:
         random.shuffle(suite.tests)
 
-    reset_suite = not args.list_tests and not args.no_factory_reset
+    reset_suite = factory_reset and not host_only and not args.list_tests and not args.no_factory_reset
     if reset_suite and not _reset_before_suite(tc, suite):
         for t in suite.tests:
             _run_test(tc, t.name, t.fn, force_skip=True, skip_reason="Suite factory reset failed")

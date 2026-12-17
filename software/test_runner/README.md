@@ -11,7 +11,7 @@ Passing
 `--tty` (serial console of that ESP)
 is optional. Tests that require testbox hardware, an ESP (to call APIs of) and/or the serial console are skipped automatically.
 
-The ESP is factory-reset before each suite with matching tests, followed by a
+By default the ESP is factory-reset before each suite with matching tests, followed by a
 60-second wait. If the reset or reboot check fails, the suite fails without
 running its tests and the runner exits nonzero after reporting results.
 Pass `--no-factory-reset` to skip both steps.
@@ -21,6 +21,10 @@ This will be fixed once all tests are ported to be compatible to the runner.
 To execute all tests run  `./test_runner.py '*/*/*'` for now
 
 # Writing tests
+
+Use `run_testsuite(locals(), host_only=True)` for host tests that require no
+device or device health checks. Use `factory_reset=False` for suites that need
+an existing device configuration. The default reset runs before `suite_setup`.
 
 ## Directory layout
 
