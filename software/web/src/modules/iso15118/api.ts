@@ -3,6 +3,7 @@
 import { ModemUpdateState } from "./generated/modem_update_state.enum";
 import { OEMRootsSource } from "./generated/oem_roots_source.enum";
 import { OEMRootsUpdateState } from "./generated/oem_roots_update_state.enum";
+import { PERequestState } from "./generated/pe_request_state.enum";
 
 export interface config {
     autocharge: boolean;
@@ -102,4 +103,18 @@ export interface modem_firmware {
 
 export interface modem_firmware_update {
     force: boolean;
+}
+
+//APIPath:key_store/
+export interface config___key_store {
+    server_url: string;
+    cert_id: number;
+}
+
+export interface pe_request_state {
+    state: PERequestState;
+    message: string;
+    contact_support: boolean;
+    pe_id: string;
+    not_after: number; // UTC minutes since the Unix epoch, 0 if not installed
 }
