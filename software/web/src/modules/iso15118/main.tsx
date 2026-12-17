@@ -20,8 +20,10 @@
 //#include "../../options.inc"
 
 import * as API from "../../ts/api";
+import * as options from "../../options";
 import * as util from "../../ts/util";
 import { h, createRef, Fragment, Component, RefObject } from "preact";
+import { useEffect, useState } from "preact/hooks";
 import { __ } from "../../ts/translation";
 import { ConfigComponent } from "../../ts/components/config_component";
 import { FormRow } from "../../ts/components/form_row";
@@ -29,18 +31,205 @@ import { Switch } from "../../ts/components/switch";
 import { InputText } from "../../ts/components/input_text";
 import { SubPage } from "../../ts/components/sub_page";
 import { NavbarItem } from "../../ts/components/navbar_item";
-import { Activity } from "react-feather";
+import { Activity, ArrowRight } from "react-feather";
 import { InputNumber } from "../../ts/components/input_number";
 import { FormSeparator } from "../../ts/components/form_separator";
 import { CollapsedSection } from "../../ts/components/collapsed_section";
 import { UplotData, UplotWrapperB, UplotPath } from "../../ts/components/uplot_wrapper_2nd";
 import { UplotLoader } from "../../ts/components/uplot_loader";
 import { InputFile } from "../../ts/components/input_file";
-import { Button } from "react-bootstrap";
+import { Button, Spinner } from "react-bootstrap";
+import { Progress } from "../../ts/components/progress";
+import { InstallState } from "../firmware_update/generated/install_state.enum";
 import { ModemUpdateState } from "./generated/modem_update_state.enum";
+import { OEMRootsSource } from "./generated/oem_roots_source.enum";
+import { OEMRootsUpdateState } from "./generated/oem_roots_update_state.enum";
+import { PERequestState } from "./generated/pe_request_state.enum";
+import { RegistrationState } from "../remote_access/generated/registration_state.enum";
 
 export function ISO15118Navbar() {
     return <NavbarItem name="iso15118" module="iso15118" title="ISO 15118" symbol={<Activity />} />;
+}
+
+function switchDescription(description: string, compatibility: string, color: "green" | "yellow" | "orange") {
+    return <>{description}
+        <span class="d-flex align-items-center gap-2 small text-muted">
+            <span class="rounded-circle flex-shrink-0" aria-hidden="true" style={{width: "0.65em", height: "0.65em", backgroundColor: `var(--bs-${color})`}}/>
+            {compatibility}
+        </span>
+    </>;
+}
+
+function ChargingSequence({iso20, read_soc}: {iso20: boolean; read_soc: boolean}) {
+    if (!iso20 && !read_soc) return null;
+
+    return <FormRow label={__("iso15118.content.charging_sequence")}>
+        <div class="alert alert-info py-2 mb-0" aria-live="polite">
+            <div class="d-flex flex-wrap align-items-center gap-2 fw-bold mb-1">
+                {iso20 && <span>ISO 15118-20</span>}
+                {read_soc && <span class="d-flex align-items-center gap-2">
+                    {iso20 && <ArrowRight size={18} aria-hidden="true"/>}
+                    {__("iso15118.content.read_soc")}
+                </span>}
+                <span class="d-flex align-items-center gap-2">
+                    <ArrowRight size={18} aria-hidden="true"/>
+                    {__("iso15118.content.normal_charging")}
+                </span>
+            </div>
+            {iso20 ? __("iso15118.content.iso20_fallback") : __("iso15118.content.soc_fallback")}
+            <div class="mt-1">
+                <strong>{__("iso15118.content.charging_not_starting")}</strong>{" "}
+                {iso20 && read_soc ? __("iso15118.content.retry_both") : iso20 ? __("iso15118.content.retry_iso20") : __("iso15118.content.retry_soc")}{" "}
+                {__("iso15118.content.save_reconnect")}
+            </div>
+        </div>
+    </FormRow>;
+}
+
+function certificateSupport() {
+    return __("iso15118.content.certificate_support")(API.get("info/name")?.uid ?? "");
+}
+
+function provisioningNotice() {
+    const device = API.get("key_store/state")?.device;
+    if (!device) return "";
+    const reason = API.get("remote_access/config")?.provisioning_refusal;
+    if (reason === "limit") return __("iso15118.content.provisioning_limit");
+    const lost_key = reason === "key" || (!device.key && device.certificate);
+    if (reason !== "support" && !lost_key) return "";
+    return <>
+        {reason === "support" ? __("iso15118.content.provisioning_support") : __("iso15118.content.provisioning_lost")}
+        <span class="d-block mt-2">{certificateSupport()} {__("iso15118.content.provisioning_approval")}</span>
+    </>;
+}
+
+// Only firmware validation has a known end time. Remote Access expires independently.
+function ProvisioningProgress() {
+    const install = API.get("firmware_update/install_state");
+    const deadline = API.get("firmware_update/state")?.validation_deadline;
+    const device = API.get("key_store/state")?.device;
+    const evse = API.get("evse/state");
+    let step: string;
+    let remaining = 0;
+    if (!API.get("remote_access/config")?.provisioning_user_uuid) {
+        step = __("iso15118.content.provisioning_connecting");
+    } else if (API.get("remote_access/config").provisioning_refusal) {
+        return <strong role="status">{provisioningNotice()}</strong>;
+    } else if (install?.state === InstallState.InProgress) {
+        return <>
+            <div role="status">{__("iso15118.content.provisioning_upload")}</div>
+            <Progress class="mt-1" progress={install.progress / 100}/>
+        </>;
+    } else if (install?.state === InstallState.Rebooting) {
+        step = __("iso15118.content.provisioning_reboot");
+    } else if (evse && (evse.charger_state !== 0 || evse.iec61851_state !== 0)) {
+        return <strong role="status">{__("iso15118.content.provisioning_unplug")}</strong>;
+    } else if (install && install.state !== InstallState.Idle) {
+        return <strong role="status">{__("firmware_update.script.update_fail")}</strong>;
+    } else if (deadline) {
+        step = device?.key && device.certificate ? __("iso15118.content.provisioning_final_check") : __("iso15118.content.provisioning_check");
+        remaining = Math.ceil((deadline - API.get("info/keep_alive").uptime) / 1000);
+    } else if (device?.key && device.certificate) {
+        step = __("iso15118.content.provisioning_finishing");
+    } else if (device?.key) {
+        step = __("iso15118.content.provisioning_request");
+    } else {
+        step = __("iso15118.content.provisioning_waiting");
+    }
+    return <div class="d-flex align-items-center gap-2">
+        <Spinner animation="border" size="sm" className="flex-shrink-0" aria-hidden="true"/>
+        <span role="status">{step}</span>
+        {remaining > 0 && <strong role="timer" class="ms-auto font-monospace">{util.format_timespan(remaining).slice(-5)}</strong>}
+    </div>;
+}
+
+interface CertificateInfo {
+    common_name: string;
+    issuer_common_name: string;
+    serial: string;
+    not_before: string;
+    not_after: string;
+    fingerprint_sha256: string;
+}
+
+// Opening the dialog triggers parsing of both certificate chains on the charger.
+function CertificateDetails() {
+    const [details, setDetails] = useState<{device: CertificateInfo; pe: CertificateInfo}>(null);
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+        util.download("/key_store/details", true)
+            .then(blob => blob.text())
+            .then(text => setDetails(JSON.parse(text)))
+            .catch(() => setFailed(true));
+    }, []);
+
+    if (failed) return <div role="alert" class="alert alert-danger mb-0">{__("iso15118.content.certificate_details_failed")}</div>;
+    if (!details) return <div role="status">{__("iso15118.content.loading")}</div>;
+    if (!details.device.fingerprint_sha256 && !details.pe.fingerprint_sha256) return <>{__("iso15118.content.not_installed")}</>;
+
+    function certificate(heading: string, cert: CertificateInfo) {
+        if (!cert.fingerprint_sha256) return null;
+        return <>
+            <FormSeparator heading={heading} first modal/>
+            <FormRow label="Common Name (CN)"><div class="form-control-plaintext text-break">{cert.common_name}</div></FormRow>
+            <FormRow label={__("iso15118.content.issuer")}><div class="form-control-plaintext text-break">{cert.issuer_common_name}</div></FormRow>
+            <FormRow label={__("iso15118.content.serial")}><div class="form-control-plaintext font-monospace text-break">{cert.serial}</div></FormRow>
+            <FormRow label={__("iso15118.content.valid_from")}><div class="form-control-plaintext">{new Date(cert.not_before).toLocaleString()}</div></FormRow>
+            <FormRow label={__("iso15118.content.valid_until")}><div class="form-control-plaintext">{new Date(cert.not_after).toLocaleString()}</div></FormRow>
+            <FormRow label={__("iso15118.content.fingerprint")}><div class="form-control-plaintext font-monospace text-break">{cert.fingerprint_sha256}</div></FormRow>
+        </>;
+    }
+
+    return <>
+        {certificate(__("iso15118.content.provisioning_label"), details.device)}
+        {certificate(__("iso15118.content.pe_certificate"), details.pe)}
+    </>;
+}
+
+function SecurityDetails() {
+    const store = API.get("key_store/state");
+    const pe_id = API.get("key_store/pe_request_state")?.pe_id;
+    const roots = API.get("iso15118/oem_roots_state");
+    if (!store || !roots) return null;
+
+    const slotStatus = (slot: typeof store.device) => {
+        if (slot.key) return slot.certificate ? __("iso15118.content.key_and_certificate") : __("iso15118.content.key_only");
+        return slot.certificate ? __("iso15118.content.certificate_only") : __("iso15118.content.not_installed");
+    };
+
+    const tls = !API.get("iso15118/config").charge_via_iso15118 ? __("iso15118.content.tls_disabled") :
+                API.get("iso15118/state_common").tls_ready ? __("iso15118.content.tls_ready") :
+                !store.pe.key || !store.pe.certificate ? __("iso15118.content.tls_no_identity") :
+                !roots.count ? __("iso15118.content.tls_no_roots") : __("iso15118.content.tls_not_ready");
+
+    return <>
+        <FormSeparator heading={__("iso15118.content.security_section")} childrenColClass="col-12 col-sm-auto">
+            {(store.device.certificate || store.pe.certificate) &&
+                <Button variant="primary" className="mb-2 w-xs-only-100" onClick={() => util.async_modal_ref.current.show({
+                    title: () => __("iso15118.content.certificate_details"),
+                    body: () => <CertificateDetails/>,
+                    no_text: () => "",
+                    no_variant: undefined,
+                    yes_text: () => "OK",
+                    yes_variant: "primary",
+                })}>{__("iso15118.content.certificate_details")}</Button>
+            }
+        </FormSeparator>
+        <FormRow label={__("iso15118.content.encryption_tls_1_3")}><InputText value={tls}/></FormRow>
+        <FormRow label={__("iso15118.content.provisioning_label")}><InputText value={slotStatus(store.device)}/></FormRow>
+        <FormRow label={__("iso15118.content.pe_certificate")}><InputText value={slotStatus(store.pe)}/></FormRow>
+        {pe_id && <FormRow label="PE-ID"><InputText value={pe_id}/></FormRow>}
+        <FormRow label={__("iso15118.content.oem_roots")} label_muted={roots.source === OEMRootsSource.Upload ? __("iso15118.content.oem_uploaded") :
+                roots.source === OEMRootsSource.Server ? __("iso15118.content.oem_version")(roots.version) : undefined}>
+            <InputNumber value={roots.count}/>
+        </FormRow>
+        {roots.last_update > 0 && <FormRow label={__("iso15118.content.oem_last_update")}>
+            <InputText value={util.timestamp_min_to_date(roots.last_update)}/>
+        </FormRow>}
+        {roots.state === OEMRootsUpdateState.Failed && <FormRow label={__("iso15118.content.oem_update_failed")}>
+            <div class="alert alert-warning mb-0">{roots.error}</div>
+        </FormRow>}
+    </>;
 }
 
 type ISO15118Config = API.getType["iso15118/config"];
@@ -52,6 +241,7 @@ type ISO15118State = {pib_downloading: boolean};
 //#endif
 
 export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118State> {
+    private starting_provisioning = false;
     uplot_loader_ref        = createRef();
     uplot_wrapper_ref       = createRef();
 //#if OPTIONS_ISO15118_ENABLE_TESTING_OPTIONS
@@ -98,6 +288,41 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
             // Update chart every time new price data comes in
             this.update_uplot();
         });
+        util.addApiEventListener("remote_access/registration_state", () => {
+            if (!this.starting_provisioning) return;
+            const registration = API.get("remote_access/registration_state");
+            if (registration.state == RegistrationState.Error) {
+                util.add_alert("device_provisioning", "danger", () => __("iso15118.content.provisioning_failed"), () => "");
+            }
+            if (registration.state == RegistrationState.Error || registration.state == RegistrationState.Success) {
+                this.starting_provisioning = false;
+                this.forceUpdate();
+            }
+        });
+    }
+
+    async startProvisioning() {
+        if (this.starting_provisioning) return;
+        const notice = provisioningNotice();
+        const needs_support = notice && API.get("remote_access/config")?.provisioning_refusal !== "limit";
+        if (!await util.async_modal_ref.current.show({
+            title: () => __("iso15118.content.provisioning_title"),
+            body: () => <>{notice && <p class="alert alert-warning">{notice}</p>}{__("iso15118.content.provisioning_confirm")}</>,
+            no_text: () => __("main.abort"),
+            yes_text: () => needs_support ? __("iso15118.content.provisioning_retry") : "OK",
+            no_variant: "secondary",
+            yes_variant: "primary",
+        })) return;
+
+        this.starting_provisioning = true;
+        this.forceUpdate();
+        try {
+            await API.call("remote_access/provision", {}, () => __("iso15118.content.provisioning_failed"));
+        } catch {
+            // API.call has already displayed the error.
+            this.starting_provisioning = false;
+            this.forceUpdate();
+        }
     }
 
 //#if OPTIONS_ISO15118_ENABLE_TESTING_OPTIONS
@@ -390,6 +615,38 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
         };
 
         const uptime = API.get("info/keep_alive").uptime;
+        const has_meter = API.hasFeature("meter");
+        const read_soc = has_meter && state.read_soc;
+        const can_provision = !!options.BUILD_IS_SIGNED && !!options.REMOTE_ACCESS_DEVICE_PROVISIONING;
+        const provisioning = this.starting_provisioning || (can_provision && !!API.get("remote_access/config")?.provisioning_user_uuid);
+        const store = API.hasModule("key_store") ? API.get("key_store/state") : null;
+        const device = store?.device;
+        const needs_device = !(device?.key && device.certificate);
+        const pe_supported = !!store && !options.KEY_STORE_LAB_MODE;
+        const can_charge = pe_supported && (!needs_device || (store?.pe.key && store.pe.certificate));
+        const notice = can_provision && !provisioning ? provisioningNotice() : "";
+
+        let pe_certificate_text: string = null;
+        let pe_contact_support = false;
+
+        if (store) {
+            const pe = store.pe;
+            const pe_request = API.get("key_store/pe_request_state");
+
+            if (pe_request.state == PERequestState.InProgress) {
+                pe_certificate_text = __("iso15118.content.pe_certificate_in_progress");
+            } else if (pe.key && pe.certificate && pe_request.not_after) {
+                pe_certificate_text = __("iso15118.content.pe_certificate_installed")(new Date(pe_request.not_after * 60000).toLocaleDateString([], {year: 'numeric', month: '2-digit', day: '2-digit'}));
+            } else if (pe_request.state == PERequestState.Pending) {
+                pe_certificate_text = __("iso15118.content.pe_certificate_pending");
+            } else if (pe_request.state == PERequestState.Failed) {
+                pe_contact_support = pe_request.contact_support;
+                pe_certificate_text = pe_contact_support ? __("iso15118.content.pe_certificate_failed_support")(pe_request.message)
+                                                         : __("iso15118.content.pe_certificate_failed_retry")(pe_request.message);
+            } else if (API.get("iso15118/config").charge_via_iso15118) {
+                pe_certificate_text = __("iso15118.content.pe_certificate_missing");
+            }
+        }
 
         return (
             <SubPage name="iso15118" title="ISO 15118">
@@ -415,6 +672,15 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
                             "-"
                         }/>
                     </FormRow>
+
+                    {pe_certificate_text !== null &&
+                        <FormRow label={__("iso15118.content.pe_certificate")}>
+                            {pe_contact_support ? <div class="alert alert-warning mb-0" role="alert">
+                                {pe_certificate_text}
+                                <div class="mt-2">{certificateSupport()}</div>
+                            </div> : <InputText value={pe_certificate_text}/>}
+                        </FormRow>
+                    }
 
                     {seen_macs.length > 0 &&
                         <FormRow label={__("iso15118.content.seen_macs")}>
@@ -608,6 +874,7 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
                                 "-"
                             }/>
                         </FormRow>
+                        {pe_supported && <SecurityDetails/>}
                     </CollapsedSection>
                 </SubPage.Status>
 
@@ -617,7 +884,7 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
                     onSave={this.save}
                     onDirtyChange={this.setDirty}>
                     <FormRow label={__("iso15118.content.autocharge")} help={__("iso15118.content.autocharge_help")}>
-                        <Switch desc={__("iso15118.content.autocharge_desc")}
+                        <Switch desc={switchDescription(__("iso15118.content.autocharge_desc"), __("iso15118.content.autocharge_compatibility"), "green")}
                                 checked={state.autocharge}
 //#if OPTIONS_ISO15118_ENABLE_TESTING_OPTIONS
                                 disabled={state.saving}
@@ -626,33 +893,39 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
                         />
                     </FormRow>
                     <FormRow label={__("iso15118.content.read_soc")} help={__("iso15118.content.read_soc_help")}>
-                        <Switch desc={__("iso15118.content.read_soc_desc")}
-                                checked={API.hasFeature("meter") && state.read_soc}
+                        <Switch desc={has_meter ? switchDescription(__("iso15118.content.read_soc_desc"), __("iso15118.content.read_soc_compatibility"), "yellow") : __("iso15118.content.read_soc_requires_meter")}
+                                checked={read_soc}
                                 onClick={this.toggle('read_soc')}
 //#if OPTIONS_ISO15118_ENABLE_TESTING_OPTIONS
-                                disabled={state.saving || !API.hasFeature("meter")}
+                                disabled={state.saving || !has_meter}
 //#else
-                                disabled={!API.hasFeature("meter")}
+                                disabled={!has_meter}
 //#endif
                         />
                     </FormRow>
-                    <FormRow label={__("iso15118.content.charge_via_iso15118")} help={__("iso15118.content.charge_via_iso15118_help")}>
-                        <Switch desc={__("iso15118.content.charge_via_iso15118_desc")}
-                                checked={false}
-                                onClick={this.toggle('charge_via_iso15118')}
-                                disabled={true}
+                    <FormRow label={__("iso15118.content.charge_via_iso15118")} help={<>
+                        {__("iso15118.content.charge_via_iso15118_help")}
+                        {can_provision && !can_charge && <p>{__("iso15118.content.provisioning_help")}</p>}
+                    </>}>
+                        <Switch desc={provisioning ? __("iso15118.content.provisioning_active") : switchDescription(__("iso15118.content.charge_via_iso15118_desc"), __("iso15118.content.iso20_compatibility"), "orange")}
+                                checked={state.charge_via_iso15118}
+                                onClick={event => {
+                                    if (!state.charge_via_iso15118 && can_provision && needs_device && !can_charge) {
+                                        event.preventDefault();
+                                        void this.startProvisioning();
+                                        return;
+                                    }
+                                    this.toggle('charge_via_iso15118')();
+                                }}
+                                disabled={provisioning || (!state.charge_via_iso15118 && !can_charge && !(can_provision && device))}
                         />
+                        {notice && <div class="alert alert-warning mt-2 mb-0" role="alert">{notice}</div>}
+                        {provisioning && <div class="alert alert-info mt-2 mb-0">
+                            <ProvisioningProgress/>
+                            <div class="small mt-2">{__("iso15118.content.provisioning_hint")}</div>
+                        </div>}
                     </FormRow>
-                    <FormRow label={__("iso15118.content.min_charge_current")} help={__("iso15118.content.min_charge_current_help")}>
-                        <InputNumber
-                            unit="mA"
-                            value={state.min_charge_current}
-                            onValue={this.set('min_charge_current')}
-                            min={1000}
-                            max={22000}
-                            disabled={true}
-                        />
-                    </FormRow>
+                    <ChargingSequence iso20={state.charge_via_iso15118} read_soc={read_soc}/>
                     <FormRow label={__("iso15118.content.fast_timeout")} help={__("iso15118.content.fast_timeout_help")}>
                         <Switch desc={__("iso15118.content.fast_timeout_desc")}
                                 checked={state.fast_timeout}
@@ -755,4 +1028,24 @@ export function pre_init() {
 }
 
 export function init() {
+    let active = false;
+    util.addApiEventListener("remote_access/config", () => {
+        const granted = !!API.get("remote_access/config")?.provisioning_user_uuid;
+        if (granted === active) return;
+        active = granted;
+        const id = "device_provisioning";
+        if (granted) {
+            util.remove_alert(id);
+            util.add_status_alert(id, "info", () => __("iso15118.content.provisioning_active"), () => <ProvisioningProgress/>);
+        } else {
+            util.remove_status_alert(id);
+            const device = API.get("key_store/state")?.device;
+            const reason = API.get("remote_access/config")?.provisioning_refusal;
+            const installed = device?.key && device.certificate && !reason;
+            util.add_alert(id, installed ? "success" : "warning", () => __("iso15118.content.provisioning_label"),
+                           () => installed ? __("iso15118.content.provisioning_complete") :
+                                 reason === "limit" ? __("iso15118.content.provisioning_limit_ended") :
+                                 (provisioningNotice() || __("iso15118.content.provisioning_stopped")));
+        }
+    });
 }
