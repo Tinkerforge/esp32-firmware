@@ -937,6 +937,19 @@ void Debug::register_urls()
         esp_system_abort("Crash requested");
         return req.send_plain(200);
     });
+
+    server.on_HTTPThread("/debug/dev_null", HTTP_POST, [this](WebServerRequest request) {
+        logger.printfln("Upload done");
+        return request.send_plain(200);
+    },
+    [this](WebServerRequest request, String filename, size_t offset, uint8_t *data, size_t data_len, size_t remaining) {
+        // logger.printfln("Upload %zu/%zu %zu", offset, data_len, remaining);
+        return true;
+    },
+    [this](WebServerRequest request, int error_code) {
+        logger.printfln("Data reception failed: %s (%d)", strerror(error_code), error_code);
+        return request.send_plain(500, "Failed to receive data");
+    });
 #endif
 
     server.on_HTTPThread("/debug/state_sizes", HTTP_GET, [](WebServerRequest req) {
