@@ -31,7 +31,7 @@ let x = {
             "charge_plan_enable_help": <>Optimiert Ladevorgänge ökonomisch und ökologisch anhand der gewünschten Abfahrtszeit, <a href="#day_ahead_prices">dynamischer Strompreise</a> und <a href="#solar_forecast">PV-Ertragsprognose</a>. Ladepläne werden in jedem der "Eco"-Lademodi verwendet.</>,
             "park_time_help": <>
                 <p>Gibt an, für wie viele Stunden <strong>nach Anstecken eines Fahrzeugs</strong> ein Ladeplan erstellt wird.</p>
-                <p>Beispiel: Es ist 08:00, der Ladeplan ist konfiguriert auf 'Nutze die günstigsten <strong>4 Stunden</strong> bis <strong>Heute um 20:00 Uhr</strong>' und die maximale <strong>Standzeit</strong> ist auf <strong>8 Stunden</strong> eingestellt. Der Ladevorgang wird dann für die <strong>günstigsten 4 Stunden</strong>, aber <strong>bevor die maximale Standzeit abläuft</strong>, geplant, also z.B. bis 16:00, wenn das Auto um 08:00 eingesteckt wird, aber bis 18:00 wenn das Auto um 10:00 eingesteckt wird.</p>
+                <p>Beispiel: Es ist 08:00, der Ladeplan ist konfiguriert auf 'Nutze die günstigsten <strong>4 Stunden</strong> bis <strong>Heute um 20:00 Uhr</strong>' und die maximale <strong>Standzeit</strong> ist auf <strong>8 Stunden</strong> eingestellt. Der Ladevorgang wird dann für die <strong>günstigsten 4 Stunden</strong>, aber <strong>bevor die maximale Standzeit abläuft</strong>, geplant, also z.B. bis 16:00, wenn das Fahrzeug um 08:00 eingesteckt wird, aber bis 18:00 wenn das Fahrzeug um 10:00 eingesteckt wird.</p>
                 <p>Mit dieser Konfiguration kann z.B. die Arbeitszeit von Mitarbeitern berücksichtigt werden.</p>
             </>,
             "charge_below_help": <>
@@ -73,7 +73,7 @@ let x = {
                 const start  = charger_zero_start*60*1000;
 
                 if (start == 0) {
-                    const status = `Kein Auto angeschlossen.`;
+                    const status = "Kein Fahrzeug angeschlossen.";
                     return <div>{plan}<br/>{status}</div>;
                 }
 
