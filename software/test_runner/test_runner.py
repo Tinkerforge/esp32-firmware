@@ -111,7 +111,7 @@ def main():
     parser.add_argument("--no-factory-reset", action='store_true', help="Skip the factory reset and 60-second wait before each suite")
     parser.add_argument("--no-shuffle", action='store_true', help="Don't shuffle test suites and tests")
     parser.add_argument("--coredump-dir", type=Path, default=DEFAULT_COREDUMP_DIR, help="Directory for core dumps found on the ESP under test.")
-    parser.add_argument("--firmware-elf", type=Path,         help="ELF of the firmware on the ESP under test. Is copied into --coredump-dir if it belongs to a saved core dump. Also saves a core dump left after the last test.")
+    parser.add_argument("--firmware-elf", type=Path,         help="ELF of the firmware on the ESP under test. Is copied into --coredump-dir if it belongs to a saved core dump.")
 
     args = parser.parse_args()
 
@@ -417,6 +417,13 @@ def main():
 
         result.append(jsuite)
 
+        # The factory reset before the next suite will erases the core dump. Safe it before the next suite runs.
+        if args.host is not None and not args.list_tests:
+            try:
+                save_and_erase_coredump(args.host, args.coredump_dir, args.firmware_elf, f"after suite {module_name}/{suite_name}", tprint)
+            except Exception:
+                tprint(red(f"Failed to save core dump after suite {module_name}/{suite_name}:\n{traceback.format_exc()}"))
+
         # print(f"Suite {path.stem} done.\n---stdout---")
         # print(stdout_buf.decode("utf-8"))
         # print("---stderr---")
@@ -431,12 +438,6 @@ def main():
         #     print("---stderr---")
         #     print(tc.stderr)
         #     print("\n\n\n")
-
-    if args.host is not None and args.firmware_elf is not None and not args.list_tests:
-        try:
-            save_and_erase_coredump(args.host, args.coredump_dir, args.firmware_elf, "after the last test", tprint)
-        except Exception:
-            tprint(red(f"Failed to save core dump after the last test:\n{traceback.format_exc()}"))
 
     if args.junit_xml:
         print(to_xml_report_string(result), file=sys.stdout)
