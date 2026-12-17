@@ -38,6 +38,8 @@
 #include "modules/web_server/web_server.h"
 #include "remote_access_packets.h"
 
+#include "options.h"
+
 struct sockaddr_in6;
 
 struct HttpResponse {
@@ -92,6 +94,10 @@ public:
 
     bool parse_uuid_string(const char *uuid_str, uint8_t *out);
 
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+    bool provisioning_active() const;
+#endif
+
 #if signature_sodium_public_key_length != 0 || defined(DEBUG_FS_ENABLE)
     // Authorization token decoded from an auth token or a verified service token.
     //
@@ -120,16 +126,28 @@ private:
     WebServerRequestReturnProtect handle_decode_auth_token(WebServerRequest request);
     WebServerRequestReturnProtect handle_service_token_register(WebServerRequest request);
     void fetch_service_token();
-    void parse_service_token();
+    void parse_service_token(bool provisioning = false);
     bool populate_authorization_token(const uint8_t *token_bytes, size_t decoded_token_len);
 #endif
 
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+    static constexpr char provisioning_email[] = "kd@tinkerforge.com";
+    void register_provisioning_urls();
+    void track_provisioning_user(const char *uuid);
+    void clear_provisioning_user(const String &uuid);
+    void expire_provisioning_user();
+#elif OPTIONS_PRODUCT_ID_IS_WARP4()
+    void remove_stale_provisioning_user();
+#endif
+
     const String &get_service_token_user_uuid() const;
-    Option<uint8_t> get_service_token_user_id() const;
+    Option<uint8_t> get_user_id(const String &uuid) const;
+    void track_temporary_user(const char *uuid, const String &email);
     void schedule_service_token_removal(millis_t delay);
     void cancel_service_token_removal();
     void remove_service_token_user();
     void remove_user(uint8_t id);
+    void close_user_connections(uint8_t user_id);
     void handle_remove_user_packet(const uint8_t user_uuid_wire[16]);
     String register_with_relay(const Config &relay_config,
                                const unsigned char *pk,
@@ -224,3 +242,5 @@ struct PingArgs {
     uint32_t packets_sent;
     uint32_t packets_received;
 };
+
+#include "options_end.h"
