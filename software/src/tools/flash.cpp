@@ -67,6 +67,11 @@ static uint32_t find_used_size(const esp_partition_t *partition)
     return 0;
 }
 
+bool is_partition_erased(const esp_partition_t *partition)
+{
+    return partition != nullptr && partition->size > 0 && find_used_size(partition) == 0;
+}
+
 esp_err_t erase_partition_with_delay(const esp_partition_t *partition, PartitionEraseType erase_type, size_t *erased_size_out)
 {
     uint32_t to_erase;

@@ -30,5 +30,6 @@ enum class PartitionEraseType {
     InUse,
 };
 
+bool is_partition_erased(const esp_partition_t *partition);
 esp_err_t erase_partition_with_delay(const esp_partition_t *partition, PartitionEraseType erase_type, size_t *erased_size_out = nullptr);
 esp_err_t erase_partition_with_delay(const char *partition_label, PartitionEraseType erase_type, size_t *erased_size_out = nullptr);
