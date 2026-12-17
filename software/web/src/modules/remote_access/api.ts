@@ -11,6 +11,9 @@ export interface config {
     mtu: number;
     service_token_user_uuid: string;
     service_token_timestamp_minutes: number;
+    provisioning_user_uuid?: string;
+    provisioning_until?: number;
+    provisioning_refusal?: string;
     users: user[];
 }
 
@@ -83,3 +86,4 @@ export type get_secret_salt = registration_config;
 export type config_update = registration_config;
 export type login = register;
 export type service_token_register = {};
+export type provision = {};

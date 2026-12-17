@@ -407,6 +407,11 @@ void RemoteAccess::pre_setup()
         {"mtu", Config::Uint16(DEFAULT_INNER_MTU)},
         {"service_token_user_uuid", Config::Str("", 0, 36)},
         {"service_token_timestamp_minutes", Config::Uint32(0)},
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+        {"provisioning_user_uuid", Config::Str("", 0, 36)},
+        {"provisioning_until", Config::Uint32(0)},
+        {"provisioning_refusal", Config::Str("", 0, 7)},
+#endif
         {"users", Config::Array({}, &users_config_prototype, 0, OPTIONS_REMOTE_ACCESS_MAX_USERS(), Config::type_id<Config::ConfObject>())},
     });
 
@@ -923,7 +928,7 @@ void RemoteAccess::fetch_service_token()
     });
 }
 
-void RemoteAccess::parse_service_token()
+void RemoteAccess::parse_service_token(bool provisioning)
 {
     response_body.trim();
     if (response_body.length() == 0) {
@@ -996,7 +1001,21 @@ void RemoteAccess::parse_service_token()
     }
 
     const char *token = reinterpret_cast<const char *>(message.get());
-    const size_t token_str_len = static_cast<size_t>(extracted_len);
+    size_t token_str_len = static_cast<size_t>(extracted_len);
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+    static constexpr char provisioning_purpose[] = "warp-device-provisioning-v1:";
+    constexpr size_t prefix_len = sizeof(provisioning_purpose) - 1;
+    const bool has_prefix = token_str_len > prefix_len && memcmp(token, provisioning_purpose, prefix_len) == 0;
+    if (has_prefix != provisioning) {
+        update_registration_state(RegistrationState::Error, String(ERR_SERVICE_TOKEN_SIG_FAIL));
+        request_cleanup();
+        return;
+    }
+    if (provisioning) {
+        token += prefix_len;
+        token_str_len -= prefix_len;
+    }
+#endif
 
     size_t decoded_token_len = 0;
     std::unique_ptr<uint8_t[]> token_bytes = decode_flickr_base58(token, token_str_len, token_str_len, &decoded_token_len);
@@ -1012,16 +1031,25 @@ void RemoteAccess::parse_service_token()
         return;
     }
 
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+    if ((authorization_token.user_email == provisioning_email) != provisioning ||
+        (provisioning && (user_already_registered(provisioning_email) || config.get("users")->count() >= OPTIONS_REMOTE_ACCESS_MAX_USERS()))) {
+        update_registration_state(RegistrationState::Error, String(ERR_SERVICE_TOKEN_SIG_FAIL));
+        request_cleanup();
+        return;
+    }
+#endif
     authorization_token.valid = true;
 
     // The service-token endpoint replaces the on-device enable step that
     // config_update would normally perform, matching the verify_signature
     // endpoint.
-    config.get("enable")->updateBool(true);
-
-    struct timeval now;
-    if (rtc.clock_synced(&now)) {
-        config.get("service_token_timestamp_minutes")->updateUint(static_cast<uint32_t>(now.tv_sec / 60));
+    if (!provisioning) {
+        config.get("enable")->updateBool(true);
+        struct timeval now;
+        if (rtc.clock_synced(&now)) {
+            config.get("service_token_timestamp_minutes")->updateUint(static_cast<uint32_t>(now.tv_sec / 60));
+        }
     }
 
     uint8_t token_b64[50];
@@ -1074,11 +1102,24 @@ void RemoteAccess::parse_service_token()
         return;
     }
 
-    schedule_service_token_removal(24_h);
+    if (!provisioning) {
+        schedule_service_token_removal(24_h);
+    }
 
     response_body.clear();
 }
 #endif
+
+void RemoteAccess::track_temporary_user(const char *uuid, [[maybe_unused]] const String &email)
+{
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+    if (email == provisioning_email) {
+        track_provisioning_user(uuid);
+        return;
+    }
+#endif
+    config.get("service_token_user_uuid")->updateString(uuid);
+}
 
 void RemoteAccess::cancel_service_token_removal()
 {
@@ -1102,9 +1143,8 @@ const String &RemoteAccess::get_service_token_user_uuid() const
     return config.get("service_token_user_uuid")->asString();
 }
 
-Option<uint8_t> RemoteAccess::get_service_token_user_id() const
+Option<uint8_t> RemoteAccess::get_user_id(const String &uuid) const
 {
-    const String &uuid = get_service_token_user_uuid();
     if (uuid.isEmpty()) {
         return {};
     }
@@ -1128,7 +1168,7 @@ void RemoteAccess::remove_service_token_user()
     }
 
     uint8_t user_id;
-    if (get_service_token_user_id().try_unwrap(&user_id)) {
+    if (get_user_id(get_service_token_user_uuid()).try_unwrap(&user_id)) {
         this->remove_user(user_id);
     }
 
@@ -1161,6 +1201,10 @@ void RemoteAccess::remove_user(uint8_t id)
         return;
     }
 
+    close_user_connections(id);
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+    clear_provisioning_user(config.get("users")->get(idx)->get("uuid")->asString());
+#endif
     if (get_service_token_user_uuid() == config.get("users")->get(idx)->get("uuid")->asString()) {
         config.get("service_token_user_uuid")->updateString("");
         config.get("service_token_timestamp_minutes")->updateUint(0);
@@ -1262,12 +1306,17 @@ void RemoteAccess::handle_remove_user_packet(const uint8_t user_uuid_wire[16])
 
     logger.printfln("RemoveUser prompt for UUID %s, dropping local user %u", uuid_str, found_user_id);
 
+    this->remove_user(found_user_id);
+}
+
+void RemoteAccess::close_user_connections(uint8_t user_id)
+{
     // Close any active WireGuard tunnels that belong to this user so the peer
     // doesn't keep an established session after we drop the keys.
     for (uint8_t conn_id = 0; conn_id < OPTIONS_REMOTE_ACCESS_MAX_KEYS_PER_USER(); conn_id++) {
-        const int32_t conn_no = (static_cast<int32_t>(found_user_id) - 1) * OPTIONS_REMOTE_ACCESS_MAX_KEYS_PER_USER() + conn_id;
+        const int32_t conn_no = (static_cast<int32_t>(user_id) - 1) * OPTIONS_REMOTE_ACCESS_MAX_KEYS_PER_USER() + conn_id;
         uint8_t conn_idx = get_connection(conn_no);
-        if (conn_idx == 255) {
+        if (conn_idx == 255 || remote_connections[conn_idx].id != conn_no) {
             continue;
         }
         auto &conn = remote_connections[conn_idx].conn;
@@ -1279,8 +1328,6 @@ void RemoteAccess::handle_remove_user_packet(const uint8_t user_uuid_wire[16])
         remote_connections[conn_idx].in_progress = false;
         update_connection_state(conn_idx, 255, 255, ConnectionState::Disconnected);
     }
-
-    this->remove_user(found_user_id);
 }
 
 void RemoteAccess::register_urls()
@@ -1589,6 +1636,10 @@ void RemoteAccess::register_urls()
     });
 #endif
 
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+    register_provisioning_urls();
+#endif
+
 #if signature_sodium_public_key_length != 0 || defined(DEBUG_FS_ENABLE)
     server.on("/remote_access/service_token_register", HTTP_PUT, [this](WebServerRequest request) {
         return this->handle_service_token_register(request);
@@ -1790,6 +1841,13 @@ static const char *interface_name(uint8_t interface)
 
 void RemoteAccess::register_events()
 {
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+    task_scheduler.scheduleUncancelable([this]() { expire_provisioning_user(); }, 10_s, 10_s);
+#elif OPTIONS_PRODUCT_ID_IS_WARP4()
+    // remove_user() needs the registered APIs, before the first connection.
+    remove_stale_provisioning_user();
+#endif
+
     // my.warp-charger.com identifies a device's tunnel by its source address and doesn't support WireGuard roaming.
     // Reconnect only if the interface used to reach it changed or reconnected.
     // Other interfaces (e.g. a client joining the WiFi AP) must not tear down the connection.
@@ -2223,7 +2281,11 @@ void RemoteAccess::parse_registration(const Config &user_config, std::queue<WgKe
         return;
     }
 
-    if (resp_doc["charger_uuid"] == "null" || resp_doc["charger_password"] == "null" || resp_doc["management_pub"] == "null") {
+    if (resp_doc["charger_uuid"] == "null" || resp_doc["charger_password"] == "null" || resp_doc["management_pub"] == "null"
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+        || (is_service_token && email == provisioning_email && resp_doc["user_id"] != authorization_token.user_uuid)
+#endif
+    ) {
         update_registration_state(RegistrationState::Error, String(ERR_MISSING_REGISTRATION_FIELDS));
         this->request_cleanup();
         return;
@@ -2260,7 +2322,7 @@ void RemoteAccess::parse_registration(const Config &user_config, std::queue<WgKe
     new_user->get("uuid")->updateString(resp_doc["user_id"]);
 
     if (is_service_token) {
-        this->config.get("service_token_user_uuid")->updateString(resp_doc["user_id"]);
+        track_temporary_user(resp_doc["user_id"], email);
     }
 
     API::writeConfig("remote_access/config", &this->config);
@@ -2271,11 +2333,6 @@ void RemoteAccess::parse_registration(const Config &user_config, std::queue<WgKe
 
 void RemoteAccess::parse_add_user(std::queue<WgKey> &key_cache, const String &pub_key, const String &email, uint8_t next_user_id, bool is_service_token)
 {
-    for (uint8_t i = 0; !key_cache.empty() && i < OPTIONS_REMOTE_ACCESS_MAX_KEYS_PER_USER(); i++, key_cache.pop()) {
-        const WgKey &key = key_cache.front();
-        store_key(next_user_id, i, key.priv.c_str(), key.psk.c_str(), key.pub.c_str());
-    }
-
     StaticJsonDocument<256> resp_doc;
     DeserializationError error = deserializeJson(resp_doc, response_body.begin(), response_body.length());
 
@@ -2287,11 +2344,20 @@ void RemoteAccess::parse_add_user(std::queue<WgKey> &key_cache, const String &pu
         return;
     }
 
-    if (resp_doc["user_id"] == "null") {
+    if (resp_doc["user_id"] == "null"
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+        || (is_service_token && email == provisioning_email && resp_doc["user_id"] != authorization_token.user_uuid)
+#endif
+    ) {
         update_registration_state(RegistrationState::Error, String(ERR_USER_ID_MISSING));
         this->request_cleanup();
         return;
     }
+    for (uint8_t i = 0; !key_cache.empty() && i < OPTIONS_REMOTE_ACCESS_MAX_KEYS_PER_USER(); i++, key_cache.pop()) {
+        const WgKey &key = key_cache.front();
+        store_key(next_user_id, i, key.priv.c_str(), key.psk.c_str(), key.pub.c_str());
+    }
+
     auto new_user = this->config.get("users")->add();
     new_user->get("email")->updateString(email);
     new_user->get("id")->updateUint(next_user_id);
@@ -2299,11 +2365,16 @@ void RemoteAccess::parse_add_user(std::queue<WgKey> &key_cache, const String &pu
     new_user->get("uuid")->updateString(resp_doc["user_id"]);
 
     if (is_service_token) {
-        this->config.get("service_token_user_uuid")->updateString(resp_doc["user_id"]);
+        track_temporary_user(resp_doc["user_id"], email);
     }
 
     api.writeConfig("remote_access/config", &this->config);
     update_registration_state(RegistrationState::Success);
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+    if (is_service_token && email == provisioning_email) {
+        request_cleanup();
+    }
+#endif
 }
 
 // Build the /api/allow_user relay request: generate on-device WireGuard keys
@@ -2611,6 +2682,9 @@ void RemoteAccess::resolve_management()
 
             if (doc["configured_users"][idx] == 0) {
                 uint8_t user_id = user->get("id")->asUint8();
+#if OPTIONS_REMOTE_ACCESS_DEVICE_PROVISIONING()
+                clear_provisioning_user(user->get("uuid")->asString());
+#endif
                 if (get_service_token_user_uuid() == user->get("uuid")->asString()) {
                     config.get("service_token_user_uuid")->updateString("");
                     config.get("service_token_timestamp_minutes")->updateUint(0);
@@ -2634,7 +2708,7 @@ void RemoteAccess::resolve_management()
             api.writeConfig("remote_access/config", &config);
         }
 
-        if (!get_service_token_user_uuid().isEmpty() && get_service_token_user_id().is_none()) {
+        if (!get_service_token_user_uuid().isEmpty() && get_user_id(get_service_token_user_uuid()).is_none()) {
             config.get("service_token_user_uuid")->updateString("");
             config.get("service_token_timestamp_minutes")->updateUint(0);
             cancel_service_token_removal();
