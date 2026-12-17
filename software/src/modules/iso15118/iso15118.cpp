@@ -162,10 +162,8 @@
 // ============================================================================
 // Charge via ISO 15118-20 (charge_via_iso15118=true)
 // ============================================================================
-// TBD: Will only be available for EVs that support ISO 15118-20,
-//      In this mode it will be possible to read SoC and charge directly
-//      through ISO 15118 without switching to IEC 61851 at all.
-//      This will (if the EV supports it) also allow bidirectional charging.
+// PE requires mutual TLS 1.3 for AC charging. Legacy protocols can only
+// read the SoC before switching to PWM.
 // ============================================================================
 
 
@@ -355,6 +353,95 @@ void ISO15118::credentials_changed(bool reset_session)
         common.reset_active_socket();
     }
     common.tls.certs_dirty = true;
+    task_scheduler.scheduleOnce([this]() { reconcile_enabled(); });
+}
+
+seconds_t ISO15118::get_slac_init_timeout() const
+{
+    IIso15118CredentialProvider::ControllerValues values;
+    if (credentials().get_controller_values(&values)) {
+        return seconds_t{values.pwm_charging_fallback_timeout_s < 1 ? 1 : values.pwm_charging_fallback_timeout_s};
+    }
+    return is_fast_timeout() ? SLAC_TT_EVSE_SLAC_INIT_FAST : SLAC_TT_EVSE_SLAC_INIT;
+}
+
+bool ISO15118::is_enabled() const
+{
+    if (!is_configured()) {
+        return false;
+    }
+    return credentials().is_iso15118_enabled();
+}
+
+void ISO15118::reconcile_enabled()
+{
+    if (is_enabled()) {
+        if (debug_mode.is_enabled()) {
+            if (!is_setup) {
+                debug_mode.start();
+                is_setup = true;
+            }
+        } else {
+            if (!is_setup) {
+                sdp.setup_socket();
+                common.setup_socket();
+                is_setup = true;
+                // Unplugging while disabled skips the state A cleanup.
+                trace("ISO15118: Enabled, rearming for next EV");
+                rearm_for_next_ev();
+            }
+        }
+        ensure_state_machine_running();
+        return;
+    }
+
+    if (!is_setup && state_machine_task == 0 && slac.state == SLACState::ModemDisabled) {
+        return;
+    }
+
+    // stop_modem_if_disabled() calls this again when the update is done.
+    if (modem_firmware.is_flashing()) {
+        return;
+    }
+
+    if (state_machine_task != 0) {
+        task_scheduler.cancel(state_machine_task);
+        state_machine_task = 0;
+    }
+    cancel_pending_tasks();
+    slac.cancel_link_up_task();
+    sdp.close_socket();
+    common.close_socket();
+    is_setup = false;
+    nonegotiation_pending = false;
+    reslac_guard_deadline = 0_us;
+    communication_setup_deadline = 0_us;
+    qca700x.link_down();
+    iso2.reset_dc_soc_done();
+    iso2.reset_session();
+    din70121.reset_session();
+    iso20.reset_session();
+    iec_temporary_active = false;
+    slac.state = SLACState::ModemDisabled;
+    slac.api_state.get("modem_found")->updateBool(false);
+    set_charging_protocol(TF_EVSE_V2_CHARGING_PROTOCOL_IEC61851_PERMANENT, 1000);
+    evse_v2.set_plc_modem(false);
+    qca700x.disable();
+}
+
+void ISO15118::refresh_evseid()
+{
+    IIso15118CredentialProvider::ControllerValues values;
+    if (credentials().get_controller_values(&values) && values.evse_id[0] != '\0') {
+        const size_t len = strlen(values.evse_id);
+        if (len < sizeof(evseid_iso)) {
+            memcpy(evseid_iso, values.evse_id, len + 1);
+            evseid_iso_len = static_cast<uint16_t>(len);
+            return;
+        }
+    }
+    memcpy(evseid_iso, evseid_iso_default, evseid_iso_default_len + 1u);
+    evseid_iso_len = evseid_iso_default_len;
 }
 
 void ISO15118::pre_setup()
@@ -417,60 +504,18 @@ void ISO15118::pre_setup()
         {"min_charge_current", Config::Uint16(1000)},
         {"fast_timeout", Config::Bool(false)},
     }), [this](Config &update, ConfigSource source) -> String {
-        const bool was_enabled = is_enabled();
+        const bool was_enabled = is_configured();
         const bool will_be_enabled = update.get("autocharge")->asBool() ||
                                      update.get("read_soc")->asBool() ||
                                      update.get("charge_via_iso15118")->asBool();
 
-        // The config restore at boot also passes through here. setup() and register_urls() handle the boot case.
+        // register_urls() handles config restore at boot.
         if (initialized && will_be_enabled != was_enabled) {
             if (!will_be_enabled && modem_firmware.is_flashing()) {
                 return "PLC modem firmware update in progress, try again later.";
             }
 
-            if (will_be_enabled) {
-                if (!is_setup) {
-                    task_scheduler.scheduleOnce([this]() {
-                        sdp.setup_socket();
-                        common.setup_socket();
-                        is_setup = true;
-                    });
-                }
-
-                if (state_machine_task == 0) {
-                    state_machine_task = task_scheduler.scheduleWithFixedDelay([this]() {
-                        this->state_machines_loop();
-                    }, ISO15118_STATE_MACHINES_INTERVAL, ISO15118_STATE_MACHINES_INTERVAL);
-                }
-
-                // TODO: Check if charge is currently ongoing:
-                //       If IEC 61851 charge is ongoing, we should only change the protocol after the charge is done.
-                //       If no charge is ongoing, we can change the protocol immediately.
-                //       If the EVSE Bricklet is already in ISO 15118 mode, we can continue with the state it is already in.
-                // SLAC may still be in ModemDisabled from an earlier session and an unplug while disabled skipped the state A cleanup.
-                iso15118.trace("ISO15118: Enabled, rearming for next EV");
-                rearm_for_next_ev();
-            } else {
-                // TODO: Close sockets and set is_setup = false
-                task_scheduler.cancel(state_machine_task);
-                state_machine_task = 0;
-
-                // Cancel all pending CP/modem tasks and sequence timeouts
-                cancel_pending_tasks();
-                common.reset_active_socket(); // Also cancels sequence timeouts
-                nonegotiation_pending = false;
-                reslac_guard_deadline = 0_us;
-                communication_setup_deadline = 0_us;
-
-                // TODO: Check if charge is currently ongoing:
-                //       If IEC 61851 charge is ongoing, we should only change the protocol after the charge is done.
-                //       If no charge is ongoing, we can change the protocol immediately.
-                //       If the EVSE Bricklet is already in IEC 61851 mode, we can continue with the state it is already in.
-                iso15118.set_charging_protocol(TF_EVSE_V2_CHARGING_PROTOCOL_IEC61851_PERMANENT, 1000);
-                evse_v2.set_plc_modem(false);
-                slac.state = SLACState::ModemDisabled;
-                qca700x.disable();
-            }
+            task_scheduler.scheduleOnce([this]() { reconcile_enabled(); });
         }
 
         if (initialized && update.get("charge_via_iso15118")->asBool() != config.get("charge_via_iso15118")->asBool()) {
@@ -510,14 +555,14 @@ void ISO15118::setup()
     pe_request.setup();
 #endif
 
-    // Generate EVSEID for ISO 15118-2 / ISO 15118-20
     // Format: "DEWRPE" + base32(local_uid_num)
     // "DE" = country code (Germany), "WRP" = EVSE operator ID, "E" = ID type (EVSE)
     // base32 encoding uses RFC 4648 alphabet (A-Z, 2-7) for an unambiguous 7-char outlet ID.
     const uint32_t local_uid_num = esp32_common.get_uid_num();
-    strcpy(evseid_iso, "DEWRPE");
-    encode_iso_evseid(local_uid_num, evseid_iso + 6);
-    evseid_iso_len = 13;
+    strcpy(evseid_iso_default, "DEWRPE");
+    encode_iso_evseid(local_uid_num, evseid_iso_default + 6);
+    evseid_iso_default_len = 13;
+    refresh_evseid();
 
     // Generate EVSEID for DIN 70121
     // Format: "49*000*" + decimal(local_uid_num), nibble-encoded per DIN SPEC 91286
@@ -537,13 +582,7 @@ void ISO15118::setup()
 
     initialized = true;
 
-    if (is_enabled()) {
-        sdp.setup_socket();
-        common.setup_socket();
-        is_setup = true;
-    } else {
-        is_setup = false;
-    }
+    is_setup = false;
 
 }
 
@@ -692,18 +731,7 @@ void ISO15118::register_urls()
 #pragma GCC diagnostic pop
     });
 
-    // Enable ISO15118 on the EVSE Bricklet
-    if (is_enabled()) {
-        // Ensure PLC modem is enabled. If only the ESP32 restarted while the
-        // EVSE Bricklet kept running with the modem in hardware reset (from a
-        // previous set_plc_modem(false) after SessionStop), the modem would
-        // stay disabled forever.
-        evse_v2.set_plc_modem(true);
-        iso15118.set_charging_protocol(TF_EVSE_V2_CHARGING_PROTOCOL_ISO15118, 50);
-        state_machine_task = task_scheduler.scheduleWithFixedDelay([this]() {
-            this->state_machines_loop();
-        }, 1_s, ISO15118_STATE_MACHINES_INTERVAL);
-    }
+    reconcile_enabled();
 }
 
 void ISO15118::register_events()
@@ -772,6 +800,23 @@ void ISO15118::rearm_for_next_ev()
     slac.reset_ev_connected_reported();
 }
 
+void ISO15118::allow_legacy_sdp_retry()
+{
+    // The Born retries SDP about 20 s after the TLS alert, sometimes past the 30 s setup deadline.
+    const micros_t now = now_us();
+    if (legacy_sdp_retry_used || communication_setup_deadline <= now) {
+        return;
+    }
+
+    legacy_sdp_retry_used = true;
+    const micros_t retry_deadline = now + 25_s;
+    if (retry_deadline > communication_setup_deadline) {
+        communication_setup_deadline = retry_deadline;
+    }
+    trace("ISO15118: TLS 1.2 rejected, allowing %u ms for legacy SDP retry",
+          (communication_setup_deadline - now).to<millis_t>().as<unsigned>());
+}
+
 void ISO15118::state_machines_loop()
 {
     // QCA700x SPI polling must always run (hardware communication)
@@ -803,7 +848,8 @@ void ISO15118::state_machines_loop()
         communication_setup_deadline = 0_us;
         nonegotiation_pending = false;
         reslac_guard_deadline = 0_us;
-        iso15118.trace("ISO15118: Communication setup timeout, no V2G communication after SLAC match, beginning IEC transition");
+        iso15118.trace("ISO15118: Communication setup timeout %s, beginning IEC transition",
+                       legacy_sdp_retry_used ? "after TLS 1.2 rejection" : "after SLAC match");
         begin_iec_transition(fds[FDS_ACTIVE_INDEX].fd >= 0 ? ModemOff::Delayed : ModemOff::Immediate);
     }
 
@@ -863,6 +909,9 @@ void ISO15118::state_machines_loop()
 
     // Handle active DIN/ISO2/ISO20 TCP connection
     if (fds[FDS_ACTIVE_INDEX].fd >= 0) {
+        // reset_active_socket() clears the negotiated mode, including on FIN/RST.
+        const bool legacy_soc_only = common.legacy_soc_only;
+        const bool was_iso2 = common.exi_in_use == Common::ExiType::Iso2;
         bool connection_closed = false;
 
         if (static_cast<unsigned short>(fds[FDS_ACTIVE_INDEX].revents) & (POLLERR | POLLHUP | POLLNVAL)) {
@@ -880,10 +929,11 @@ void ISO15118::state_machines_loop()
             }
         }
 
-        if (connection_closed) {
+        if (connection_closed && !(was_iso2 && iso2.is_paused())) {
+            const bool soc_only = legacy_soc_only || is_read_soc_only();
             // The EV ended the session unilaterally by closing TCP (FIN or RST)
             // after the SoC was read, without ever sending SessionStopReq
-            if (!iec_temporary_active && is_read_soc_only() && !nonegotiation_pending &&
+            if (!iec_temporary_active && soc_only && !nonegotiation_pending &&
                 use_nonegotiation_after_soc() &&
                 (iso2.soc_was_read() || din70121.soc_was_read())) {
                 if (plc_modem_off_task != 0) {
@@ -913,7 +963,7 @@ void ISO15118::state_machines_loop()
             // If the EV closes the socket unexpectedly (e.g. after FAILED response),
             // begin IEC transition. Not while a forced re-SLAC round is pending:
             // there the EV closing TCP after SessionStop is expected.
-            if (!iec_temporary_active && is_read_soc_only() && !nonegotiation_pending) {
+            if (!iec_temporary_active && soc_only && !nonegotiation_pending) {
                 iso15118.trace("ISO15118: EV closed TCP after shutdown/FAILED, beginning IEC transition");
                 begin_iec_transition(plc_modem_off_task == 0 ? ModemOff::Immediate : ModemOff::None);
             }
@@ -977,7 +1027,6 @@ void ISO15118::ensure_state_machine_running()
             this->state_machines_loop();
         }, ISO15118_STATE_MACHINES_INTERVAL, ISO15118_STATE_MACHINES_INTERVAL);
     }
-    is_setup = true;
 }
 
 // Bring up the prerequisites for a PIB transfer.
@@ -1075,15 +1124,7 @@ void ISO15118::stop_modem_if_disabled()
     }
 
     iso15118.trace("ISO15118: Disabled, powering off PLC modem after firmware check");
-
-    if (state_machine_task != 0) {
-        task_scheduler.cancel(state_machine_task);
-        state_machine_task = 0;
-    }
-
-    evse_v2.set_plc_modem(false);
-    slac.state = SLACState::ModemDisabled;
-    qca700x.disable();
+    reconcile_enabled();
 }
 
 void ISO15118::schedule_delayed_modem_off()

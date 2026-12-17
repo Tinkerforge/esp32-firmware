@@ -45,6 +45,7 @@
 #include "cbv2g/din/din_msgDefEncoder.h"
 #include "cbv2g/common/exi_bitstream.h"
 
+#include "options.h"
 #include "gcc_warnings.h"
 
 // EVCC vendor detection for vendor-specific behavior.
@@ -270,6 +271,9 @@ void Common::handle_socket()
                     api_state.get("encryption")->updateEnum(Encryption::TLS12);
                 }
                 iso15118.trace("Common: TLS handshake completed, ready for V2G communication");
+            } else if (tls.get_handshake_state() == TlsHandshakeState::LEGACY_TLS12_REJECTED) {
+                iso15118.allow_legacy_sdp_retry();
+                reset_active_socket();
             } else if (tls.get_handshake_state() == TlsHandshakeState::FAILED) {
                 iso15118.trace("Common: TLS handshake failed, closing connection");
                 reset_active_socket();
@@ -308,6 +312,10 @@ void Common::handle_socket()
 
 void Common::reset_active_socket()
 {
+    if (socket_close_task != 0) {
+        task_scheduler.cancel(socket_close_task);
+        socket_close_task = 0;
+    }
     tls.end_session();
     tls_requested_by_ev = false;
     api_state.get("encryption")->updateEnum(Encryption::Unencrypted);
@@ -319,9 +327,23 @@ void Common::reset_active_socket()
     iso15118.set_poll_fd(FDS_ACTIVE_INDEX, -1);
     state = CommonState::Idle;
     exi_in_use = ExiType::AppHand;
+    legacy_soc_only = false;
     cancel_sequence_timeout(iso15118.iso2.next_timeout);
     cancel_sequence_timeout(iso15118.din70121.next_timeout);
     cancel_sequence_timeout(iso15118.iso20.next_timeout);
+}
+
+void Common::schedule_socket_close(millis_t delay)
+{
+    // reset_active_socket() cancels the timer because the next connection may reuse the fd.
+    if ((active_socket < 0) || (socket_close_task != 0)) {
+        return;
+    }
+
+    socket_close_task = task_scheduler.scheduleOnce([this]() {
+        socket_close_task = 0;
+        reset_active_socket();
+    }, delay);
 }
 
 void Common::prepare_din_header(struct din_MessageHeaderType *header)
@@ -347,6 +369,10 @@ void Common::prepare_iso2_header(struct iso2_MessageHeaderType *header)
 void Common::send_exi(ExiType type)
 {
     memset(exi_data, 0, EXI_DATA_SIZE);
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    rx_exi = nullptr;
+    rx_exi_len = 0;
+#endif
 
     exi_bitstream exi;
     exi_bitstream_init(&exi, exi_data, EXI_DATA_SIZE, sizeof(V2GTP_Header), nullptr);
@@ -415,6 +441,49 @@ void Common::send_exi(ExiType type)
     }
 }
 
+#if OPTIONS_ISO15118_PNC_ENABLED()
+void Common::send_exi_raw(const uint8_t *exi, size_t exi_len, ExiType type)
+{
+    if (exi_len + sizeof(V2GTP_Header) > EXI_DATA_SIZE) {
+        iso15118.trace("Common: Raw EXI payload too large: %zu", exi_len);
+        return;
+    }
+
+    rx_exi = nullptr;
+    rx_exi_len = 0;
+    memmove(exi_data + sizeof(V2GTP_Header), exi, exi_len);
+
+    V2GTP_Header *header = reinterpret_cast<V2GTP_Header*>(exi_data);
+    header->protocol_version         = 0x01;
+    header->inverse_protocol_version = 0xFE;
+
+    V2GTPPayloadType payload_type = V2GTPPayloadType::SAP;
+    if (type == ExiType::Iso20) {
+        payload_type = V2GTPPayloadType::ISO20Common;
+    } else if (type == ExiType::Iso20Ac) {
+        payload_type = V2GTPPayloadType::ISO20AC;
+    }
+    header->payload_type             = htons(static_cast<uint16_t>(payload_type));
+    header->payload_length           = htonl(exi_len);
+
+    const size_t total_length = exi_len + sizeof(V2GTP_Header);
+    ssize_t send_ret;
+
+    if (tls.is_session_active()) {
+        send_ret = tls.write(exi_data, total_length);
+    } else {
+        send_ret = send(active_socket, exi_data, total_length, 0);
+    }
+
+    if (send_ret < 0) {
+        iso15118.trace("Common: Failed to send data: %zd (errno %d)", send_ret, errno);
+        reset_active_socket();
+        return;
+    }
+}
+
+#endif
+
 void Common::decode(uint8_t *data, const size_t length)
 {
     // A short frame would underflow the payload size below (exi_bitstream_init).
@@ -445,6 +514,10 @@ void Common::decode(uint8_t *data, const size_t length)
 
     exi_bitstream exi;
     exi_bitstream_init(&exi, &data[sizeof(V2GTP_Header)], length - sizeof(V2GTP_Header), 0, nullptr);
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    rx_exi = &data[sizeof(V2GTP_Header)];
+    rx_exi_len = length - sizeof(V2GTP_Header);
+#endif
 
     if (exi_in_use == ExiType::AppHand) {
         // Lazy-alloc appHand buffers on first use; they stay allocated for the session lifetime.
@@ -486,6 +559,8 @@ void Common::handle_supported_app_protocol_req()
     // V2G communication has started
     iso15118.communication_setup_deadline = 0_us;
 
+    iso15118.refresh_evseid();
+
     // Check all schemas for DIN, ISO2 and ISO20
     iso15118.trace("EV supports %u protocols", req->AppProtocol.arrayLen);
     api_state.get("supported_protocols")->removeAll();
@@ -507,8 +582,10 @@ void Common::handle_supported_app_protocol_req()
             iso2_schema_id = req->AppProtocol.array[i].SchemaID;
             iso2_index     = i;
         } else if(strnstr(req->AppProtocol.array[i].ProtocolNamespace.characters, "iso:15118:-20:AC", req->AppProtocol.array[i].ProtocolNamespace.charactersLen) != nullptr) {
-            iso20_schema_id = req->AppProtocol.array[i].SchemaID;
-            iso20_index     = i;
+            if (req->AppProtocol.array[i].VersionNumberMajor == 1) {
+                iso20_schema_id = req->AppProtocol.array[i].SchemaID;
+                iso20_index     = i;
+            }
         }
 
         iso15118.trace("%d: %s", req->AppProtocol.array[i].SchemaID, req->AppProtocol.array[i].ProtocolNamespace.characters);
@@ -518,13 +595,26 @@ void Common::handle_supported_app_protocol_req()
         detect_evcc_vendor_from_protocol(req->AppProtocol.array[i].ProtocolNamespace.characters, req->AppProtocol.array[i].ProtocolNamespace.charactersLen);
     }
 
+    const bool tls13_active = tls.is_session_active() && tls.is_tls13_active();
+    if ((!tls13_active || !tls.is_mutual_auth_session()) && iso20_schema_id != UINT8_MAX) {
+        iso15118.trace("Not selecting ISO 15118-20 without mutual TLS 1.3");
+        iso20_schema_id = UINT8_MAX;
+    }
+
     const bool no_protocol_match = (din70121_schema_id == UINT8_MAX) && (iso2_schema_id == UINT8_MAX) && (iso20_schema_id == UINT8_MAX);
     const bool force_nonegotiation = iso15118.nonegotiation_pending ||
                                      (iso15118.is_autocharge_only() && iso15118.use_nonegotiation_autocharge());
 
-    if (no_protocol_match || force_nonegotiation) {
+    // The EV may retry SDP without TLS after a TLS 1.2 rejection.
+    const bool legacy_fallback = !no_protocol_match && !force_nonegotiation && iso20_schema_id == UINT8_MAX &&
+                                 iso15118.config.get("charge_via_iso15118")->asBool() && !iso15118.credentials().supports_iso2_ac();
+    const bool skip_soc = legacy_fallback && (!iso15118.config.get("read_soc")->asBool() || !iso15118.is_soc_compatible());
+
+    if (no_protocol_match || force_nonegotiation || skip_soc) {
         if (no_protocol_match) {
-            iso15118.trace("EV does not support DIN 70121, ISO 15118-2 or ISO 15118-20:AC");
+            iso15118.trace("No usable V2G protocol, falling back to IEC 61851");
+        } else if (skip_soc) {
+            iso15118.trace("Legacy fallback: SoC reading disabled or incompatible, switching to IEC 61851");
         } else {
             iso15118.trace("Forcing Failed_NoNegotiation (%s)", iso15118.nonegotiation_pending ? "after SoC" : "autocharge");
         }
@@ -545,25 +635,29 @@ void Common::handle_supported_app_protocol_req()
         // detect the EV closing TCP, which triggers early modem shutdown.
         iso15118.begin_iec_transition(ISO15118::ModemOff::Delayed);
     } else {
-        // Priority: ISO2 > DIN > ISO20. ISO20 is currently testing-only.
+        legacy_soc_only = legacy_fallback;
+        if (legacy_soc_only) {
+            iso15118.trace("Legacy fallback: DC SoC reading only, then IEC 61851");
+        }
+
         const bool prefer_din = iso15118.use_prefer_din() && iso15118.is_read_soc_only() && (din70121_schema_id != UINT8_MAX);
         uint8_t schema_id = 0;
         uint8_t index     = 0;
-        if (iso2_schema_id != UINT8_MAX && !prefer_din) {
+        if (iso20_schema_id != UINT8_MAX) {
+            schema_id  = iso20_schema_id;
+            index      = iso20_index;
+            exi_in_use = ExiType::Iso20;
+            iso15118.trace("Using ISO 15118-20:AC (TLS 1.3)");
+        } else if (iso2_schema_id != UINT8_MAX && !prefer_din) {
             schema_id  = iso2_schema_id;
             index      = iso2_index;
             exi_in_use = ExiType::Iso2;
             iso15118.trace("Using ISO 15118-2");
-        } else if (din70121_schema_id != UINT8_MAX) {
+        } else {
             schema_id  = din70121_schema_id;
             index      = din70121_index;
             exi_in_use = ExiType::Din;
             iso15118.trace("Using DIN 70121%s", prefer_din && iso2_schema_id != UINT8_MAX ? " (preferred over ISO 15118-2)" : "");
-        } else {
-            schema_id  = iso20_schema_id;
-            index      = iso20_index;
-            exi_in_use = ExiType::Iso20;
-            iso15118.trace("Using ISO 15118-20:AC");
         }
         api_state.get("protocol")->updateString(req->AppProtocol.array[index].ProtocolNamespace.characters);
 
@@ -574,9 +668,20 @@ void Common::handle_supported_app_protocol_req()
         res->SchemaID_isUsed = 1;
 
         send_exi(Common::ExiType::AppHand);
+        if (active_socket < 0) {
+            if (legacy_fallback) {
+                iso15118.begin_iec_transition(ISO15118::ModemOff::Immediate);
+            }
+            return;
+        }
         state = CommonState::ProtocolNegotiated;
 
         iso15118.set_charging_protocol(TF_EVSE_V2_CHARGING_PROTOCOL_ISO15118, 50);
+        if (legacy_soc_only) {
+            // SAP stopped the setup timer before SessionSetupReq.
+            auto &timer = exi_in_use == ExiType::Iso2 ? iso15118.iso2.next_timeout : iso15118.din70121.next_timeout;
+            schedule_sequence_timeout(timer, V2G_SECC_SEQUENCE_TIMEOUT, "Legacy SoC");
+        }
 
         trace_iso("SupportedAppProtocolRes sent");
         trace_iso(" use %d: %s", schema_id, req->AppProtocol.array[index].ProtocolNamespace.characters);
@@ -594,10 +699,15 @@ void cancel_sequence_timeout(uint64_t &next_timeout)
 void schedule_sequence_timeout(uint64_t &next_timeout, millis_t timeout, const char *protocol_name)
 {
     next_timeout = task_scheduler.scheduleOnce([&next_timeout, protocol_name]() {
+        next_timeout = 0;
+        if (iso15118.common.legacy_soc_only) {
+            iso15118.trace("%s timeout during SoC reading, switching to IEC 61851", protocol_name);
+            iso15118.begin_iec_transition(ISO15118::ModemOff::Delayed);
+            return;
+        }
         iso15118.qca700x.link_down();
         iso15118.slac.state = SLACState::ModemReset;
         iso15118.trace("%s Timeout: Link down, SLAC reset", protocol_name);
-        next_timeout = 0;
     }, timeout);
 }
 

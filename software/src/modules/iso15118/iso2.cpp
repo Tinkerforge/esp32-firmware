@@ -28,6 +28,7 @@
 #include "tools/malloc.h"
 #include "bindings/bricklet_evse_v2.h"
 
+#include "options.h"
 #include "gcc_warnings.h"
 
 void ISO2::pre_setup()
@@ -76,7 +77,9 @@ void ISO2::handle_bitstream(exi_bitstream *exi)
     // [V2G2-443] Timeout: stop session if no request received within V2G_SECC_Sequence_Timeout.
     // [V2G2-725] Exception: after a pause requested by the EVCC (SessionStopRes sent) there is
     // no timeout. We just wait for a new SLAC or SDP message.
-    if (!pause_active && !iso15118.nonegotiation_pending) {
+    // The DC-to-AC transition waits for a second connection in Idle.
+    if (state != ISO2State::SessionStop && !iso15118.nonegotiation_pending && !iso15118.iec_temporary_active &&
+        (iso15118.common.get_active_socket() >= 0 || state == ISO2State::Idle)) {
         schedule_sequence_timeout(next_timeout, V2G_SECC_SEQUENCE_TIMEOUT, "ISO2");
     }
 }
@@ -97,13 +100,29 @@ void ISO2::dispatch_messages()
                              iso15118.common.session_id,
                              SESSION_ID_LENGTH)) {
         iso15118.trace("ISO2: Session ID mismatch, sending FAILED_UnknownSession");
-        send_failed_unknown_session();
+        send_failed_response(iso2_responseCodeType_FAILED_UnknownSession);
         return;
     }
 
     // Implemented message handlers (session already validated)
     V2G_DISPATCH(body, ServiceDiscoveryReq,         handle_service_discovery_req);
     V2G_DISPATCH(body, PaymentServiceSelectionReq,  handle_payment_service_selection_req);
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    V2G_DISPATCH(body, ServiceDetailReq,            handle_service_detail_req);
+    V2G_DISPATCH(body, PaymentDetailsReq,           handle_payment_details_req);
+    V2G_DISPATCH(body, CertificateInstallationReq,  handle_certificate_installation_req);
+    V2G_DISPATCH(body, CertificateUpdateReq,        handle_certificate_update_req);
+#else
+    if (body.ServiceDetailReq_isUsed) {
+        send_failed_response(iso2_responseCodeType_FAILED_ServiceIDInvalid);
+        state = ISO2State::ServiceDetail;
+    } else if (body.PaymentDetailsReq_isUsed) {
+        send_failed_response(iso2_responseCodeType_FAILED_SequenceError);
+        state = ISO2State::PaymentDetails;
+    } else if (body.CertificateInstallationReq_isUsed || body.CertificateUpdateReq_isUsed) {
+        send_failed_response(iso2_responseCodeType_FAILED_NoCertificateAvailable);
+    }
+#endif
     V2G_DISPATCH(body, AuthorizationReq,            handle_authorization_req);
     V2G_DISPATCH(body, ChargeParameterDiscoveryReq, handle_charge_parameter_discovery_req);
     V2G_DISPATCH(body, PowerDeliveryReq,            handle_power_delivery_req);
@@ -116,14 +135,6 @@ void ISO2::dispatch_messages()
     V2G_DISPATCH(body, PreChargeReq,     handle_pre_charge_req);
     V2G_DISPATCH(body, CurrentDemandReq, handle_current_demand_req);
 
-    // VAS (Value Added Services). Not used in practice.
-    V2G_NOT_IMPL("ISO2", body, ServiceDetailReq);
-
-    // These are for Plug&Charge. In practice PnC is mostly
-    // done via ISO 15118-20, we don't support PnC via ISO 15118-2.
-    V2G_NOT_IMPL("ISO2", body, PaymentDetailsReq);
-    V2G_NOT_IMPL("ISO2", body, CertificateInstallationReq);
-    V2G_NOT_IMPL("ISO2", body, CertificateUpdateReq);
     V2G_NOT_IMPL("ISO2", body, MeteringReceiptReq);
 
     // This is for DC charging only.
@@ -190,12 +201,43 @@ static void fill_sa_schedule_24h(struct iso2_SAScheduleListType *list, int16_t p
     list->SAScheduleTuple.arrayLen = 1;
 }
 
-void ISO2::send_failed_unknown_session()
+// The EXI schema requires both chains and the key fields even on failure.
+void ISO2::fill_certificate_error(bool update, iso2_responseCodeType rc)
+{
+    auto fill = [rc](auto &res) {
+        res.ResponseCode = rc;
+        for (auto *chain : {&res.SAProvisioningCertificateChain, &res.ContractSignatureCertChain}) {
+            chain->Id_isUsed = 0;
+            chain->Certificate.bytesLen = 0;
+            chain->SubCertificates_isUsed = 0;
+        }
+        res.ContractSignatureEncryptedPrivateKey.Id.charactersLen = 3;
+        memcpy(res.ContractSignatureEncryptedPrivateKey.Id.characters, "id1", 3);
+        res.ContractSignatureEncryptedPrivateKey.CONTENT.bytesLen = 0;
+        res.DHpublickey.Id.charactersLen = 3;
+        memcpy(res.DHpublickey.Id.characters, "id2", 3);
+        res.DHpublickey.CONTENT.bytesLen = 0;
+        res.eMAID.Id.charactersLen = 3;
+        memcpy(res.eMAID.Id.characters, "id3", 3);
+        memcpy(res.eMAID.CONTENT.characters, "DE000000000000", 14);
+        res.eMAID.CONTENT.charactersLen = 14;
+    };
+
+    auto &body = iso2DocEnc->V2G_Message.Body;
+    if (update) {
+        body.CertificateUpdateRes_isUsed = 1;
+        fill(body.CertificateUpdateRes);
+        body.CertificateUpdateRes.RetryCounter_isUsed = 0;
+    } else {
+        body.CertificateInstallationRes_isUsed = 1;
+        fill(body.CertificateInstallationRes);
+    }
+}
+
+void ISO2::send_failed_response(iso2_responseCodeType rc)
 {
     auto &body_dec = iso2DocDec->V2G_Message.Body;
     auto &body_enc = iso2DocEnc->V2G_Message.Body;
-
-    constexpr auto rc = iso2_responseCodeType_FAILED_UnknownSession;
 
     // Respond with the matching message type and populate all mandatory child fields.
     if (body_dec.ServiceDiscoveryReq_isUsed) {
@@ -214,6 +256,21 @@ void ISO2::send_failed_unknown_session()
     } else if (body_dec.PaymentServiceSelectionReq_isUsed) {
         body_enc.PaymentServiceSelectionRes_isUsed = 1;
         body_enc.PaymentServiceSelectionRes.ResponseCode = rc;
+    } else if (body_dec.ServiceDetailReq_isUsed) {
+        auto *res = &body_enc.ServiceDetailRes;
+        body_enc.ServiceDetailRes_isUsed = 1;
+        res->ResponseCode = rc;
+        res->ServiceID = body_dec.ServiceDetailReq.ServiceID;
+        res->ServiceParameterList_isUsed = 0;
+    } else if (body_dec.PaymentDetailsReq_isUsed) {
+        auto *res = &body_enc.PaymentDetailsRes;
+        body_enc.PaymentDetailsRes_isUsed = 1;
+        res->ResponseCode = rc;
+        res->GenChallenge.bytesLen = sizeof(res->GenChallenge.bytes);
+        memset(res->GenChallenge.bytes, 0, sizeof(res->GenChallenge.bytes));
+        res->EVSETimeStamp = 0;
+    } else if (body_dec.CertificateInstallationReq_isUsed || body_dec.CertificateUpdateReq_isUsed) {
+        fill_certificate_error(body_dec.CertificateUpdateReq_isUsed, rc);
     } else if (body_dec.AuthorizationReq_isUsed) {
         body_enc.AuthorizationRes_isUsed = 1;
         body_enc.AuthorizationRes.ResponseCode = rc;
@@ -281,7 +338,7 @@ void ISO2::send_failed_unknown_session()
         body_enc.SessionStopRes_isUsed = 1;
         body_enc.SessionStopRes.ResponseCode = rc;
     } else {
-        iso15118.trace("ISO2: Unknown message type for FAILED_UnknownSession");
+        iso15118.trace("ISO2: Unknown message type for failure response");
         return;
     }
 
@@ -293,9 +350,7 @@ void ISO2::handle_session_setup_req()
     iso2_SessionSetupReqType *req = &iso2DocDec->V2G_Message.Body.SessionSetupReq;
     iso2_SessionSetupResType *res = &iso2DocEnc->V2G_Message.Body.SessionSetupRes;
 
-    // Reset SoC tracking for the new session
-    soc_read = false;
-    soc_shutdown_retries = 0;
+    reset_session();
 
     api_state.get("evcc_id")->removeAll();
     for (uint16_t i = 0; i < std::min(static_cast<uint16_t>(sizeof(req->EVCCID.bytes)), req->EVCCID.bytesLen); i++) {
@@ -358,7 +413,6 @@ void ISO2::handle_service_discovery_req()
                 iso15118.trace("ISO2: ServiceCategory Internet unsupported");
                 break;
             case iso2_serviceCategoryType_ContractCertificate:
-                iso15118.trace("ISO2: ServiceCategory ContractCertificate unsupported");
                 break;
             case iso2_serviceCategoryType_OtherCustom:
                 iso15118.trace("ISO2: ServiceCategory OtherCustom unsupported");
@@ -374,14 +428,15 @@ void ISO2::handle_service_discovery_req()
     iso2DocEnc->V2G_Message.Body.ServiceDiscoveryRes_isUsed = 1;
     res->ResponseCode = iso2_responseCodeType_OK;
 
-    // One payment option: EVSE handles payment
     res->PaymentOptionList.PaymentOption.array[0] = iso2_paymentOptionType_ExternalPayment;
     res->PaymentOptionList.PaymentOption.arrayLen = 1;
-
-    // No other services then charging
     res->ServiceList_isUsed = 0;
 
-    const bool charge_via_iso15118 = iso15118.config.get("charge_via_iso15118")->asBool();
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    offer_pnc(res);
+#endif
+
+    const bool charge_via_iso15118 = iso15118.is_iso2_ac_enabled();
     const bool read_soc = iso15118.config.get("read_soc")->asBool();
 
     if (ISO2_DC_SOC_BEFORE_AC && charge_via_iso15118 && read_soc && !dc_soc_done) {
@@ -403,7 +458,7 @@ void ISO2::handle_service_discovery_req()
             res->ChargeService.SupportedEnergyTransferMode.EnergyTransferMode.array[0] = iso2_EnergyTransferModeType_AC_single_phase_core;
         }
         res->ChargeService.SupportedEnergyTransferMode.EnergyTransferMode.arrayLen = 1;
-    } else if (read_soc) {
+    } else if (iso15118.is_read_soc_only()) {
         // DC mode for SoC reading only (no ISO15118 charging)
         res->ChargeService.SupportedEnergyTransferMode.EnergyTransferMode.array[0] = iso2_EnergyTransferModeType_DC_extended;
         res->ChargeService.SupportedEnergyTransferMode.EnergyTransferMode.arrayLen = 1;
@@ -426,13 +481,21 @@ void ISO2::handle_payment_service_selection_req()
     iso2_PaymentServiceSelectionReqType *req = &iso2DocDec->V2G_Message.Body.PaymentServiceSelectionReq;
     iso2_PaymentServiceSelectionResType *res = &iso2DocEnc->V2G_Message.Body.PaymentServiceSelectionRes;
 
-    if (req->SelectedPaymentOption == iso2_paymentOptionType_ExternalPayment) {
-        iso2DocEnc->V2G_Message.Body.PaymentServiceSelectionRes_isUsed = 1;
-        res->ResponseCode = iso2_responseCodeType_OK;
+    iso2DocEnc->V2G_Message.Body.PaymentServiceSelectionRes_isUsed = 1;
 
-        iso15118.common.send_exi(Common::ExiType::Iso2);
-        state = ISO2State::PaymentServiceSelection;
+    bool valid = req->SelectedPaymentOption == iso2_paymentOptionType_ExternalPayment;
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    contract_selected = req->SelectedPaymentOption == iso2_paymentOptionType_Contract && pnc_offered;
+    if (contract_selected) {
+        valid = true;
+        iso15118.trace("ISO2: Contract payment selected");
     }
+#endif
+    // [V2G2-465]
+    res->ResponseCode = valid ? iso2_responseCodeType_OK : iso2_responseCodeType_FAILED_PaymentSelectionInvalid;
+
+    iso15118.common.send_exi(Common::ExiType::Iso2);
+    state = ISO2State::PaymentServiceSelection;
 }
 
 void ISO2::handle_authorization_req()
@@ -445,9 +508,57 @@ void ISO2::handle_authorization_req()
     // We want to go on ChargeParameterDiscovery to read the SoC and then use Ongoing.
     res->ResponseCode = iso2_responseCodeType_OK;
     res->EVSEProcessing = iso2_EVSEProcessingType_Finished;
+
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    if (contract_selected) {
+        authorize_pnc(&iso2DocDec->V2G_Message.Body.AuthorizationReq, res);
+    }
+#endif
+
+    bool close_session = false;
+    // HUB20-538-002 / HUB20-432-004: vehicle OCSP still applies if SAP selects ISO-2.
+    if (res->ResponseCode == iso2_responseCodeType_OK && iso15118.common.tls.is_mutual_auth_session()) {
+        switch (iso15118.credentials().get_vehicle_chain_check()) {
+            case IIso15118CredentialProvider::VehicleChainCheck::NotRequired:
+            case IIso15118CredentialProvider::VehicleChainCheck::Good:
+                break;
+
+            case IIso15118CredentialProvider::VehicleChainCheck::Pending:
+                res->EVSEProcessing = iso2_EVSEProcessingType_Ongoing;
+                break;
+
+            case IIso15118CredentialProvider::VehicleChainCheck::Revoked:
+            case IIso15118CredentialProvider::VehicleChainCheck::Unknown:
+            default:
+                iso15118.trace("ISO2: Vehicle chain status invalid, failing authorization");
+                res->ResponseCode = iso2_responseCodeType_FAILED;
+                close_session = true;
+                break;
+        }
+    }
+
     iso15118.common.send_exi(Common::ExiType::Iso2);
 
     state = ISO2State::Authorization;
+
+    if (close_session) {
+        // HUB20-432-008/009/010: let the failure response reach the EV first.
+        iso15118.common.schedule_socket_close(2_s);
+    }
+}
+
+// ChargeParameterDiscoveryRes requires concrete EVSE parameters even on failure.
+static void fill_dc_shutdown_parameters(iso2_ChargeParameterDiscoveryResType *res)
+{
+    res->DC_EVSEChargeParameter_isUsed = 1;
+    auto &dc = res->DC_EVSEChargeParameter;
+    fill_dc_evse_status_shutdown(&dc.DC_EVSEStatus);
+    fill_physical_value(&dc.EVSEMaximumCurrentLimit, 0, 0, iso2_unitSymbolType_A);
+    fill_physical_value(&dc.EVSEMaximumVoltageLimit, 0, 0, iso2_unitSymbolType_V);
+    fill_physical_value(&dc.EVSEMinimumCurrentLimit, 0, 0, iso2_unitSymbolType_A);
+    fill_physical_value(&dc.EVSEMinimumVoltageLimit, 0, 0, iso2_unitSymbolType_V);
+    fill_physical_value(&dc.EVSEPeakCurrentRipple, 0, 0, iso2_unitSymbolType_A);
+    fill_physical_value(&dc.EVSEMaximumPowerLimit, 0, 0, iso2_unitSymbolType_W);
 }
 
 void ISO2::handle_charge_parameter_discovery_req()
@@ -463,8 +574,6 @@ void ISO2::handle_charge_parameter_discovery_req()
     }
 
 
-    // TODO: Check if EnergyTransferMode is as configured
-
     if (req->DC_EVChargeParameter_isUsed) {
         iso15118.trace("ISO2: Current SoC %d", req->DC_EVChargeParameter.DC_EVStatus.EVRESSSOC);
     }
@@ -479,13 +588,13 @@ void ISO2::handle_charge_parameter_discovery_req()
 
     iso2DocEnc->V2G_Message.Body.ChargeParameterDiscoveryRes_isUsed = 1;
 
-    const bool charge_via_iso15118 = iso15118.config.get("charge_via_iso15118")->asBool();
+    const bool charge_via_iso15118 = iso15118.is_iso2_ac_enabled();
     const bool read_soc = iso15118.config.get("read_soc")->asBool();
 
     // DC SoC reading mode: read SoC on first request, then send EVSE_Shutdown on second request
     // to make the EVCC send SessionStopReq.
     // This applies to both:
-    //   - read_soc_only mode (read_soc=true, charge_via_iso15118=false)
+    //   - read_soc_only mode (including private-use legacy fallback)
     //   - charge_via_iso15118 + read_soc mode before DC SoC is done
     // Only enter DC SoC mode if the EV actually requested a DC energy transfer mode.
     // If we offered both DC and AC but the EV chose AC (e.g. because it doesn't support DC),
@@ -495,8 +604,8 @@ void ISO2::handle_charge_parameter_discovery_req()
                                || req->RequestedEnergyTransferMode == iso2_EnergyTransferModeType_DC_unique);
     current_session_is_dc = ev_requested_dc;
 
-    const bool dc_soc_session = ev_requested_dc &&
-                                ((read_soc && !charge_via_iso15118) ||
+    const bool dc_soc_session = ev_requested_dc && req->DC_EVChargeParameter_isUsed &&
+                                (iso15118.is_read_soc_only() ||
                                  (ISO2_DC_SOC_BEFORE_AC && charge_via_iso15118 && read_soc && !dc_soc_done));
 
     if (dc_soc_session) {
@@ -525,21 +634,7 @@ void ISO2::handle_charge_parameter_discovery_req()
                 res->EVSEProcessing = iso2_EVSEProcessingType_Ongoing;
             }
 
-            // Mandatory: DC_EVSEChargeParameter with EVSE_Shutdown status
-            res->DC_EVSEChargeParameter_isUsed = 1;
-            res->AC_EVSEChargeParameter_isUsed = 0;
-
-            fill_dc_evse_status_shutdown(&res->DC_EVSEChargeParameter.DC_EVSEStatus);
-
-            fill_physical_value(&res->DC_EVSEChargeParameter.EVSEMaximumCurrentLimit, 0, 0, iso2_unitSymbolType_A);
-            fill_physical_value(&res->DC_EVSEChargeParameter.EVSEMaximumVoltageLimit, 0, 0, iso2_unitSymbolType_V);
-            fill_physical_value(&res->DC_EVSEChargeParameter.EVSEMinimumCurrentLimit, 0, 0, iso2_unitSymbolType_A);
-            fill_physical_value(&res->DC_EVSEChargeParameter.EVSEMinimumVoltageLimit, 0, 0, iso2_unitSymbolType_V);
-            fill_physical_value(&res->DC_EVSEChargeParameter.EVSEPeakCurrentRipple, 0, 0, iso2_unitSymbolType_A);
-            fill_physical_value(&res->DC_EVSEChargeParameter.EVSEMaximumPowerLimit, 0, 0, iso2_unitSymbolType_W);
-
-            res->DC_EVSEChargeParameter.EVSECurrentRegulationTolerance_isUsed = 0;
-            res->DC_EVSEChargeParameter.EVSEEnergyToBeDelivered_isUsed = 0;
+            fill_dc_shutdown_parameters(res);
 
             // SAScheduleList is included for EV compatibility even though EVSEProcessing=Ongoing.
             if (iso15118.use_shutdown_omit_schedule()) {
@@ -617,6 +712,14 @@ void ISO2::handle_charge_parameter_discovery_req()
 
         iso15118.common.send_exi(Common::ExiType::Iso2);
         state = ISO2State::ChargeParameterDiscovery;
+    } else {
+        iso15118.trace("ISO2: DC SoC offer declined, switching to IEC 61851");
+        res->ResponseCode = iso2_responseCodeType_FAILED_WrongEnergyTransferMode;
+        res->EVSEProcessing = iso2_EVSEProcessingType_Finished;
+        fill_dc_shutdown_parameters(res);
+        iso15118.common.send_exi(Common::ExiType::Iso2);
+        state = ISO2State::ChargeParameterDiscovery;
+        iso15118.begin_iec_transition(ISO15118::ModemOff::Delayed);
     }
 }
 
@@ -627,6 +730,18 @@ void ISO2::handle_power_delivery_req()
 
     if (req->DC_EVPowerDeliveryParameter_isUsed) {
         api_state.get("soc")->updateInt(req->DC_EVPowerDeliveryParameter.DC_EVStatus.EVRESSSOC);
+    }
+
+    if (iso15118.is_read_soc_only() && req->ChargeProgress == iso2_chargeProgressType_Start) {
+        // A SoC probe never authorizes power delivery, even if the EV skipped CableCheck.
+        iso2DocEnc->V2G_Message.Body.PowerDeliveryRes_isUsed = 1;
+        res->ResponseCode = iso2_responseCodeType_FAILED_SequenceError;
+        res->DC_EVSEStatus_isUsed = 1;
+        fill_dc_evse_status_shutdown(&res->DC_EVSEStatus);
+        iso15118.common.send_exi(Common::ExiType::Iso2);
+        state = ISO2State::PowerDelivery;
+        finish_or_abort_dc_soc_session("PowerDelivery");
+        return;
     }
 
     #if 0
@@ -733,7 +848,7 @@ void ISO2::handle_charging_status_req()
 // Shared epilogue for handlers that end the session outside of SessionStop
 void ISO2::finish_or_abort_dc_soc_session(const char *via)
 {
-    const bool charge_via_iso15118 = iso15118.config.get("charge_via_iso15118")->asBool();
+    const bool charge_via_iso15118 = iso15118.is_iso2_ac_enabled();
     const bool read_soc = iso15118.config.get("read_soc")->asBool();
 
     if (ISO2_DC_SOC_BEFORE_AC && charge_via_iso15118 && read_soc && !dc_soc_done && current_session_is_dc) {
@@ -848,8 +963,13 @@ void ISO2::handle_session_stop_req()
     iso15118.common.send_exi(Common::ExiType::Iso2);
     state = ISO2State::SessionStop;
 
-    const bool charge_via_iso15118 = iso15118.config.get("charge_via_iso15118")->asBool();
+    const bool charge_via_iso15118 = iso15118.is_iso2_ac_enabled();
     const bool read_soc = iso15118.config.get("read_soc")->asBool();
+
+    if (pause_active) {
+        iso15118.common.reset_active_socket();
+        return;
+    }
 
     if (ISO2_DC_SOC_BEFORE_AC && charge_via_iso15118 && read_soc && !dc_soc_done && current_session_is_dc) {
         // DC SoC session is complete. Mark it done and prepare for the AC charging session.
@@ -860,6 +980,9 @@ void ISO2::handle_session_stop_req()
         state = ISO2State::Idle; // Reset state machine for next session
         iso15118.trace("ISO2: DC SoC session complete, waiting for AC session");
     } else if (iso15118.is_read_soc_only()) {
+        if (!soc_read) {
+            iso15118.trace("ISO2: EV terminated before reporting SoC, switching to IEC 61851");
+        }
         if (iso15118.end_hlc_after_session_stop(next_timeout)) {
             // Re-SLAC round started. Reset for the second session.
             reset_session();
@@ -867,9 +990,6 @@ void ISO2::handle_session_stop_req()
         return;
     }
 
-    // Reset the socket, so the EV can reconnect when it wants to resume from the pause.
-    // If the EV wants to terminate we reset the active socket anyway.
-    // Reset after data has been sent.
     iso15118.common.reset_active_socket();
 }
 

@@ -58,6 +58,13 @@ static constexpr int FDS_COUNT        = 4;
 
 static constexpr millis_t ISO15118_STATE_MACHINES_INTERVAL = 10_ms;
 
+// ISO15118Ctrlr.ProtocolSupported must match the SAP handler.
+static constexpr const char *iso15118_supported_protocols[] = {
+    "urn:din:70121:2012:MsgDef,2,0",
+    "urn:iso:15118:2:2013:MsgDef,2,0",
+    "urn:iso:std:iso:15118:-20:AC,1,0",
+};
+
 struct ChargingInformation {
     uint16_t current_ma;
     bool three_phase;
@@ -65,6 +72,8 @@ struct ChargingInformation {
 
 class ISO15118 final : public IModule
 {
+    friend class DebugMode;
+
 private:
     ConfigRoot state_common;
     ConfigRoot state_din70121;
@@ -105,12 +114,15 @@ public:
     // Certificates are reloaded before the next handshake.
     void credentials_changed(bool reset_session);
 
-    // Returns true if ISO 15118 is enabled (any of autocharge, read_soc, or charge_via_iso15118 is set)
-    bool is_enabled() const {
+    // Local settings only, before provider policy.
+    bool is_configured() const {
         return config.get("autocharge")->asBool() ||
                config.get("read_soc")->asBool() ||
                config.get("charge_via_iso15118")->asBool();
     }
+
+    bool is_enabled() const;
+    void reconcile_enabled();
 
     // Keep vehicle exclusions here so the experimental override bypasses all of them.
     bool is_soc_compatible() const {
@@ -131,11 +143,13 @@ public:
                !config.get("charge_via_iso15118")->asBool();
     }
 
-    // Returns true if read_soc is enabled but charge_via_iso15118 is not.
-    // In this mode, we read the SoC once via V2G and then switch to IEC 61851 temporary mode.
     bool is_read_soc_only() const {
-        return config.get("read_soc")->asBool() &&
-               !config.get("charge_via_iso15118")->asBool();
+        return common.legacy_soc_only || (config.get("read_soc")->asBool() &&
+                                        !config.get("charge_via_iso15118")->asBool());
+    }
+
+    bool is_iso2_ac_enabled() const {
+        return !common.legacy_soc_only && config.get("charge_via_iso15118")->asBool();
     }
 
     bool is_autocharge() const { return config.get("autocharge")->asBool(); }
@@ -143,6 +157,9 @@ public:
     // Returns true if SLAC init should fall back after one attempt instead of
     // retrying C_SEQU_RETRY times with State E/F cycling.
     bool is_fast_timeout() const { return config.get("fast_timeout")->asBool(); }
+
+    // HUB20-51-002: ISO15118Ctrlr.PWMChargingFallbackTimeout overrides TT_EVSE_SLAC_init.
+    seconds_t get_slac_init_timeout() const;
 
     bool is_tls_enabled() const { return config.get("charge_via_iso15118")->asBool() && credentials().is_tls_ready(); }
 
@@ -211,6 +228,8 @@ public:
     // V2G_SECC_CommunicationSetup_Timer [V2G2-716]
     // Armed when CM_SLAC_MATCH.CNF is sent, cleared when supportedAppProtocolReq arrives.
     micros_t communication_setup_deadline = 0_us;
+    bool legacy_sdp_retry_used = false;
+    void allow_legacy_sdp_retry();
     void begin_reslac_for_nonegotiation();
     bool end_hlc_after_session_stop(uint64_t &next_timeout);
     void handle_avln_disconnected();
@@ -264,8 +283,13 @@ public:
     ModemFirmware modem_firmware;
     OemRoots oem_roots;
 
-    char evseid_iso[14];
+    char evseid_iso[38];
     uint16_t evseid_iso_len;
+
+    char evseid_iso_default[14];
+    uint16_t evseid_iso_default_len;
+
+    void refresh_evseid();
 
     uint8_t evseid_din[16];
     uint16_t evseid_din_len;

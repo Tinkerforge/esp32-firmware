@@ -29,6 +29,12 @@
 #include "common.h"
 #include "generated/iso2_state.enum.h"
 
+#include "options.h"
+
+#if OPTIONS_ISO15118_PNC_ENABLED()
+#include "pnc.h"
+#endif
+
 // When true and both charge_via_iso15118 and read_soc are enabled, run a DC session
 // first to read the EV's SoC, then restart as an AC session for actual charging.
 // Set to false to skip the DC SoC reading and go directly to AC charging.
@@ -49,12 +55,18 @@ public:
     void reset_dc_soc_done() { dc_soc_done = false; }
 
     bool soc_was_read() const { return soc_read; }
+    bool is_paused() const { return pause_active; }
 
     void reset_session()
     {
         state = ISO2State::Idle;
+        pause_active = false;
+        current_session_is_dc = false;
         soc_read = false;
         soc_shutdown_retries = 0;
+#if OPTIONS_ISO15118_PNC_ENABLED()
+        reset_pnc_session();
+#endif
     }
 
     ConfigRoot api_state;
@@ -64,7 +76,8 @@ public:
 
 private:
     void dispatch_messages();
-    void send_failed_unknown_session();
+    void send_failed_response(iso2_responseCodeType rc);
+    void fill_certificate_error(bool update, iso2_responseCodeType rc);
 
     void handle_session_setup_req();
     void handle_service_discovery_req();
@@ -89,4 +102,29 @@ private:
     uint8_t soc_shutdown_retries = 0;   // Count of ChargeParameterDiscoveryReq received after SoC was already read
     bool dc_soc_done = false;           // Set after DC SoC session completes (for charge_via_iso15118 + read_soc)
     bool current_session_is_dc = false; // Tracks whether the current session uses DC (set in ChargeParameterDiscovery)
+
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    static constexpr size_t ISO2_CERT_MAX = 800;
+    bool pnc_offered = false;
+    bool cert_service_offered = false;
+    bool contract_selected = false;
+    bool contract_validated = false;
+    uint8_t contract_leaf[ISO2_CERT_MAX];
+    uint16_t contract_leaf_len = 0;
+    uint8_t gen_challenge[PNC_CHALLENGE_LEN];
+
+    void reset_pnc_session();
+    void offer_pnc(struct iso2_ServiceDiscoveryResType *res);
+    void authorize_pnc(const struct iso2_AuthorizationReqType *req, struct iso2_AuthorizationResType *res);
+    void handle_service_detail_req();
+    void handle_payment_details_req();
+    void handle_certificate_installation_req();
+    void handle_certificate_update_req();
+    void start_cert_forward(bool update);
+    void poll_cert_forward(bool update, int socket, uint8_t attempts);
+    void send_cert_forward_result(bool update, bool failed);
+    bool verify_authorization_signature(const struct iso2_AuthorizationReqType *req, const struct iso2_MessageHeaderType *header);
+#endif
 };
+
+#include "options_end.h"
