@@ -1,0 +1,416 @@
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import os
+from pathlib import Path
+import socket
+import ssl
+import struct
+import subprocess
+import tempfile
+import threading
+import time
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from software.test_runner.test_context import TestContext
+
+
+TEST_DIR = Path(__file__).resolve().parent
+ISO_DIR = TEST_DIR.parent
+TOOLS_DIR = ISO_DIR / "tools"
+CERTS_DIR = TOOLS_DIR / "certs" / "output"
+
+SDP_SECURITY_TLS = 0x00
+SDP_SECURITY_NO_TLS = 0x10
+
+ISO2 = {
+    "ProtocolNamespace": "urn:iso:15118:2:2013:MsgDef",
+    "VersionNumberMajor": 2,
+    "VersionNumberMinor": 0,
+    "SchemaID": 1,
+    "Priority": 2,
+}
+DIN = dict(ISO2, ProtocolNamespace="urn:din:70121:2012:MsgDef", SchemaID=3, Priority=1)
+ISO20_AC = {
+    "ProtocolNamespace": "urn:iso:std:iso:15118:-20:AC",
+    "VersionNumberMajor": 1,
+    "VersionNumberMinor": 0,
+    "SchemaID": 2,
+    "Priority": 1,
+}
+
+V2GTP_ISO20_COMMON = 0x8002
+V2GTP_ISO20_AC = 0x8003
+
+
+def route_interface(host: str) -> str:
+    result = subprocess.run(
+        ["ip", "route", "get", socket.gethostbyname(host)],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    try:
+        return result.split(" dev ", 1)[1].split()[0]
+    except IndexError as e:
+        raise RuntimeError(f"No interface in route to {host}: {result.strip()}") from e
+
+
+def sdp_request(
+    iface: str,
+    security: int = SDP_SECURITY_TLS,
+    timeout: float = 3,
+    expected_from: str | None = None,
+):
+    ifindex = socket.if_nametoindex(iface)
+    payload = struct.pack("!BB", security, 0x00)
+    request = struct.pack("!BBHI", 0x01, 0xFE, 0x9000, len(payload)) + payload
+
+    with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as sock:
+        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, ifindex)
+        sock.settimeout(timeout)
+        sock.sendto(request, ("ff02::1", 15118, 0, ifindex))
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                data, addr = sock.recvfrom(64)
+            except TimeoutError:
+                return None
+            if expected_from is None or addr[0].split("%", 1)[0].lower() == expected_from.lower():
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return None
+            sock.settimeout(remaining)
+
+    if len(data) != 28:
+        raise ValueError(f"Unexpected SDP response length {len(data)}: {data.hex()}")
+    ip_words = struct.unpack("<4I", data[8:24])
+    ip_bytes = b"".join(struct.pack("<I", word) for word in ip_words)
+    port, response_security, transport = struct.unpack("!HBB", data[24:28])
+    return {
+        "from": addr[0],
+        "secc_ll": socket.inet_ntop(socket.AF_INET6, ip_bytes),
+        "port": port,
+        "security": response_security,
+        "transport": transport,
+    }
+
+
+def connect_secc(host: str, iface: str | None = None, timeout: float = 20):
+    iface = iface or route_interface(host)
+    response = sdp_request(iface)
+    if response is None:
+        raise TimeoutError("ISO 15118 SDP request timed out")
+    ifindex = socket.if_nametoindex(iface)
+    sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    sock.connect((response["secc_ll"], response["port"], 0, ifindex))
+    return sock
+
+
+class IsoTestEnvironment:
+    def __init__(self, tc: TestContext):
+        self.tc = tc
+        if tc._esp_host is None:
+            tc.skip("ESP Host not passed")
+        self.host = tc._esp_host
+        self.secc_ll = None
+        self.saved_config = None
+        self.saved_debug = None
+
+    def start(self, *, legacy=False):
+        if not self.tc.device_type().is_warp(4):
+            self.tc.skip("ISO 15118 debug tests require a WARP4")
+        if not legacy and self.tc.api("debug_report")["env"] != "warp4_dev":
+            self.tc.skip("Requires warp4_dev with development certificates")
+        config = self.tc.api("iso15118/config")
+        self.iface = route_interface(self.host)
+        if not config["charge_via_iso15118"]:
+            if legacy or self.tc.api("key_store/config")["server_url"]:
+                self.tc.skip("Enabling ISO 15118-20 could request a PE certificate")
+            self.saved_config = config
+            self.tc.api("iso15118/config", dict(config, charge_via_iso15118=True), timeout=5)
+        elif legacy:
+            self.saved_config = config
+        self.saved_debug = self.tc.api("iso15118/debug")
+        if not self.saved_debug["enable"]:
+            self.tc.api("iso15118/debug_update", {
+                "enable": True,
+                "current": self.saved_debug["current"],
+                "phases": self.saved_debug["phases"],
+            }, timeout=5)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            response = sdp_request(self.iface, timeout=1, expected_from=self.secc_ll)
+            if response is not None:
+                self.secc_ll = response["secc_ll"]
+                return
+        raise TimeoutError("ISO 15118 debug SDP did not become ready")
+
+    def stop(self):
+        errors = []
+        if self.saved_debug is not None:
+            try:
+                self.tc.api("iso15118/debug_update", self.saved_debug, timeout=15)
+            except Exception as e:
+                errors.append(e)
+        if self.saved_config is not None:
+            try:
+                self.tc.api("iso15118/config", self.saved_config, timeout=15)
+            except Exception as e:
+                errors.append(e)
+        if errors:
+            raise errors[0]
+
+    def reset_session(self):
+        current = self.tc.api("iso15118/debug", timeout=5)
+        self.tc.api("iso15118/debug_update", {
+            "enable": False,
+            "current": current["current"],
+            "phases": current["phases"],
+        }, timeout=5)
+        time.sleep(0.2)
+        self.tc.api("iso15118/debug_update", {
+            "enable": True,
+            "current": current["current"],
+            "phases": current["phases"],
+        }, timeout=5)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if sdp_request(self.iface, timeout=1, expected_from=self.secc_ll) is not None:
+                return
+        raise TimeoutError("ISO 15118 debug SDP did not restart")
+
+
+class EVTestClient:
+    def __init__(self, host: str, iface: str, secc_ll: str | None = None):
+        self.host = host
+        self.iface = iface
+        self.secc_ll = secc_ll
+        self._codec = None
+
+    def codec(self):
+        if self._codec is None:
+            from iso15118.shared.exificient_exi_codec import ExificientEXICodec
+            from iso15118.shared.settings import load_shared_settings
+
+            load_shared_settings()
+            self._codec = ExificientEXICodec()
+        return self._codec
+
+    def connect_raw(self, timeout: float = 30):
+        response = sdp_request(self.iface, expected_from=self.secc_ll)
+        if response is None:
+            raise TimeoutError("ISO 15118 SDP request timed out")
+        ifindex = socket.if_nametoindex(self.iface)
+        sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        sock.settimeout(timeout)
+        sock.connect((response["secc_ll"], response["port"], 0, ifindex))
+        return sock
+
+    def tls12_context(self):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.maximum_version = ssl.TLSVersion.TLSv1_2
+        context.set_ciphers("ECDHE-ECDSA-AES128-SHA256")
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_REQUIRED
+        context.load_verify_locations(cafile=str(CERTS_DIR / "iso2/certs/v2gRootCACert.pem"))
+        return context
+
+    def tls13_context(self):
+        from software.src.modules.iso15118.tools.evsim.vehicle_tls import vehicle_context
+        return vehicle_context(CERTS_DIR / "iso20")
+
+    def connect_tls(self, context: ssl.SSLContext, session=None):
+        return context.wrap_socket(self.connect_raw(), session=session)
+
+    @staticmethod
+    def _recv_exact(sock, size: int):
+        data = bytearray()
+        while len(data) < size:
+            chunk = sock.recv(size - len(data))
+            if not chunk:
+                raise ConnectionError(f"Connection closed after {len(data)} of {size} bytes")
+            data.extend(chunk)
+        return bytes(data)
+
+    def exchange(self, sock, request, namespace, payload_type: int = 0x8001):
+        payload = self.codec().encode(json.dumps(request), namespace)
+        sock.sendall(struct.pack("!BBHI", 0x01, 0xFE, payload_type, len(payload)) + payload)
+        header = self._recv_exact(sock, 8)
+        if header[:2] != b"\x01\xfe":
+            raise ValueError(f"Unexpected V2GTP header: {header.hex()}")
+        response_payload_type = struct.unpack("!H", header[2:4])[0]
+        if response_payload_type != payload_type:
+            raise ValueError(
+                f"Unexpected V2GTP payload type 0x{response_payload_type:04x}, "
+                f"expected 0x{payload_type:04x}"
+            )
+        payload_len = struct.unpack("!I", header[4:8])[0]
+        return json.loads(self.codec().decode(self._recv_exact(sock, payload_len), namespace))
+
+    def sap(self, sock, protocols):
+        from iso15118.shared.messages.enums import Namespace
+
+        response = self.exchange(
+            sock,
+            {"supportedAppProtocolReq": {"AppProtocol": protocols}},
+            Namespace.SAP,
+        )
+        return response["supportedAppProtocolRes"]
+
+
+class EVSim:
+    def __init__(
+        self,
+        iface: str,
+        protocol: str = "ISO_15118_20_AC",
+        charge_loop_cycles: int = 1,
+        *,
+        iso20_soc: int | None = None,
+        iso20_capacity_wh: int | None = None,
+        iso20_power_w: int | None = None,
+        pause_after_charge_loop: bool = False,
+    ):
+        self.iface = iface
+        self.protocol = protocol
+        self.charge_loop_cycles = charge_loop_cycles
+        self.iso20_soc = iso20_soc
+        self.iso20_capacity_wh = iso20_capacity_wh
+        self.iso20_power_w = iso20_power_w
+        self.pause_after_charge_loop = pause_after_charge_loop
+        self.charge_loop_reached = threading.Event()
+        self._charge_loop_resume = threading.Event()
+        self._pki = None
+
+    async def _run(self):
+        from iso15118.evcc import EVCCHandler
+        from iso15118.evcc.controller.simulator import SimEVController
+        from iso15118.evcc.evcc_config import EVCCConfig
+        from iso15118.shared.exificient_exi_codec import ExificientEXICodec
+        from iso15118.shared.messages.iso15118_20.common_types import RationalNumber
+        from iso15118.shared.settings import load_shared_settings
+
+        use_tls13 = self.protocol.startswith("ISO_15118_20")
+        self._pki = self._create_pki(use_tls13)
+        os.environ["NETWORK_INTERFACE"] = self.iface
+        os.environ["PKI_PATH"] = str(self._pki)
+        os.environ["ENABLE_TLS_1_3"] = "true" if use_tls13 else "false"
+        load_shared_settings()
+
+        energy_service = "AC" if self.protocol.endswith("AC") or self.protocol == "ISO_15118_2" else "DC"
+        transfer_mode = "AC_three_phase_core" if energy_service == "AC" else "DC_core"
+        config = EVCCConfig(**{
+            "supportedProtocols": [self.protocol],
+            "supportedEnergyServices": [energy_service],
+            "energyTransferMode": transfer_mode,
+            "isCertInstallNeeded": False,
+            "useTls": True,
+            "enforceTls": True,
+            "chargeLoopCycle": self.charge_loop_cycles,
+            "sdpRetryCycles": 3,
+            "maxContractCerts": 3,
+            "maxSupportingPoints": 1024,
+        })
+        config.load_raw_values()
+
+        outer = self
+
+        class RunnerSimEVController(SimEVController):
+            def __init__(self):
+                super().__init__(config)
+                self._pause_on_next_continue = False
+                if outer.iso20_soc is not None:
+                    self._soc = outer.iso20_soc
+
+            async def get_display_params(self):
+                params = await super().get_display_params()
+                if outer.iso20_capacity_wh is not None:
+                    params.battery_energy_capacity = RationalNumber(
+                        exponent=0,
+                        value=outer.iso20_capacity_wh,
+                    )
+                return params
+
+            async def get_ac_charge_loop_params_v20(
+                self,
+                control_mode,
+                selected_service,
+            ):
+                params = await super().get_ac_charge_loop_params_v20(
+                    control_mode,
+                    selected_service,
+                )
+                if outer.iso20_power_w is not None:
+                    params.ev_present_active_power = RationalNumber(
+                        exponent=0,
+                        value=outer.iso20_power_w,
+                    )
+                self._pause_on_next_continue = True
+                return params
+
+            async def continue_charging(self):
+                if (
+                    outer.pause_after_charge_loop
+                    and self._pause_on_next_continue
+                    and not outer.charge_loop_reached.is_set()
+                ):
+                    outer.charge_loop_reached.set()
+                    while not outer._charge_loop_resume.is_set():
+                        await asyncio.sleep(0.05)
+                    return False
+                return await super().continue_charging()
+
+        controller = RunnerSimEVController() if use_tls13 else SimEVController(config)
+        handler = EVCCHandler(config, self.iface, ExificientEXICodec(), controller)
+        if not use_tls13:
+            await handler.start()
+            return
+
+        from iso15118.evcc.transport import tcp_client
+        from software.src.modules.iso15118.tools.evsim.vehicle_tls import vehicle_context
+
+        original = tcp_client.get_ssl_context
+        try:
+            tcp_client.get_ssl_context = lambda server_side: original(True) if server_side else vehicle_context(CERTS_DIR / "iso20")
+            await handler.start()
+        finally:
+            tcp_client.get_ssl_context = original
+
+    def run(self, timeout: float = 120):
+        try:
+            asyncio.run(asyncio.wait_for(self._run(), timeout))
+        finally:
+            if self._pki is not None:
+                import shutil
+                shutil.rmtree(self._pki, ignore_errors=True)
+                self._pki = None
+
+    def resume_charge_loop(self):
+        self._charge_loop_resume.set()
+
+    @staticmethod
+    def _create_pki(use_tls13: bool):
+        source = CERTS_DIR / ("iso20" if use_tls13 else "iso2")
+        root = Path(tempfile.mkdtemp(prefix="iso15118-evsim-"))
+        cert_dir = root / "iso15118_2/certs"
+        key_dir = root / "iso15118_2/private_keys"
+        cert_dir.mkdir(parents=True)
+        key_dir.mkdir(parents=True)
+        for path in (source / "certs").iterdir():
+            (cert_dir / path.name).symlink_to(path)
+        for path in (source / "private_keys").iterdir():
+            (key_dir / path.name).symlink_to(path)
+        return root
+
+
+@contextlib.contextmanager
+def managed_socket(sock):
+    try:
+        yield sock
+    finally:
+        sock.close()

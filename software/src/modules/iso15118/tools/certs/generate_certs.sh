@@ -7,8 +7,7 @@
 #   SECC (charger) chain: V2G Root CA -> CPO Sub-CA 1 -> CPO Sub-CA 2 -> SECC Leaf Certificate
 #   OEM (EV client) chain: OEM Root CA -> OEM Sub-CA 1 -> OEM Sub-CA 2 -> OEM Leaf Certificate
 #
-# The OEM certificate chain is required by the iso15118 Python library (evsim) for
-# TLS 1.3 mutual authentication (ISO 15118-20).
+# The simulator uses a separate EV identity under the OEM root for mutual TLS.
 #
 # ISO 15118-2:  Uses secp256r1 (prime256v1) curve with TLS 1.2
 # ISO 15118-20: Uses secp521r1 curve with TLS 1.3
@@ -289,12 +288,13 @@ update_dev_certs_cpp() {
 
     local ISO2_CHAIN="$SCRIPT_DIR/output/iso2/certs/cpoCertChain.pem"
     local ISO2_KEY="$SCRIPT_DIR/output/iso2/private_keys/seccLeaf_unencrypted.key"
+    local ISO2_V2G_ROOT="$SCRIPT_DIR/output/iso2/certs/v2gRootCACert.pem"
     local ISO20_CHAIN="$SCRIPT_DIR/output/iso20/certs/cpoCertChain.pem"
     local ISO20_KEY="$SCRIPT_DIR/output/iso20/private_keys/seccLeaf_unencrypted.key"
     local ISO20_OEM_ROOT="$SCRIPT_DIR/output/iso20/certs/oemRootCACert.pem"
     local ISO20_V2G_ROOT="$SCRIPT_DIR/output/iso20/certs/v2gRootCACert.pem"
 
-    for f in "$ISO2_CHAIN" "$ISO2_KEY" "$ISO20_CHAIN" "$ISO20_KEY" "$ISO20_OEM_ROOT" "$ISO20_V2G_ROOT"; do
+    for f in "$ISO2_CHAIN" "$ISO2_KEY" "$ISO2_V2G_ROOT" "$ISO20_CHAIN" "$ISO20_KEY" "$ISO20_OEM_ROOT" "$ISO20_V2G_ROOT"; do
         if [ ! -f "$f" ]; then
             echo "Error: Required file not found: $f"
             return 1
@@ -306,6 +306,8 @@ update_dev_certs_cpp() {
     ISO2_CHAIN_C=$(cert_chain_to_c_string "$ISO2_CHAIN")
     local ISO2_KEY_C
     ISO2_KEY_C=$(pem_to_c_string "$ISO2_KEY")
+    local ISO2_V2G_ROOT_C
+    ISO2_V2G_ROOT_C=$(pem_to_c_string "$ISO2_V2G_ROOT")
     local ISO20_CHAIN_C
     ISO20_CHAIN_C=$(cert_chain_to_c_string "$ISO20_CHAIN")
     local ISO20_KEY_C
@@ -322,8 +324,11 @@ update_dev_certs_cpp() {
 // Certificate chain: SECC Leaf -> CPO Sub-CA2 -> CPO Sub-CA1
 
 #include "dev_certs.h"
+#include "options.h"
 
 #include "gcc_warnings.h"
+
+#if OPTIONS_ISO15118_DEV_CERTS_ENABLED()
 
 // =============================================================================
 // ISO 15118-2 Certificates (secp256r1/prime256v1, TLS 1.2)
@@ -337,6 +342,10 @@ ${ISO2_CHAIN_C};
 // SECC leaf private key for ISO 15118-2 (unencrypted EC key, secp256r1)
 const char dev_private_key_pem_iso2[] =
 ${ISO2_KEY_C};
+
+// V2G Root CA anchoring the ISO 15118-2 development SECC chain
+const char dev_v2g_root_ca_pem_iso2[] =
+${ISO2_V2G_ROOT_C};
 
 // =============================================================================
 // ISO 15118-20 Certificates (secp521r1, TLS 1.3)
@@ -366,6 +375,8 @@ ${ISO20_OEM_ROOT_C};
 // V2G Root CA certificate (secp521r1): Trusts SECC and contract certificates
 const char dev_v2g_root_ca_pem_iso20[] =
 ${ISO20_V2G_ROOT_C};
+
+#endif
 CPPEOF
 
     echo "  Updated: $DEV_CERTS_CPP"
@@ -385,6 +396,7 @@ generate_oem_cert_chain "iso2" "prime256v1" 32345
 # [V2G20-2675] Key length for ECC shall be 521 bit
 generate_cert_chain "iso20" "secp521r1" 22345
 generate_oem_cert_chain "iso20" "secp521r1" 42345
+uv run --locked --group iso15118-tests python "$SCRIPT_DIR/generate_vehicle_certs.py" --password "$PASSWORD"
 
 # Update dev_certs.cpp with the freshly generated certificates
 update_dev_certs_cpp
