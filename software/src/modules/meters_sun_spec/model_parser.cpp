@@ -125,12 +125,8 @@ IMetersSunSpecParser *MetersSunSpecParser::new_parser(uint32_t slot, const char 
     return nullptr;
 }
 
-bool MetersSunSpecParser::detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks, size_t *registers_to_read, uint32_t phase_voltage_indices[3])
+bool MetersSunSpecParser::detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks, size_t *registers_to_read)
 {
-    phase_voltage_indices[0] = UINT32_MAX;
-    phase_voltage_indices[1] = UINT32_MAX;
-    phase_voltage_indices[2] = UINT32_MAX;
-
     if (!model->validator(register_data)) {
         return false;
     }
@@ -141,16 +137,6 @@ bool MetersSunSpecParser::detect_values(uint32_t slot, const uint16_t *const reg
 
     for (uint32_t i = 0; i < model->value_count; i++) {
         const ValueData *value_data = &model->value_data[i];
-
-        if (value_data->value_id == MeterValueID::VoltageL1N) {
-            phase_voltage_indices[0] = i;
-        }
-        else if (value_data->value_id == MeterValueID::VoltageL2N) {
-            phase_voltage_indices[1] = i;
-        }
-        else if (value_data->value_id == MeterValueID::VoltageL3N) {
-            phase_voltage_indices[2] = i;
-        }
 
         if (!model->is_meter || !isnan(value_data->get_value(register_data, quirks, true))) {
             detected_values.push_back(value_data);

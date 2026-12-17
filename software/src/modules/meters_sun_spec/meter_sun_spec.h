@@ -52,12 +52,6 @@ public:
     bool supports_currents()      override {return true;}
 
 private:
-    enum class PhaseVoltageCheckState {
-        Disabled,
-        Pending,
-        Finished,
-    };
-
     void connect_callback(TFGenericTCPClientConnectResult result, TFGenericTCPClientPoolShareLevel share_level) override;
     void disconnect_callback(TFGenericTCPClientDisconnectReason reason, TFGenericTCPClientPoolShareLevel share_level) override;
 
@@ -69,6 +63,8 @@ private:
     void resolve_start_delayed();
     void resolve_start();
     void resolve_result(SunSpecResolverCommonModel *common_model, uint16_t start_address, uint16_t block_length);
+
+    void read_kostal_byte_order_start(uint16_t start_address);
 
     uint32_t slot;
     Config *state;
@@ -89,11 +85,9 @@ private:
     SunSpecResolver *resolver = nullptr;
 
     uint32_t quirks = 0;
+    uint16_t kostal_byte_order;
     IMetersSunSpecParser *model_parser;
     MeterLocation location;
-
-    PhaseVoltageCheckState phase_voltage_check_state = PhaseVoltageCheckState::Disabled;
-    uint32_t phase_voltage_indices[3];
 
     micros_t last_connect = 0_us;
     micros_t last_update = 0_us;

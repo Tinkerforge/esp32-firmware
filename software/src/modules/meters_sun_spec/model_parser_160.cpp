@@ -136,12 +136,8 @@ static float acc32_to_float(uint32_t val, int32_t sunssf)
     return static_cast<float>(u.u32) * get_sun_spec_scale_factor(sunssf);
 }
 
-bool MetersSunSpecParser160::detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks, size_t *registers_to_read, uint32_t phase_voltage_indices[3])
+bool MetersSunSpecParser160::detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks, size_t *registers_to_read)
 {
-    phase_voltage_indices[0] = UINT32_MAX;
-    phase_voltage_indices[1] = UINT32_MAX;
-    phase_voltage_indices[2] = UINT32_MAX;
-
     if (!is_valid(register_data)) {
         return false;
     }
