@@ -9,9 +9,10 @@ export interface state {
     check_state: number,
     update_version: string,
     running_partition: string,
-    app0_state: string,
+    validation_deadline: number, // uptime in ms, 0 when no validation is pending
+    app0_state: number,
     app0_version: string,
-    app1_state: string,
+    app1_state: number,
     app1_version: string,
     rolled_back_version: string,
 }

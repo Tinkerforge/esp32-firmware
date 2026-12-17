@@ -79,6 +79,8 @@ public:
 
     bool vehicle_connected = false;
 
+    bool update_in_progress() const { return flash_firmware_in_progress || install_firmware_in_progress; }
+
     bool erase_other_partition(String &msg, PartitionEraseType erase_type);
 
     void handle_index_data(const void *data, size_t data_len);
@@ -102,6 +104,7 @@ private:
     void report_flash_firmware_progress_http_thread(bool force = false);
     void update_install_state();
     bool sbv2_sign_app(uint8_t *scratch_buffer, size_t scratch_buffer_len);
+    bool firmware_protects_keys() const;
 
     ConfigRoot config;
     ConfigRoot state;
@@ -127,6 +130,7 @@ private:
         uint8_t fw_version_beta = 0; // since firmware info version 2, before it's 0xFF
         char product_id[61] = {}; // since firmware info version 3, before it's 0xFF
         uint8_t padded_application_sha256sum[32] = {}; // since firmware info version 4, before it's 0xFF
+        uint8_t key_protection_version = 0; // since firmware info version 5, before it's 0xFF
     };
 
     BlockReader<firmware_info_t> firmware_info;

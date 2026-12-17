@@ -1700,7 +1700,10 @@ de_hyph = [
     "An-ge-for-der-tes",
     "Ab-ste-cken",
     "in-ter-pre-tie-ren",
-    "Zäh-ler-wer-ten"
+    "Zäh-ler-wer-ten",
+    "Ge-rä-te-schlüs-sel",
+    "un-wi-der-ruf-lich",
+    "Schlüs-sel-schutz",
 ]
 
 en_hyph = [
@@ -2297,6 +2300,7 @@ en_hyph = [
     "un-plugged",
     "Ver-i-fy-ing",
     "pa-ram-e-ters",
+    "per-ma-nent-ly",
 ]
 
 hyphenations = [(x.replace("-", ""), x.replace("-", "\u00AD")) for x in de_hyph + en_hyph]

@@ -79,24 +79,38 @@ function update() {
             progress.innerHTML = xhr.responseText;
         }
         else {
-            progress.innerHTML = xhr.status + " Error: " + xhr.responseText;
+            progress.textContent = xhr.status + " Error: " + xhr.responseText;
 
             if (xhr.status == 400) {
                 let response = JSON.parse(xhr.responseText);
 
-                if (response.error == 16 /* SignatureVerifyFailed */) {
-                    let message = `The firmware file was NOT published by "${response.expected_publisher}"`;
+                const keyProtectionMissing = response.error == 32 /* KeyProtectionMissing */;
+                if (response.error == 16 /* SignatureVerifyFailed */ || keyProtectionMissing) {
+                    let message;
 
-                    if (response.actual_publisher == null) {
-                        message += ' and is NOT to be trusted!';
+                    if (keyProtectionMissing) {
+                        message = 'This older firmware does not support device key protection.';
                     }
                     else {
-                        message += `, but supposedly by "${response.actual_publisher}" instead!`;
+                        message = `The firmware file was NOT published by "${response.expected_publisher}"`;
+                        if (response.actual_publisher == null) {
+                            message += ' and is NOT to be trusted!';
+                        }
+                        else {
+                            message += `, but supposedly by "${response.actual_publisher}" instead!`;
+                        }
                     }
 
-                    message += ' Install firmware anyway?';
+                    if (response.erases_keys || keyProtectionMissing) {
+                        message += '\n\nWARNING: The device keys will be permanently erased before this firmware is installed. The existing certificates will be unusable. The charger will no longer be able to communicate with the vehicle via ISO 15118-20. Reinstalling the current firmware will not restore the device keys.';
+                        message += '\n\nErase the device keys and install firmware anyway?';
+                    }
+                    else {
+                        message += '\n\nInstall firmware anyway?';
+                    }
 
                     if (confirm(message)) {
+                        progress.textContent = 'Installing firmware...';
                         fetch('firmware_update/override_signature', {
                             method: 'PUT',
                             credentials: 'same-origin',
@@ -113,6 +127,7 @@ function update() {
                         });
                     }
                     else {
+                        progress.textContent = 'Firmware installation cancelled.';
                         document.getElementById("firmware").disabled = false;
                         document.getElementById("u_firmware").disabled = false;
                     }
