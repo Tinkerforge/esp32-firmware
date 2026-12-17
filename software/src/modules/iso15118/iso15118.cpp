@@ -217,6 +217,8 @@
 #include "esp_mac.h"
 #include "esp_netif.h"
 #include "bindings/bricklet_evse_v2.h"
+#include "pe_certificate_request.h"
+#include "pe_credential_provider.h"
 
 #include "options.h"
 #include "gcc_warnings.h"
@@ -235,6 +237,13 @@ public:
 #pragma GCC diagnostic pop
 
 static NoCredentialProvider no_credential_provider;
+
+#if MODULE_KEY_STORE_AVAILABLE()
+static PeCertificateRequest pe_request;
+#if !OPTIONS_KEY_STORE_LAB_MODE()
+static PeCredentialProvider pe_credentials;
+#endif
+#endif
 
 // RFC 4648 Base32 alphabet: A-Z (0-25), 2-7 (26-31)
 static const char base32_alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -351,6 +360,20 @@ void ISO15118::pre_setup()
 {
     this->trace_buffer_index    = logger.alloc_trace_buffer("iso15118", 256 * 1024);
     this->trace_buffer_index_ll = logger.alloc_trace_buffer("iso15118_ll", 256 * 1024);
+
+#if MODULE_KEY_STORE_AVAILABLE()
+    pe_request.pre_setup();
+#if !OPTIONS_KEY_STORE_LAB_MODE()
+    register_credential_provider(&pe_credentials, IIso15118CredentialProvider::Priority::Device);
+    key_store.register_pe_identity_callback([](std::unique_ptr<StoredPEIdentity> identity, const char *common_name, uint32_t not_after) {
+        pe_request.set_certificate(common_name, not_after);
+        pe_credentials.refresh(std::move(identity));
+        if (key_store.initialized) {
+            iso15118.credentials_changed(false);
+        }
+    });
+#endif
+#endif
 
 #if OPTIONS_ISO15118_ENABLE_TESTING_OPTIONS()
     config_experimental = ConfigRoot{Config::Object({
@@ -477,6 +500,9 @@ void ISO15118::setup()
 
     modem_firmware.setup();
     oem_roots.setup();
+#if MODULE_KEY_STORE_AVAILABLE()
+    pe_request.setup();
+#endif
 
     // Generate EVSEID for ISO 15118-2 / ISO 15118-20
     // Format: "DEWRPE" + base32(local_uid_num)
@@ -534,6 +560,9 @@ void ISO15118::register_urls()
 
     modem_firmware.register_urls();
     oem_roots.register_urls();
+#if MODULE_KEY_STORE_AVAILABLE()
+    pe_request.register_urls();
+#endif
 
     // PIB read endpoint: Blocking GET (only used during testing and provisioning)
     server.on_HTTPThread("/iso15118/pib_read", HTTP_GET, [this](WebServerRequest request) {
@@ -669,6 +698,10 @@ void ISO15118::register_urls()
 
 void ISO15118::register_events()
 {
+#if MODULE_KEY_STORE_AVAILABLE()
+    pe_request.register_events();
+#endif
+
     // Monitor charger state for EV connect/disconnect
     event.registerEvent("evse/state", {"charger_state"}, [this](const Config *charger_state) {
         if (charger_state->asUint() == 0) {
