@@ -13,8 +13,8 @@
     },
     {
         "base": "esp32-arduino-libs",
-        "branch": "tf-esp-secure-20261211",
-        "commit": "1ea39bfaa34ba133b8911095fc2f551b05804014",
+        "branch": "tf-esp-secure-20261217",
+        "commit": "0386a6503b5f60614bf578cd41b96a840e540bf2",
         "url": "https://github.com/Tinkerforge/esp32-arduino-libs"
     }
 ]

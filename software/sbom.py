@@ -1179,6 +1179,16 @@ class SbomBuilder:
             refs[path] = ref
             urls[path] = url
 
+            if name == 'tfed448':
+                if manifest_version == '0.1.0':
+                    self.add(make_component('libdecaf@1.0.3', 'libdecaf', '1.0.3',
+                                            description='Reduced 32-bit source set included in tfed448',
+                                            license='MIT',
+                                            properties={'tf:git_commit': 'e5cc6240690d3ffdfcbdb1e4e851954b789cd5d9'}),
+                             depended_on_by=ref)
+                else:
+                    warn(f'Unknown libdecaf version in tfed448 {manifest_version}, update sbom.py')
+
         depended_on = set()
 
         for lib in self.inputs['libs']:
