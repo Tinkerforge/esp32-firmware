@@ -31,6 +31,7 @@
 #include "tools/hexdump.h"
 #include "tools/malloc.h"
 
+#include "options.h"
 #include "gcc_warnings.h"
 
 void ISO20::pre_setup()
@@ -112,24 +113,29 @@ void ISO20::dispatch_common_messages()
                              session_id,
                              ISO20_SESSION_ID_LENGTH)) {
         iso15118.trace("ISO20: Session ID mismatch, sending FAILED_UnknownSession");
-        send_failed_unknown_session();
+        send_failed_response(iso20_responseCodeType_FAILED_UnknownSession);
         return;
     }
 
     // Implemented message handlers (session already validated)
-    V2G_DISPATCH(doc, AuthorizationSetupReq, handle_authorization_setup_req);
-    V2G_DISPATCH(doc, AuthorizationReq,      handle_authorization_req);
-    V2G_DISPATCH(doc, ServiceDiscoveryReq,   handle_service_discovery_req);
-    V2G_DISPATCH(doc, ServiceDetailReq,      handle_service_detail_req);
-    V2G_DISPATCH(doc, ServiceSelectionReq,   handle_service_selection_req);
-    V2G_DISPATCH(doc, ScheduleExchangeReq,   handle_schedule_exchange_req);
-    V2G_DISPATCH(doc, PowerDeliveryReq,      handle_power_delivery_req);
-    V2G_DISPATCH(doc, SessionStopReq,        handle_session_stop_req);
+    V2G_DISPATCH(doc, AuthorizationSetupReq,      handle_authorization_setup_req);
+    V2G_DISPATCH(doc, AuthorizationReq,           handle_authorization_req);
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    V2G_DISPATCH(doc, CertificateInstallationReq, handle_certificate_installation_req);
+#else
+    if (doc.CertificateInstallationReq_isUsed) {
+        send_failed_response(iso20_responseCodeType_FAILED);
+        state = ISO20State::CertificateInstallation;
+    }
+#endif
+    V2G_DISPATCH(doc, ServiceDiscoveryReq,        handle_service_discovery_req);
+    V2G_DISPATCH(doc, ServiceDetailReq,           handle_service_detail_req);
+    V2G_DISPATCH(doc, ServiceSelectionReq,        handle_service_selection_req);
+    V2G_DISPATCH(doc, ScheduleExchangeReq,        handle_schedule_exchange_req);
+    V2G_DISPATCH(doc, PowerDeliveryReq,           handle_power_delivery_req);
+    V2G_DISPATCH(doc, SessionStopReq,             handle_session_stop_req);
 
     // Not yet implemented
-
-    // This is for Plug&Charge certificate handling, currently not supported
-    V2G_NOT_IMPL("ISO20", doc, CertificateInstallationReq);
 
     // This is to Plug&Charge signed meter data transfer, currently not supported
     V2G_NOT_IMPL("ISO20", doc, MeteringConfirmationReq);
@@ -142,11 +148,35 @@ void ISO20::dispatch_common_messages()
     V2G_NOT_IMPL("ISO20", doc, VehicleCheckOutReq);
 }
 
-void ISO20::send_failed_unknown_session()
+// [V2G20-1978] The schema requires these fields even on failure.
+void ISO20::fill_cert_installation_dummy(struct iso20_CertificateInstallationResType *res, iso20_responseCodeType code, iso20_processingType processing)
+{
+    res->ResponseCode = code;
+    res->EVSEProcessing = processing;
+    res->CPSCertificateChain.Certificate.bytesLen = 1;
+    res->CPSCertificateChain.Certificate.bytes[0] = 0;
+    res->CPSCertificateChain.SubCertificates_isUsed = 0;
+    res->SignedInstallationData.Id.charactersLen = 3;
+    memcpy(res->SignedInstallationData.Id.characters, "id1", 3);
+    res->SignedInstallationData.ContractCertificateChain.Certificate.bytesLen = 1;
+    res->SignedInstallationData.ContractCertificateChain.Certificate.bytes[0] = 0;
+    res->SignedInstallationData.ContractCertificateChain.SubCertificates.Certificate.arrayLen = 1;
+    res->SignedInstallationData.ContractCertificateChain.SubCertificates.Certificate.array[0].bytesLen = 1;
+    res->SignedInstallationData.ContractCertificateChain.SubCertificates.Certificate.array[0].bytes[0] = 0;
+    res->SignedInstallationData.ECDHCurve = iso20_ecdhCurveType_SECP521;
+    res->SignedInstallationData.DHPublicKey.bytesLen = 1;
+    res->SignedInstallationData.DHPublicKey.bytes[0] = 0;
+    res->SignedInstallationData.SECP521_EncryptedPrivateKey_isUsed = 1;
+    res->SignedInstallationData.SECP521_EncryptedPrivateKey.bytesLen = 94;
+    memset(res->SignedInstallationData.SECP521_EncryptedPrivateKey.bytes, 0, 94);
+    res->SignedInstallationData.X448_EncryptedPrivateKey_isUsed = 0;
+    res->SignedInstallationData.TPM_EncryptedPrivateKey_isUsed = 0;
+    res->RemainingContractCertificateChains = 0;
+}
+
+void ISO20::send_failed_response(iso20_responseCodeType rc)
 {
     auto &doc = *iso20DocDec;
-
-    constexpr auto rc = iso20_responseCodeType_FAILED_UnknownSession;
 
     // Respond with the matching message type and populate all mandatory child fields.
     if (doc.AuthorizationSetupReq_isUsed) {
@@ -165,6 +195,11 @@ void ISO20::send_failed_unknown_session()
         prepare_header(&res->Header);
         res->ResponseCode = rc;
         res->EVSEProcessing = iso20_processingType_Finished;
+    } else if (doc.CertificateInstallationReq_isUsed) {
+        auto *res = &iso20DocEnc->CertificateInstallationRes;
+        iso20DocEnc->CertificateInstallationRes_isUsed = 1;
+        prepare_header(&res->Header);
+        fill_cert_installation_dummy(res, rc, iso20_processingType_Finished);
     } else if (doc.ServiceDiscoveryReq_isUsed) {
         auto *res = &iso20DocEnc->ServiceDiscoveryRes;
         iso20DocEnc->ServiceDiscoveryRes_isUsed = 1;
@@ -209,7 +244,7 @@ void ISO20::send_failed_unknown_session()
         prepare_header(&res->Header);
         res->ResponseCode = rc;
     } else {
-        iso15118.trace("ISO20: Unknown message type for FAILED_UnknownSession");
+        iso15118.trace("ISO20: Unknown message type for failure response");
         return;
     }
 
@@ -235,6 +270,18 @@ void ISO20::prepare_header(struct iso20_MessageHeaderType *header)
     header->Signature_isUsed = 0;
 }
 
+void ISO20::reset_session()
+{
+    state = ISO20State::Idle;
+    soc_read = false;
+    ev_supports_asymmetric = false;
+    selected_service_id = 0;
+    selected_parameter_set_id = 0;
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    reset_pnc_session();
+#endif
+}
+
 void ISO20::handle_session_setup_req()
 {
     // [V2G20-751] The SessionID value returned by the SECC in SessionSetupRes shall not
@@ -247,6 +294,9 @@ void ISO20::handle_session_setup_req()
     // Reset soc_read flag for new session
     soc_read = false;
     ev_supports_asymmetric = false;
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    reset_pnc_session();
+#endif
 
     // Store EVCCID in API state (up to 20 characters)
     char evcc_id_str[21] = {0};
@@ -313,16 +363,15 @@ void ISO20::handle_authorization_setup_req()
 
     res->ResponseCode = iso20_responseCodeType_OK;
 
-    // Offer only EIM (External Identification Means) authorization - no Plug&Charge
     res->AuthorizationServices.array[0] = iso20_authorizationType_EIM;
     res->AuthorizationServices.arrayLen = 1;
-
-    // We don't support certificate installation service
     res->CertificateInstallationService = 0;
-
-    // EIM authorization mode is used (empty structure, but must be marked as used)
     res->EIM_ASResAuthorizationMode_isUsed = 1;
     res->PnC_ASResAuthorizationMode_isUsed = 0;
+
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    offer_pnc(res);
+#endif
 
     iso15118.common.send_exi(Common::ExiType::Iso20);
     state = ISO20State::AuthorizationSetup;
@@ -339,20 +388,56 @@ void ISO20::handle_authorization_req()
     iso20DocEnc->AuthorizationRes_isUsed = 1;
     prepare_header(&res->Header);
 
-    // Only accept EIM authorization
+    res->EVSEProcessing = iso20_processingType_Finished;
+
     if (req->SelectedAuthorizationService == iso20_authorizationType_EIM) {
         res->ResponseCode = iso20_responseCodeType_OK;
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    } else if (req->SelectedAuthorizationService == iso20_authorizationType_PnC && pnc_offered && req->PnC_AReqAuthorizationMode_isUsed) {
+        res->ResponseCode = iso20_responseCodeType_OK;
+        authorize_pnc(req, res);
+#endif
     } else {
-        // If PnC was selected, respond with warning
+        // [V2G20-2209] Selected service was not offered
         res->ResponseCode = iso20_responseCodeType_WARNING_AuthorizationSelectionInvalid;
-        iso15118.trace("ISO20: PnC authorization not supported, sending warning");
+        iso15118.trace("ISO20: Authorization selection invalid");
     }
 
-    // Authorization is immediately finished (no waiting for external authorization)
-    res->EVSEProcessing = iso20_processingType_Finished;
+    bool close_session = false;
+
+    // [HUB20-432-004/010][HUB20-536-002] Missing OCSP entries count as Unknown.
+    if (res->ResponseCode == iso20_responseCodeType_OK && iso15118.common.tls.is_mutual_auth_session()) {
+        switch (iso15118.credentials().get_vehicle_chain_check()) {
+            case IIso15118CredentialProvider::VehicleChainCheck::NotRequired:
+            case IIso15118CredentialProvider::VehicleChainCheck::Good:
+                break;
+
+            case IIso15118CredentialProvider::VehicleChainCheck::Pending:
+                res->EVSEProcessing = iso20_processingType_Ongoing;
+                break;
+
+            case IIso15118CredentialProvider::VehicleChainCheck::Revoked:
+                iso15118.trace("ISO20: Vehicle chain revoked, failing authorization");
+                res->ResponseCode = iso20_responseCodeType_FAILED;
+                close_session = true;
+                break;
+
+            case IIso15118CredentialProvider::VehicleChainCheck::Unknown:
+            default:
+                iso15118.trace("ISO20: Vehicle chain status unknown, failing authorization");
+                res->ResponseCode = iso20_responseCodeType_FAILED;
+                close_session = true;
+                break;
+        }
+    }
 
     iso15118.common.send_exi(Common::ExiType::Iso20);
     state = ISO20State::Authorization;
+
+    if (close_session) {
+        // [HUB20-432-008/009] Let AuthorizationRes reach the EV before closing TLS.
+        iso15118.common.schedule_socket_close(2_s);
+    }
 }
 
 void ISO20::handle_service_discovery_req()
@@ -404,7 +489,16 @@ void ISO20::handle_service_detail_req()
     if (req->ServiceID != V2G_SERVICE_ID_CHARGING) {
         res->ResponseCode = iso20_responseCodeType_FAILED_ServiceIDInvalid;
         res->ServiceID = req->ServiceID;
-        res->ServiceParameterList.ParameterSet.arrayLen = 0;
+        // Even a failure response requires a ParameterSet.
+        auto &parameter_set = res->ServiceParameterList.ParameterSet.array[0];
+        parameter_set.ParameterSetID = 0;
+        auto &parameter = parameter_set.Parameter.array[0];
+        memcpy(parameter.Name.characters, "Invalid", 7);
+        parameter.Name.charactersLen = 7;
+        parameter.boolValue = 0;
+        parameter.boolValue_isUsed = 1;
+        parameter_set.Parameter.arrayLen = 1;
+        res->ServiceParameterList.ParameterSet.arrayLen = 1;
         iso15118.common.send_exi(Common::ExiType::Iso20);
         return;
     }
@@ -702,16 +796,7 @@ void ISO20::handle_session_stop_req()
         cancel_sequence_timeout(next_timeout);
 
         // [V2G20-1633] Wait at least 5s before closing TCP connection
-        // Schedule delayed socket reset to allow EV to close first
-        // Capture the current socket fd to avoid closing a new session's socket
-        // if a new connection arrives before the 5s delay expires
-        int socket_to_close = iso15118.common.get_active_socket();
-        task_scheduler.scheduleOnce([socket_to_close]() {
-            // Only close if this is still the same socket (no new session connected)
-            if (iso15118.common.get_active_socket() == socket_to_close) {
-                iso15118.common.reset_active_socket();
-            }
-        }, 5_s);
+        iso15118.common.schedule_socket_close(5_s);
     }
 }
 

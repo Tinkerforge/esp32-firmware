@@ -72,7 +72,8 @@ void DIN70121::handle_bitstream(exi_bitstream *exi)
 
     // DIN TS 70121:2024-11 [V2G-DC-443]: The SECC shall stop waiting for a request message
     // when V2G_SECC_Sequence_Timer >= V2G_SECC_Sequence_Timeout and no request was received.
-    if (!iso15118.nonegotiation_pending) {
+    if (state != DIN70121State::SessionStop && !iso15118.nonegotiation_pending && !iso15118.iec_temporary_active &&
+        iso15118.common.get_active_socket() >= 0) {
         schedule_sequence_timeout(next_timeout, V2G_SECC_SEQUENCE_TIMEOUT, "DIN70121");
     }
 }

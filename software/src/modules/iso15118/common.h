@@ -36,6 +36,8 @@
 #include "generated/encryption.enum.h"
 #include "generated/evcc_vendor.enum.h"
 
+#include "options.h"
+
 #define SESSION_ID_LENGTH 8
 #define EXI_DATA_SIZE (10*1024) // TODO: How much do we need here?
 
@@ -105,11 +107,17 @@ public:
         Iso20Ac  // ISO 15118-20 AC-specific messages
     };
     ExiType exi_in_use = ExiType::AppHand;
+    bool legacy_soc_only = false;
 
     void send_exi(ExiType type);
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    void send_exi_raw(const uint8_t *exi, size_t exi_len, ExiType type);
+    const uint8_t *get_rx_exi(size_t *len_out) const { *len_out = rx_exi_len; return rx_exi; }
+#endif
     void prepare_din_header(struct din_MessageHeaderType *header);
     void prepare_iso2_header(struct iso2_MessageHeaderType *header);
     void reset_active_socket();
+    void schedule_socket_close(millis_t delay);
     int get_active_socket() const { return active_socket; }
     int get_listen_socket() const { return listen_socket; }
 
@@ -133,10 +141,15 @@ private:
 
     int listen_socket = -1;
     int active_socket = -1;
+    uint64_t socket_close_task = 0;
     struct sockaddr_storage source_addr;
     socklen_t addr_len = sizeof(source_addr);
 
     uint8_t *exi_data = nullptr;
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    const uint8_t *rx_exi = nullptr;
+    size_t rx_exi_len = 0;
+#endif
 
     CommonState state = CommonState::Idle;
 };
@@ -180,3 +193,5 @@ static constexpr int16_t DC_SOC_MAX_POWER_VALUE = 20000;
 static constexpr int8_t  DC_SOC_MAX_POWER_EXP   = 1;
 
 static constexpr int16_t SOC_SHUTDOWN_NONZERO_PMAX_W = 22080;
+
+#include "options_end.h"

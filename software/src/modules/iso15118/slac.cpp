@@ -42,11 +42,6 @@ static uint32_t ms_since(const micros_t t)
     return (now_us() - t).to<millis_t>().as<uint32_t>();
 }
 
-static seconds_t slac_init_timeout()
-{
-    return iso15118.is_fast_timeout() ? SLAC_TT_EVSE_SLAC_INIT_FAST : SLAC_TT_EVSE_SLAC_INIT;
-}
-
 void SLAC::pre_setup()
 {
     api_state = Config::Object({
@@ -720,8 +715,13 @@ void SLAC::handle_cm_slac_match_request(const CM_SLACMatchRequest &cm_slac_match
 
     log_cm_slac_match_confirmation(cm_slac_match_confirmation);
 
-    // Start communication setup timer [V2G2-716]
-    iso15118.communication_setup_deadline = now_us() + 30_s;
+    // [V2G2-716] A repeated CNF must not grant another legacy SDP retry.
+    if (state != SLACState::WaitForSDP) {
+        iso15118.legacy_sdp_retry_used = false;
+    }
+    if (!iso15118.legacy_sdp_retry_used) {
+        iso15118.communication_setup_deadline = now_us() + 30_s;
+    }
 
     // If we're already in WaitForSDP, this is a retry from the EV that didn't receive
     // (or couldn't process) our original CNF. We re-sent the CNF above and reset the
@@ -1067,9 +1067,10 @@ void SLAC::state_machine_loop()
     if (state == SLACState::WaitForSlacParamRequest && next_timeout.is_none()) {
         uint32_t iec_state = evse_common.get_state().get("iec61851_state")->asUint();
         if (iec_state != 0) { // Not State A: EV is connected
+            const seconds_t slac_init_timeout = iso15118.get_slac_init_timeout();
             iso15118.trace("SLAC: EV connected (IEC state %lu), starting TT_EVSE_SLAC_init timeout (%llus)",
-                            iec_state, slac_init_timeout().as<uint64_t>());
-            next_timeout = now_us() + slac_init_timeout();
+                            iec_state, slac_init_timeout.as<uint64_t>());
+            next_timeout = now_us() + slac_init_timeout;
         }
     }
 
@@ -1200,7 +1201,7 @@ void SLAC::state_machine_loop()
             // T_step_EF expired: return to 5% duty and restart TT_EVSE_SLAC_init.
             iso15118.trace("SLAC: T_step_EF expired, returning to 5%% duty cycle");
             iso15118.set_charging_protocol(TF_EVSE_V2_CHARGING_PROTOCOL_ISO15118, 50);
-            next_timeout = now_us() + slac_init_timeout();
+            next_timeout = now_us() + iso15118.get_slac_init_timeout();
             state = SLACState::WaitForSlacParamRequest;
         } else {
             handle_modem_reset();

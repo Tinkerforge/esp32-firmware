@@ -34,6 +34,12 @@
 #include "sdp.h"  // For V2GTPPayloadType
 #include "generated/iso20_state.enum.h"
 
+#include "options.h"
+
+#if OPTIONS_ISO15118_PNC_ENABLED()
+#include "pnc.h"
+#endif
+
 #define ISO20_SESSION_ID_LENGTH 8
 
 // ISO 15118-20 Table 205: ServiceDetail ParameterSet values
@@ -63,6 +69,7 @@ public:
     ISO20(){}
     void pre_setup();
     void handle_bitstream(exi_bitstream *exi, V2GTPPayloadType payload_type);
+    void reset_session();
 
     ConfigRoot api_state;
 
@@ -81,7 +88,8 @@ public:
 private:
     void dispatch_common_messages();
     void dispatch_ac_messages();
-    void send_failed_unknown_session();
+    void send_failed_response(iso20_responseCodeType rc);
+    static void fill_cert_installation_dummy(struct iso20_CertificateInstallationResType *res, iso20_responseCodeType code, iso20_processingType processing);
     void send_ac_failed_unknown_session();
 
     // Common message handlers
@@ -119,4 +127,20 @@ private:
     uint16_t selected_service_id = 0;
     uint16_t selected_parameter_set_id = 0;
     bool is_selected_three_phase() const { return selected_parameter_set_id == ISO20_PARAM_SET_THREE_PHASE; }
+
+#if OPTIONS_ISO15118_PNC_ENABLED()
+    bool pnc_offered = false;
+    bool pnc_verified = false;
+    bool cert_install_offered = false;
+    uint8_t gen_challenge[PNC_CHALLENGE_LEN];
+    PncVerifyJob *pnc_job = nullptr;
+
+    void reset_pnc_session();
+    void offer_pnc(struct iso20_AuthorizationSetupResType *res);
+    void authorize_pnc(const struct iso20_AuthorizationReqType *req, struct iso20_AuthorizationResType *res);
+    bool start_pnc_verify(const struct iso20_AuthorizationReqType *req);
+    void handle_certificate_installation_req();
+#endif
 };
+
+#include "options_end.h"
