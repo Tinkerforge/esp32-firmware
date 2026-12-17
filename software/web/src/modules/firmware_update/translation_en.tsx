@@ -93,7 +93,7 @@ let x = {
             "install_state_29": "Signature info in firmware file is corrupted (checksum error)",
             "install_state_30": "Application in firmware file is corrupted (checksum error)",
             "install_state_31": "Secure Boot signature generation failed",
-            "install_state_32": "This older firmware does not support key protection. It can only be installed by uploading a firmware file",
+            "install_state_32": "This firmware does not support key protection. It cannot be installed automatically, only manually by uploading a firmware file",
             "build_time": /*SFN*/(build_time: string) => `created ${build_time}`/*NF*/,
             "publisher": /*SFN*/(publisher: string) => `by ${publisher}`/*NF*/,
             "install_failed": "Install failed"

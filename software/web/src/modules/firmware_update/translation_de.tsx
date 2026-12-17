@@ -93,7 +93,7 @@ let x = {
             "install_state_29": "Signatur-Info in Firmware-Datei ist beschädigt (Prüfsummenfehler)",
             "install_state_30": "Applikation in der Firmware-Datei ist beschädigt (Prüfsummenfehler)",
             "install_state_31": "Signatur für Secure Boot konnte nicht erzeugt werden",
-            "install_state_32": "Diese ältere Firmware unterstützt keinen Schlüsselschutz. Sie kann nur über eine Firmware-Datei installiert werden",
+            "install_state_32": "Diese Firmware unterstützt keinen Schlüsselschutz. Sie kann nicht automatisch, sondern nur manuell über eine Firmware-Datei installiert werden",
             "build_time": /*SFN*/(build_time: string) => `erstellt ${build_time}`/*NF*/,
             "publisher": /*SFN*/(publisher: string) => `von ${publisher}`/*NF*/,
             "install_failed": "Installation fehlgeschlagen"
