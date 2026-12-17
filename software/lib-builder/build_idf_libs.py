@@ -4,6 +4,8 @@ import shutil
 import subprocess
 import sys
 import os
+from contextlib import ExitStack
+from pathlib import Path
 import tinkerforge_util as tfutil
 
 if len(sys.argv) != 3:
@@ -11,6 +13,7 @@ if len(sys.argv) != 3:
     sys.exit(1)
 
 root = sys.argv[1]
+secure_patches = Path(__file__).resolve().parents[1] / 'patches' / 'lib-builder-secure'
 
 if not os.path.isfile(os.path.join(root, "configs", "defconfig.esp32")):
     print("defconfig not found. Is the lib-builder root correct?")
@@ -19,7 +22,21 @@ if not os.path.isfile(os.path.join(root, "configs", "defconfig.esp32")):
 shutil.move(os.path.join(root, "configs", "defconfig.esp32"), os.path.join(root, "configs", "defconfig.esp32vanilla"))
 try:
     shutil.copy(os.path.join(sys.argv[2]), os.path.join(root, "configs", "defconfig.esp32"))
-    with tfutil.ChangedDirectory(os.path.join(root)):
+    with tfutil.ChangedDirectory(root), ExitStack() as cleanup:
+        if '#define MBEDTLS_ED448_C' in Path('esp-idf/components/mbedtls/port/include/mbedtls/esp_config.h').read_text():
+            sys.exit('Secure patches already present. Start with a builder containing only the common patches.')
+
+        if 'CONFIG_SECURE_BOOT=y' in Path('configs/defconfig.esp32').read_text().splitlines():
+            patches = sorted(secure_patches.rglob('*.patch')) + sorted(secure_patches.rglob('*.rawpatch'))
+            for patch in patches:
+                directory = patch.parent.relative_to(secure_patches)
+                cmd = ['git', 'apply', '--no-index', '--whitespace=nowarn', f'--directory={directory}']
+                if patch.suffix == '.rawpatch':
+                    cmd.append('--unidiff-zero')
+                print(f'Applying {patch.name}')
+                subprocess.check_call([*cmd, patch])
+                cleanup.callback(subprocess.check_call, [*cmd, '--reverse', patch])
+
         env = os.environ
 
         # Drop uv environment
@@ -40,7 +57,7 @@ try:
 
             subprocess.check_call([curl_path, '-sS', '--etag-compare', etag_path, '--etag-save', etag_path, '-o', bundle_path, 'https://curl.se/ca/cacert.pem'], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr, env=env)
 
-        subprocess.call(['bash', '-c', '. esp-idf/export.sh && ./build.sh -s -t esp32'], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr, env=env)
+        subprocess.check_call(['bash', '-c', '. esp-idf/export.sh && ./build.sh -s -t esp32'], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr, env=env)
 
 finally:
     shutil.move(os.path.join(root, "configs", "defconfig.esp32vanilla"), os.path.join(root, "configs", "defconfig.esp32"))

@@ -720,10 +720,13 @@ class SbomBuilder:
         return f'{self.firmware_url}/blob/{self.firmware_commit}/software/{relative_path}'
 
     def patches_pedigree(self, patch_dir_relative, notes):
-        patch_dir = os.path.join(self.project_dir, patch_dir_relative)
         patches = []
 
-        for path in sorted(glob.glob(os.path.join(patch_dir, '*'))):
+        paths = []
+        for root in self.lib_builder_patch_roots:
+            paths.extend(sorted(glob.glob(os.path.join(root, patch_dir_relative, '*'), recursive=True)))
+
+        for path in paths:
             if not os.path.isfile(path):
                 continue
 
@@ -848,6 +851,10 @@ class SbomBuilder:
         self.dependencies[self.root_ref] = []
 
     def add_esp32_arduino_libs(self, package_dir, idf_archives):
+        self.lib_builder_patch_roots = [os.path.join(self.project_dir, 'patches', 'lib-builder')]
+        if os.path.isfile(os.path.join(package_dir, 'esp32', 'include', 'mbedtls', 'mbedtls', 'include', 'mbedtls', 'ed448.h')):
+            self.lib_builder_patch_roots.append(os.path.join(self.project_dir, 'patches', 'lib-builder-secure'))
+
         try:
             versions = parse_versions_txt(os.path.join(package_dir, 'versions.txt'))
             lock = parse_dependencies_lock(os.path.join(package_dir, 'esp32', 'dependencies.lock'))
@@ -870,7 +877,7 @@ class SbomBuilder:
 
             libs_ref = self.add(make_component(f'{base}@{commit}', base, commit,
                                                supplier=TINKERFORGE,
-                                               description='Precompiled ESP-IDF libraries, built with esp32-arduino-lib-builder and patches from esp32-firmware/software/patches/lib-builder',
+                                               description='Precompiled ESP-IDF libraries, built with esp32-arduino-lib-builder and patches from esp32-firmware/software/patches',
                                                purl=github_purl(url, commit),
                                                vcs=url,
                                                properties={'tf:branch': branch} | {f'tf:versions:{key}': value for key, value in versions.items()}),
@@ -908,7 +915,7 @@ class SbomBuilder:
                                           purl=f'pkg:github/espressif/esp-idf@{idf_tag}',
                                           cpe='cpe:2.3:a:espressif:esp-idf:{}:*:*:*:*:*:*:*',
                                           url='https://github.com/espressif/esp-idf',
-                                          pedigree=self.patches_pedigree(os.path.join('patches', 'lib-builder', 'esp-idf'), 'Patched by Tinkerforge'),
+                                          pedigree=self.patches_pedigree('esp-idf', 'Patched by Tinkerforge'),
                                           properties={
                                               'tf:built-from': versions.get('esp-idf'),
                                               'tf:linked-archives': ', '.join(idf_component_archives),
@@ -943,7 +950,7 @@ class SbomBuilder:
             if isinstance(cpe, list):
                 cpe = cpe[0]
 
-            patch_dir = os.path.join('patches', 'lib-builder', 'esp-idf', path)
+            patch_dir = os.path.join('esp-idf', path, '**')
             name = info.get('name', fallback_name)
 
             self.add(make_component(bom_ref(f'esp-idf/{path}', version), name, version,
@@ -973,7 +980,7 @@ class SbomBuilder:
                 info = {}
 
             namespace, short_name = name.split('/', 1)
-            patch_dir = os.path.join('patches', 'lib-builder', 'managed_components', archive)
+            patch_dir = os.path.join('managed_components', archive, '**')
             ref = self.add(make_component(bom_ref(name, version), short_name, version,
                                           group=namespace,
                                           supplier=info.get('supplier'),
