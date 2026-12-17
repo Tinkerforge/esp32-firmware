@@ -1,0 +1,31 @@
+From a93883a238e198ff25356f316a11d4d3b07bf34b Mon Sep 17 00:00:00 2001
+From: Matthias Bolte <matthias@tinkerforge.com>
+Date: Wed, 16 Dec 2026 12:40:38 +0100
+Subject: [PATCH] Use text section literals for C/C++ on Xtensa
+
+---
+ CMakeLists.txt | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f9693b6..a0002d4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -36,6 +36,14 @@ add_custom_target(mem-variant DEPENDS "mem_variant")
+ 
+ idf_build_set_property(COMPILE_DEFINITIONS "-DESP32_ARDUINO_LIB_BUILDER" APPEND)
+ 
++# Put literals into the text section of their function to avoid separate .literal.* sections, because the
++# Xtensa linker places each .literal.* section individually and link time grows quadratically with their count.
++# Only for C/C++, because for ASM this would also move the explicit literals of the vectors into the vector code.
++if(CONFIG_IDF_TARGET_ARCH_XTENSA)
++  idf_build_set_property(C_COMPILE_OPTIONS "-mtext-section-literals" APPEND)
++  idf_build_set_property(CXX_COMPILE_OPTIONS "-mtext-section-literals" APPEND)
++endif()
++
+ ##################
+ ### ESP Matter ###
+ ##################
+-- 
+2.53.0
+
