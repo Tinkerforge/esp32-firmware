@@ -5,8 +5,6 @@ requires-python = "==3.12.*"
 dependencies = [
     "esptool",  # FIXME: moved from test-runner here for now. it's needed here, otherwise the platformio tool-esptoolpy package is broken
     "platformio",
-    "littlefs-python==0.19.2",
-    "fatfs-ng==0.1.16",
     "pyphen",
     "nodeenv",
     "tinkerforge >= 2.1.31", # 2.1.31 adds Industrial Dual AC In Bricklet
