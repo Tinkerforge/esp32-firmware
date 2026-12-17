@@ -133,6 +133,7 @@ void Common::pre_setup()
         {"supported_protocols", Config::Array({}, &supported_protocols_prototype, 0, 4, Config::type_id<Config::ConfString>())},
         {"protocol", Config::Str("", 0, 32)},
         {"encryption", Config::Enum(Encryption::Unencrypted)},
+        {"tls_ready", Config::Bool(false)},
         {"evcc_vendor", Config::Enum(EVCCVendor::Unknown)}
     });
 
