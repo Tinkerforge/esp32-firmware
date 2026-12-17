@@ -1,0 +1,439 @@
+--- library/ssl_misc.h
++++ library/ssl_misc.h
+@@ -473,12 +473,15 @@ static inline size_t mbedtls_ssl_get_output_buflen(const mbedtls_ssl_context *ct
+ 
+ static inline size_t mbedtls_ssl_get_input_buflen(const mbedtls_ssl_context *ctx)
+ {
++    /* Keep the asymmetric-buffer workaround at the allocation boundary.
++     * Buffer capacity must not override the negotiated protocol limit. */
++    (void) ctx;
+ #if defined(MBEDTLS_SSL_DTLS_CONNECTION_ID)
+-    return mbedtls_ssl_get_input_max_frag_len(ctx)
++    return MBEDTLS_SSL_IN_CONTENT_LEN
+            + MBEDTLS_SSL_HEADER_LEN + MBEDTLS_SSL_PAYLOAD_OVERHEAD
+            + MBEDTLS_SSL_CID_IN_LEN_MAX;
+ #else
+-    return mbedtls_ssl_get_input_max_frag_len(ctx)
++    return MBEDTLS_SSL_IN_CONTENT_LEN
+            + MBEDTLS_SSL_HEADER_LEN + MBEDTLS_SSL_PAYLOAD_OVERHEAD;
+ #endif
+ }
+@@ -736,6 +739,13 @@ typedef struct {
+  * This structure contains the parameters only needed during handshake.
+  */
+ struct mbedtls_ssl_handshake_params {
++#if defined(MBEDTLS_SSL_PROTO_TLS1_3) && \
++    (defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH) || defined(MBEDTLS_SSL_RECORD_SIZE_LIMIT))
++    /* Pending handshake plaintext is already hashed. */
++    unsigned char *outgoing_hs;
++    size_t outgoing_hs_len;
++    size_t outgoing_hs_offset;
++#endif
+     /* Frequently-used boolean or byte fields (placed early to take
+      * advantage of smaller code size for indirect access on Arm Thumb) */
+     uint8_t resume;                     /*!<  session resume indicator*/
+@@ -1582,6 +1592,12 @@ int mbedtls_ssl_write_record(mbedtls_ssl_context *ssl, int force_flush);
+ MBEDTLS_CHECK_RETURN_CRITICAL
+ int mbedtls_ssl_flush_output(mbedtls_ssl_context *ssl);
+ 
++#if defined(MBEDTLS_SSL_PROTO_TLS1_3) && \
++    (defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH) || defined(MBEDTLS_SSL_RECORD_SIZE_LIMIT))
++/* Drain saved handshake plaintext before executing the next handshake step. */
++int mbedtls_ssl_flush_handshake_fragments(mbedtls_ssl_context *ssl);
++#endif
++
+ MBEDTLS_CHECK_RETURN_CRITICAL
+ int mbedtls_ssl_parse_certificate(mbedtls_ssl_context *ssl);
+ MBEDTLS_CHECK_RETURN_CRITICAL
+--- library/ssl_msg.c
++++ library/ssl_msg.c
+@@ -2899,6 +2899,33 @@ int mbedtls_ssl_write_handshake_msg_ext(mbedtls_ssl_context *ssl,
+     } else
+ #endif
+     {
++#if defined(MBEDTLS_SSL_PROTO_TLS1_3) && \
++    (defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH) || defined(MBEDTLS_SSL_RECORD_SIZE_LIMIT))
++        if (ssl->tls_version == MBEDTLS_SSL_VERSION_TLS1_3 &&
++            ssl->transform_out != NULL &&
++            ssl->out_msgtype == MBEDTLS_SSL_MSG_HANDSHAKE) {
++            const int max_payload = mbedtls_ssl_get_max_out_record_payload(ssl);
++            if (max_payload <= 0) {
++                return max_payload < 0 ? max_payload : MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
++            }
++            if (ssl->out_msglen > (size_t) max_payload) {
++                if (ssl->handshake->outgoing_hs != NULL) {
++                    return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
++                }
++                ssl->handshake->outgoing_hs = mbedtls_calloc(1, ssl->out_msglen);
++                if (ssl->handshake->outgoing_hs == NULL) {
++                    return MBEDTLS_ERR_SSL_ALLOC_FAILED;
++                }
++                memcpy(ssl->handshake->outgoing_hs, ssl->out_msg, ssl->out_msglen);
++                ssl->handshake->outgoing_hs_len = ssl->out_msglen;
++                ssl->handshake->outgoing_hs_offset = 0;
++                /* TLS 1.3 handlers advance state after preparing a message.
++                 * Send it in ssl_prepare_handshake_step, without rerunning
++                 * the handler or hashing/signing the message a second time. */
++                return 0;
++            }
++        }
++#endif
+         if ((ret = mbedtls_ssl_write_record(ssl, force_flush)) != 0) {
+             MBEDTLS_SSL_DEBUG_RET(1, "ssl_write_record", ret);
+             return ret;
+@@ -2910,6 +2937,51 @@ int mbedtls_ssl_write_handshake_msg_ext(mbedtls_ssl_context *ssl,
+     return 0;
+ }
+ 
++#if defined(MBEDTLS_SSL_PROTO_TLS1_3) && \
++    (defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH) || defined(MBEDTLS_SSL_RECORD_SIZE_LIMIT))
++int mbedtls_ssl_flush_handshake_fragments(mbedtls_ssl_context *ssl)
++{
++    mbedtls_ssl_handshake_params *handshake = ssl->handshake;
++    int ret;
++
++    if (handshake->outgoing_hs == NULL) {
++        return 0;
++    }
++    /* A retry must finish the existing ciphertext before reusing out_msg. */
++    if ((ret = mbedtls_ssl_flush_output(ssl)) != 0) {
++        return ret;
++    }
++    while (handshake->outgoing_hs_offset < handshake->outgoing_hs_len) {
++        const int max_payload = mbedtls_ssl_get_max_out_record_payload(ssl);
++        size_t length = handshake->outgoing_hs_len - handshake->outgoing_hs_offset;
++        if (max_payload <= 0) {
++            return max_payload < 0 ? max_payload : MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
++        }
++        if (length > (size_t) max_payload) {
++            length = (size_t) max_payload;
++        }
++        memcpy(ssl->out_msg, handshake->outgoing_hs + handshake->outgoing_hs_offset,
++               length);
++        ssl->out_msglen = length;
++        ssl->out_msgtype = MBEDTLS_SSL_MSG_HANDSHAKE;
++        /* Advance only after encryption succeeds. WANT_WRITE during flush
++         * leaves the ciphertext and offset intact. */
++        if ((ret = mbedtls_ssl_write_record(ssl, 0)) != 0) {
++            return ret;
++        }
++        handshake->outgoing_hs_offset += length;
++        if ((ret = mbedtls_ssl_flush_output(ssl)) != 0) {
++            return ret;
++        }
++    }
++    mbedtls_zeroize_and_free(handshake->outgoing_hs, handshake->outgoing_hs_len);
++    handshake->outgoing_hs = NULL;
++    handshake->outgoing_hs_len = 0;
++    handshake->outgoing_hs_offset = 0;
++    return 0;
++}
++#endif
++
+ int mbedtls_ssl_finish_handshake_msg(mbedtls_ssl_context *ssl,
+                                      size_t buf_len, size_t msg_len)
+ {
+@@ -2919,6 +2991,7 @@ int mbedtls_ssl_finish_handshake_msg(mbedtls_ssl_context *ssl,
+ 
+     /* Add reserved 4 bytes for handshake header */
+     msg_with_header_len = msg_len + 4;
++
+     ssl->out_msglen = msg_with_header_len;
+     MBEDTLS_SSL_PROC_CHK(mbedtls_ssl_write_handshake_msg_ext(ssl, 0, 0));
+ 
+@@ -4304,6 +4377,17 @@ static int ssl_prepare_record_content(mbedtls_ssl_context *ssl,
+     }
+ #endif
+ 
++#if defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH)
++    /* Check plaintext after authentication, independently of allocation size.
++     * For TLS 1.3 this is content, after removing inner type and padding. */
++    if (ssl->conf->transport == MBEDTLS_SSL_TRANSPORT_STREAM &&
++        rec->data_len > mbedtls_ssl_get_input_max_frag_len(ssl)) {
++        mbedtls_ssl_pend_fatal_alert(ssl, MBEDTLS_SSL_ALERT_MSG_RECORD_OVERFLOW,
++                                   MBEDTLS_ERR_SSL_INVALID_RECORD);
++        return mbedtls_ssl_handle_pending_alert(ssl);
++    }
++#endif
++
+     /* Check actual (decrypted) record content length against
+      * configured maximum. */
+     if (rec->data_len > MBEDTLS_SSL_IN_CONTENT_LEN) {
+@@ -4335,6 +4419,11 @@ int mbedtls_ssl_read_record(mbedtls_ssl_context *ssl,
+ {
+     int ret = MBEDTLS_ERR_ERROR_CORRUPTION_DETECTED;
+ 
++    /* Retry a fatal alert if the nonblocking transport previously stalled. */
++    if (ssl->send_alert != 0) {
++        return mbedtls_ssl_handle_pending_alert(ssl);
++    }
++
+     MBEDTLS_SSL_DEBUG_MSG(2, ("=> read record"));
+ 
+     if (ssl->keep_current_message == 0) {
+@@ -5119,6 +5208,32 @@ static int ssl_get_next_record(mbedtls_ssl_context *ssl)
+         /*
+          * Fetch record contents from underlying transport.
+          */
++#if defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH)
++        size_t wire_limit = mbedtls_ssl_get_input_max_frag_len(ssl);
++        if (ssl->transform_in != NULL) {
++            const mbedtls_ssl_transform *transform = ssl->transform_in;
++            if (transform->tls_version == MBEDTLS_SSL_VERSION_TLS1_3) {
++                /* RFC 8446: allow record protection expansion, then check
++                 * the authenticated content length separately. */
++                wire_limit += 256;
++            } else if (transform->taglen != 0) {
++                wire_limit += transform->ivlen - transform->fixed_ivlen
++                              + transform->taglen;
++            } else {
++                /* TLS 1.2 CBC permits up to 256 bytes of padding. */
++                wire_limit += transform->ivlen + transform->maclen;
++                if (transform->ivlen != 0) {
++                    wire_limit += 256;
++                }
++            }
++        }
++        if (rec.data_len > wire_limit) {
++            /* Reject impossible lengths before fetching/decrypting payload. */
++            mbedtls_ssl_pend_fatal_alert(ssl, MBEDTLS_SSL_ALERT_MSG_RECORD_OVERFLOW,
++                                       MBEDTLS_ERR_SSL_INVALID_RECORD);
++            return mbedtls_ssl_handle_pending_alert(ssl);
++        }
++#endif
+         ret = mbedtls_ssl_fetch_input(ssl, rec.buf_len);
+         if (ret != 0) {
+             MBEDTLS_SSL_DEBUG_RET(1, "mbedtls_ssl_fetch_input", ret);
+--- library/ssl_tls.c
++++ library/ssl_tls.c
+@@ -3249,28 +3249,21 @@ size_t mbedtls_ssl_get_input_max_frag_len(const mbedtls_ssl_context *ssl)
+ {
+     size_t max_len = MBEDTLS_SSL_IN_CONTENT_LEN;
+ 
+-    /*
+-     * The buffer management is broken somewhere resulting in an input buffer
+-     * that has the same size as the output buffer. We want to shrink the
+-     * output buffer, but can't force a server to only send fragments that
+-     * fit in a smaller than default input buffer (not every server supports
+-     * negotiating a smaller fragment size), so just return the configured
+-     * input buffer size here.
+-     */
+-    return max_len;
+-
+     size_t read_mfl;
+ 
+-#if defined(MBEDTLS_SSL_PROTO_TLS1_2)
+-    /* Use the configured MFL for the client if we're past SERVER_HELLO_DONE */
+-    if (ssl->conf->endpoint == MBEDTLS_SSL_IS_CLIENT &&
+-        ssl->state >= MBEDTLS_SSL_SERVER_HELLO_DONE) {
+-        return ssl_mfl_code_to_length(ssl->conf->mfl_code);
++    /* NONE is not a negotiated limit. Its conversion uses the minimum of
++     * input/output capacities, which is wrong for asymmetric receivers. */
++    if (ssl->session != NULL &&
++        ssl->session->mfl_code != MBEDTLS_SSL_MAX_FRAG_LEN_NONE) {
++        read_mfl = ssl_mfl_code_to_length(ssl->session->mfl_code);
++        if (read_mfl < max_len) {
++            max_len = read_mfl;
++        }
+     }
+-#endif
+ 
+     /* Check if a smaller max length was negotiated */
+-    if (ssl->session_in != NULL) {
++    if (ssl->session_in != NULL &&
++        ssl->session_in->mfl_code != MBEDTLS_SSL_MAX_FRAG_LEN_NONE) {
+         read_mfl = ssl_mfl_code_to_length(ssl->session_in->mfl_code);
+         if (read_mfl < max_len) {
+             max_len = read_mfl;
+@@ -3278,7 +3271,8 @@ size_t mbedtls_ssl_get_input_max_frag_len(const mbedtls_ssl_context *ssl)
+     }
+ 
+     /* During a handshake, use the value being negotiated */
+-    if (ssl->session_negotiate != NULL) {
++    if (ssl->session_negotiate != NULL &&
++        ssl->session_negotiate->mfl_code != MBEDTLS_SSL_MAX_FRAG_LEN_NONE) {
+         read_mfl = ssl_mfl_code_to_length(ssl->session_negotiate->mfl_code);
+         if (read_mfl < max_len) {
+             max_len = read_mfl;
+@@ -3297,6 +3291,11 @@ size_t mbedtls_ssl_get_output_max_frag_len(const mbedtls_ssl_context *ssl)
+      */
+     max_len = ssl_mfl_code_to_length(ssl->conf->mfl_code);
+ 
++    if (ssl->session != NULL &&
++        ssl_mfl_code_to_length(ssl->session->mfl_code) < max_len) {
++        max_len = ssl_mfl_code_to_length(ssl->session->mfl_code);
++    }
++
+     /* Check if a smaller max length was negotiated */
+     if (ssl->session_out != NULL &&
+         ssl_mfl_code_to_length(ssl->session_out->mfl_code) < max_len) {
+@@ -4590,6 +4589,14 @@ static int ssl_prepare_handshake_step(mbedtls_ssl_context *ssl)
+         return ret;
+     }
+ 
++#if defined(MBEDTLS_SSL_PROTO_TLS1_3) && \
++    (defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH) || defined(MBEDTLS_SSL_RECORD_SIZE_LIMIT))
++    /* Drain the previous message before a handler can change keys or state. */
++    if ((ret = mbedtls_ssl_flush_handshake_fragments(ssl)) != 0) {
++        return ret;
++    }
++#endif
++
+ #if defined(MBEDTLS_SSL_PROTO_DTLS)
+     if (ssl->conf->transport == MBEDTLS_SSL_TRANSPORT_DATAGRAM &&
+         ssl->handshake->retransmit_state == MBEDTLS_SSL_RETRANS_SENDING) {
+@@ -4862,6 +4869,14 @@ void mbedtls_ssl_handshake_free(mbedtls_ssl_context *ssl)
+         return;
+     }
+ 
++#if defined(MBEDTLS_SSL_PROTO_TLS1_3) && \
++    (defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH) || defined(MBEDTLS_SSL_RECORD_SIZE_LIMIT))
++    mbedtls_zeroize_and_free(handshake->outgoing_hs, handshake->outgoing_hs_len);
++    handshake->outgoing_hs = NULL;
++    handshake->outgoing_hs_len = 0;
++    handshake->outgoing_hs_offset = 0;
++#endif
++
+ #if defined(MBEDTLS_PK_HAVE_ECC_KEYS)
+ #if !defined(MBEDTLS_DEPRECATED_REMOVED)
+     if (ssl->handshake->group_list_heap_allocated) {
+--- library/ssl_tls13_server.c
++++ library/ssl_tls13_server.c
+@@ -1245,6 +1245,29 @@ static int ssl_tls13_pick_key_cert(mbedtls_ssl_context *ssl)
+ #define SSL_CLIENT_HELLO_HRR_REQUIRED 1
+ #define SSL_CLIENT_HELLO_TLS1_2       2
+ 
++#if defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH)
++MBEDTLS_CHECK_RETURN_CRITICAL
++static int ssl_tls13_parse_max_fragment_length_ext(mbedtls_ssl_context *ssl,
++                                                   const unsigned char *buf,
++                                                   const unsigned char *end)
++{
++    if (end - buf != 1 ||
++        buf[0] <= MBEDTLS_SSL_MAX_FRAG_LEN_NONE ||
++        buf[0] >= MBEDTLS_SSL_MAX_FRAG_LEN_INVALID) {
++        MBEDTLS_SSL_DEBUG_MSG(1, ("invalid max_fragment_length extension"));
++        MBEDTLS_SSL_PEND_FATAL_ALERT(MBEDTLS_SSL_ALERT_MSG_ILLEGAL_PARAMETER,
++                                     MBEDTLS_ERR_SSL_ILLEGAL_PARAMETER);
++        return MBEDTLS_ERR_SSL_ILLEGAL_PARAMETER;
++    }
++
++    ssl->session_negotiate->mfl_code = buf[0];
++    MBEDTLS_SSL_DEBUG_MSG(2, ("negotiated max_fragment_length code: %u",
++                              (unsigned int) buf[0]));
++
++    return 0;
++}
++#endif /* MBEDTLS_SSL_MAX_FRAGMENT_LENGTH */
++
+ MBEDTLS_CHECK_RETURN_CRITICAL
+ static int ssl_tls13_parse_client_hello(mbedtls_ssl_context *ssl,
+                                         const unsigned char *buf,
+@@ -1266,6 +1289,10 @@ static int ssl_tls13_parse_client_hello(mbedtls_ssl_context *ssl,
+     int hrr_required = 0;
+     int no_usable_share_for_key_agreement = 0;
+ 
++#if defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH)
++    const unsigned char *max_fragment_length_ext = NULL;
++    const unsigned char *max_fragment_length_ext_end = NULL;
++#endif
+ #if defined(MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_SOME_PSK_ENABLED)
+     int got_psk = 0;
+     struct psk_attributes psk = PSK_ATTRIBUTES_INIT;
+@@ -1658,6 +1685,17 @@ static int ssl_tls13_parse_client_hello(mbedtls_ssl_context *ssl,
+                 break;
+ #endif /* MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_EPHEMERAL_ENABLED */
+ 
++#if defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH)
++            case MBEDTLS_TLS_EXT_MAX_FRAGMENT_LENGTH:
++                MBEDTLS_SSL_DEBUG_MSG(3, ("found max_fragment_length extension"));
++
++                /* RFC 8449 section 5: defer even value validation until we
++                 * know whether record_size_limit was offered, in any order. */
++                max_fragment_length_ext = p;
++                max_fragment_length_ext_end = extension_data_end;
++                break;
++#endif /* MBEDTLS_SSL_MAX_FRAGMENT_LENGTH */
++
+ #if defined(MBEDTLS_SSL_RECORD_SIZE_LIMIT)
+             case MBEDTLS_TLS_EXT_RECORD_SIZE_LIMIT:
+                 MBEDTLS_SSL_DEBUG_MSG(3, ("found record_size_limit extension"));
+@@ -1682,6 +1720,27 @@ static int ssl_tls13_parse_client_hello(mbedtls_ssl_context *ssl,
+         p += extension_data_len;
+     }
+ 
++#if defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH)
++    /* Reset the previous ClientHello's selection after HelloRetryRequest.
++     * Keep the extension mask for duplicate detection. NONE suppresses
++     * MFL in EncryptedExtensions. */
++    ssl->session_negotiate->mfl_code = MBEDTLS_SSL_MAX_FRAG_LEN_NONE;
++    if (max_fragment_length_ext != NULL
++#if defined(MBEDTLS_SSL_RECORD_SIZE_LIMIT)
++        && (handshake->received_extensions &
++            MBEDTLS_SSL_EXT_MASK(RECORD_SIZE_LIMIT)) == 0
++#endif
++        ) {
++        ret = ssl_tls13_parse_max_fragment_length_ext(
++            ssl, max_fragment_length_ext, max_fragment_length_ext_end);
++        if (ret != 0) {
++            MBEDTLS_SSL_DEBUG_RET(
++                1, ("ssl_tls13_parse_max_fragment_length_ext"), ret);
++            return ret;
++        }
++    }
++#endif /* MBEDTLS_SSL_MAX_FRAGMENT_LENGTH */
++
+     MBEDTLS_SSL_PRINT_EXTS(3, MBEDTLS_SSL_HS_CLIENT_HELLO,
+                            handshake->received_extensions);
+ 
+@@ -2549,6 +2608,35 @@ cleanup:
+  * } EncryptedExtensions;
+  *
+  */
++#if defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH)
++MBEDTLS_CHECK_RETURN_CRITICAL
++static int ssl_tls13_write_max_fragment_length_ext(mbedtls_ssl_context *ssl,
++                                                   unsigned char *buf,
++                                                   const unsigned char *end,
++                                                   size_t *out_len)
++{
++    unsigned char *p = buf;
++
++    *out_len = 0;
++    if ((ssl->handshake->received_extensions &
++         MBEDTLS_SSL_EXT_MASK(MAX_FRAGMENT_LENGTH)) == 0 ||
++        ssl->session_negotiate->mfl_code == MBEDTLS_SSL_MAX_FRAG_LEN_NONE) {
++        return 0;
++    }
++
++    MBEDTLS_SSL_CHK_BUF_PTR(p, end, 5);
++    MBEDTLS_PUT_UINT16_BE(MBEDTLS_TLS_EXT_MAX_FRAGMENT_LENGTH, p, 0);
++    MBEDTLS_PUT_UINT16_BE(1, p, 2);
++    p[4] = ssl->session_negotiate->mfl_code;
++    *out_len = 5;
++
++    mbedtls_ssl_tls13_set_hs_sent_ext_mask(
++        ssl, MBEDTLS_TLS_EXT_MAX_FRAGMENT_LENGTH);
++
++    return 0;
++}
++#endif /* MBEDTLS_SSL_MAX_FRAGMENT_LENGTH */
++
+ MBEDTLS_CHECK_RETURN_CRITICAL
+ static int ssl_tls13_write_encrypted_extensions_body(mbedtls_ssl_context *ssl,
+                                                      unsigned char *buf,
+@@ -2590,6 +2678,14 @@ static int ssl_tls13_write_encrypted_extensions_body(mbedtls_ssl_context *ssl,
+     }
+ #endif /* MBEDTLS_SSL_EARLY_DATA */
+ 
++#if defined(MBEDTLS_SSL_MAX_FRAGMENT_LENGTH)
++    ret = ssl_tls13_write_max_fragment_length_ext(ssl, p, end, &output_len);
++    if (ret != 0) {
++        return ret;
++    }
++    p += output_len;
++#endif /* MBEDTLS_SSL_MAX_FRAGMENT_LENGTH */
++
+ #if defined(MBEDTLS_SSL_RECORD_SIZE_LIMIT)
+     if (ssl->handshake->received_extensions & MBEDTLS_SSL_EXT_MASK(RECORD_SIZE_LIMIT)) {
+         ret = mbedtls_ssl_tls13_write_record_size_limit_ext(

@@ -28,6 +28,9 @@ try:
 
         if 'CONFIG_SECURE_BOOT=y' in Path('configs/defconfig.esp32').read_text().splitlines():
             patches = sorted(secure_patches.rglob('*.patch')) + sorted(secure_patches.rglob('*.rawpatch'))
+            if not patches:
+                sys.exit(f'No secure patches found in {secure_patches}')
+
             for patch in patches:
                 directory = patch.parent.relative_to(secure_patches)
                 cmd = ['git', 'apply', '--no-index', '--whitespace=nowarn', f'--directory={directory}']
