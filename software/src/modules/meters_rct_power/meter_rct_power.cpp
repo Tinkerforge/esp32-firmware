@@ -290,7 +290,7 @@ void MeterRCTPower::disconnect_callback(TFGenericTCPClientDisconnectReason reaso
 
 void MeterRCTPower::read_next()
 {
-    static_cast<TFRCTPowerSharedClient *>(shared_client)->read(value_specs[value_index].id, 2_s,
+    static_cast<TFRCTPowerSharedClient *>(shared_client)->read_float(value_specs[value_index].id, 2_s,
     [this](TFRCTPowerClientTransactionResult result, float value) {
         read_allowed = true;
 
@@ -307,6 +307,9 @@ void MeterRCTPower::read_next()
             else if (result == TFRCTPowerClientTransactionResult::ChecksumMismatch) {
                 auto checksum_mismatch = errors->get("checksum_mismatch");
                 checksum_mismatch->updateUint(checksum_mismatch->asUint() + 1);
+            }
+            else if (result == TFRCTPowerClientTransactionResult::BootloaderActive) {
+                // the inverter is updating its firmware, keep trying without logging
             }
             else {
                 logger.printfln_meter("Error reading ID 0x%08lx: %s [%i]",

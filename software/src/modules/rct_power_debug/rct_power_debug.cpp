@@ -107,7 +107,7 @@ void RCTPowerDebug::register_urls()
                 return;
             }
 
-            static_cast<TFRCTPowerSharedClient *>(shared_client)->read(id, timeout,
+            static_cast<TFRCTPowerSharedClient *>(shared_client)->read_float(id, timeout,
             [this, cookie](TFRCTPowerClientTransactionResult result, float value) {
                 if (result != TFRCTPowerClientTransactionResult::Success) {
                     report_errorf(cookie, "Read failed: %s (%d)",
