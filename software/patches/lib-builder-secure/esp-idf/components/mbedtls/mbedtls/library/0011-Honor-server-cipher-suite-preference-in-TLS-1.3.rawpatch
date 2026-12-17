@@ -1,0 +1,37 @@
+--- library/ssl_tls13_server.c
++++ library/ssl_tls13_server.c
+@@ -58,6 +58,7 @@ static void ssl_tls13_select_ciphersuite(
+         return;
+     }
+ 
++    const int *best = NULL;
+     for (const unsigned char *p = cipher_suites;
+          p < cipher_suites_end; p += 2) {
+         /*
+@@ -88,7 +89,25 @@ static void ssl_tls13_select_ciphersuite(
+             }
+         }
+ 
+-        *selected_ciphersuite_info = info;
++        if (ssl->conf->respect_cli_pref != MBEDTLS_SSL_SRV_CIPHERSUITE_ORDER_SERVER) {
++            *selected_ciphersuite_info = info;
++            return;
++        }
++
++        /* Only rank suites that passed the normal version and PSK checks. */
++        for (const int *order = ssl->conf->ciphersuite_list;
++             order != best && *order != 0; order++) {
++            if (*order == id) {
++                *selected_ciphersuite_info = info;
++                best = order;
++                break;
++            }
++        }
++        if (best == ssl->conf->ciphersuite_list) {
++            return;
++        }
++    }
++    if (*selected_ciphersuite_info != NULL) {
+         return;
+     }
+ 

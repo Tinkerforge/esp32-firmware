@@ -1,0 +1,16 @@
+From: Olaf Lüke <olaf@tinkerforge.com>
+Subject: [PATCH] Enable Ed448 in Mbed TLS
+
+diff --git a/components/mbedtls/port/include/mbedtls/esp_config.h b/components/mbedtls/port/include/mbedtls/esp_config.h
+--- a/components/mbedtls/port/include/mbedtls/esp_config.h
++++ b/components/mbedtls/port/include/mbedtls/esp_config.h
+@@ -508,6 +508,9 @@
+ #ifndef MBEDTLS_ECP_DP_CURVE448_ENABLED
+ #define MBEDTLS_ECP_DP_CURVE448_ENABLED
+ #endif
++#ifndef MBEDTLS_ED448_C
++#define MBEDTLS_ED448_C
++#endif
+ 
+ /**
+  * \def MBEDTLS_ECP_NIST_OPTIM
