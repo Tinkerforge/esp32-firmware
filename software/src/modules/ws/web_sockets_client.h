@@ -44,8 +44,8 @@ public:
     void close_HTTPThread();
 
     void *setCtx(void *ctx);
-    inline void *getCtx() {return ctx;};
-    inline int getFd() {return fd;};
+    inline void *getCtx() {return ctx;}
+    inline int getFd() {return fd;}
 
     httpd_ws_type_t last_received_frame_type = HTTPD_WS_TYPE_CONTINUE;
 

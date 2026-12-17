@@ -53,7 +53,7 @@ EvcemUsecase::EvcemUsecase()
     // Start inactive with no scenarios, activated when first measurement data arrives from meter
     supported_scenarios = {};
     entity_active = false;
-};
+}
 
 MessageReturn EvcemUsecase::handle_message(HeaderType &header, SpineDataTypeHandler *data, JsonObject response)
 {

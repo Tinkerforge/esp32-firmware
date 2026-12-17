@@ -115,7 +115,7 @@ public:
 class BufferedChunkedResponse final : public IChunkedResponse
 {
 public:
-    BufferedChunkedResponse(IBaseChunkedResponse *internal) : internal(internal) {};
+    BufferedChunkedResponse(IBaseChunkedResponse *internal) : internal(internal) {}
 
     void begin(bool success);
     [[nodiscard]] [[gnu::format(__printf__, 2, 3)]] ChunkedResponseResult writef(const char *fmt, ...);

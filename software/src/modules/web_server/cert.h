@@ -39,8 +39,6 @@ struct cert_load_info {
 class Cert
 {
 public:
-    Cert() {};
-
     bool load_external(const cert_load_info *load_info);
     bool load_internal(const cert_load_info *load_info);
     bool load_external_with_internal_fallback(const cert_load_info *load_info);

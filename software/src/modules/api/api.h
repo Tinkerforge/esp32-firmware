@@ -97,11 +97,11 @@ class IAPIBackend
 public:
     virtual ~IAPIBackend() = default;
 
-    virtual void addCommand(size_t commandIdx, const CommandRegistration &reg) {};
-    virtual void addState(size_t stateIdx, const StateRegistration &reg) {};
-    virtual void addResponse(size_t responseIdx, const ResponseRegistration &reg) {};
-    virtual bool pushStateUpdate(size_t stateIdx, const String &payload, const String &path) { return true; };
-    virtual bool pushRawStateUpdate(const String &payload, const String &path) { return true; };
+    virtual void addCommand(size_t commandIdx, const CommandRegistration &reg) {}
+    virtual void addState(size_t stateIdx, const StateRegistration &reg) {}
+    virtual void addResponse(size_t responseIdx, const ResponseRegistration &reg) {}
+    virtual bool pushStateUpdate(size_t stateIdx, const String &payload, const String &path) { return true; }
+    virtual bool pushRawStateUpdate(const String &payload, const String &path) { return true; }
     enum class WantsStateUpdate {
         // This backend will not send this state update, for example because there is no connection. Clear updated flag.
         No,

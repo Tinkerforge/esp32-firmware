@@ -45,7 +45,7 @@ static const char *get_quality_name(Rtc::Quality quality)
     case Rtc::Quality::Force: return "Force";
     default:                  return "<unknown>";
     }
-};
+}
 
 // It is expected that one or both of these functions end up not overridden,
 // but some modules override them, so they cannot be final.

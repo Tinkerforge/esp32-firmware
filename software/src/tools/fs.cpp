@@ -345,7 +345,7 @@ static bool rewrite_recursor_reader(const char *mountpoint, const char *dir, dir
             }
         }
     }
-};
+}
 
 bool rewrite_data_partition(const std::function<bool(void)> &unmounted_task_fn)
 {

@@ -48,7 +48,7 @@ EvseccUsecase::EvseccUsecase()
     usecase_name = "evseCommissioningAndConfiguration";
     usecase_version = "1.0.1";
     supported_scenarios = {1, 2};
-};
+}
 
 MessageReturn EvseccUsecase::handle_message(HeaderType &header, SpineDataTypeHandler *data, JsonObject response)
 {
