@@ -339,6 +339,14 @@ IIso15118CredentialProvider &ISO15118::credentials() const
     return no_credential_provider;
 }
 
+void ISO15118::credentials_changed(bool reset_session)
+{
+    if (reset_session) {
+        common.reset_active_socket();
+    }
+    common.tls.certs_dirty = true;
+}
+
 void ISO15118::pre_setup()
 {
     this->trace_buffer_index    = logger.alloc_trace_buffer("iso15118", 256 * 1024);
@@ -435,6 +443,10 @@ void ISO15118::pre_setup()
                 qca700x.disable();
             }
         }
+
+        if (initialized && update.get("charge_via_iso15118")->asBool() != config.get("charge_via_iso15118")->asBool()) {
+            task_scheduler.scheduleOnce([this]() { oem_roots.check_soon(); });
+        }
         return "";
     }};
 
@@ -446,6 +458,7 @@ void ISO15118::pre_setup()
     iso20.pre_setup();
     debug_mode.pre_setup();
     modem_firmware.pre_setup();
+    oem_roots.pre_setup();
 }
 
 void ISO15118::setup()
@@ -463,6 +476,7 @@ void ISO15118::setup()
     api.restorePersistentConfig("iso15118/config", &config);
 
     modem_firmware.setup();
+    oem_roots.setup();
 
     // Generate EVSEID for ISO 15118-2 / ISO 15118-20
     // Format: "DEWRPE" + base32(local_uid_num)
@@ -519,6 +533,7 @@ void ISO15118::register_urls()
     }, true);
 
     modem_firmware.register_urls();
+    oem_roots.register_urls();
 
     // PIB read endpoint: Blocking GET (only used during testing and provisioning)
     server.on_HTTPThread("/iso15118/pib_read", HTTP_GET, [this](WebServerRequest request) {

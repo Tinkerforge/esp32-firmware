@@ -32,6 +32,7 @@
 #include "debug_mode.h"
 #include "pib_manager.h"
 #include "modem_firmware.h"
+#include "oem_roots.h"
 #include "credential_provider.h"
 #include "bindings/bricklet_evse_v2.h"
 
@@ -100,6 +101,9 @@ public:
 
     // Do not cache the provider across availability changes.
     IIso15118CredentialProvider &credentials() const;
+
+    // Certificates are reloaded before the next handshake.
+    void credentials_changed(bool reset_session);
 
     // Returns true if ISO 15118 is enabled (any of autocharge, read_soc, or charge_via_iso15118 is set)
     bool is_enabled() const {
@@ -256,6 +260,7 @@ public:
     DebugMode debug_mode;
     PibManager pib_manager;
     ModemFirmware modem_firmware;
+    OemRoots oem_roots;
 
     char evseid_iso[14];
     uint16_t evseid_iso_len;

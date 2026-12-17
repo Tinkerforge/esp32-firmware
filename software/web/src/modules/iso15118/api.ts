@@ -1,6 +1,8 @@
 //#include "../../options.inc"
 
 import { ModemUpdateState } from "./generated/modem_update_state.enum";
+import { OEMRootsSource } from "./generated/oem_roots_source.enum";
+import { OEMRootsUpdateState } from "./generated/oem_roots_update_state.enum";
 
 export interface config {
     autocharge: boolean;
@@ -54,6 +56,15 @@ export interface state_common {
     supported_protocols: string[];
     protocol: string;
     encryption: number;
+}
+
+export interface oem_roots_state {
+    state: OEMRootsUpdateState;
+    error: string;
+    source: OEMRootsSource;
+    version: number;
+    count: number;
+    last_update: number;
 }
 
 export interface state_din70121 {
