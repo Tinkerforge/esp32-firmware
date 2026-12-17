@@ -46,6 +46,11 @@ public:
     [[gnu::const]] String get_default_wifi_passphrase();
 
     [[gnu::const]] static bool is_encrypted();
+#ifdef CONFIG_SECURE_BOOT
+    static bool is_locked_and_encrypted();
+#else
+    static constexpr bool is_locked_and_encrypted() { return false; }
+#endif
 
     bool initHAL();
     bool destroyHAL();

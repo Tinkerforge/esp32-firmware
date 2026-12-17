@@ -182,6 +182,14 @@ void ESP32Common::setup()
     // esp32_common_dump_mem(&EFUSE.blk3_rdata0.val, 8);
 }
 
+#ifdef CONFIG_SECURE_BOOT
+bool ESP32Common::is_locked_and_encrypted()
+{
+    return ESP32CommonSecureBoot::is_secure_boot_enabled() && ESP32CommonSecureBoot::is_locked_down()
+        && ESP32CommonEncryption::is_app_encrypted() && ESP32CommonEncryption::is_data_partition_encrypted();
+}
+#endif
+
 void ESP32Common::register_urls()
 {
 #ifdef CONFIG_SECURE_BOOT
