@@ -1,4 +1,4 @@
-From 5ca2f14ea80883bdeaa7aabe8b67de75d11e40c7 Mon Sep 17 00:00:00 2001
+From a98429bccdfeb8b9398384905779900cf42749d0 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Mattias=20Sch=C3=A4ffersmann?= <mattias@tinkerforge.com>
 Date: Tue, 17 Nov 2026 21:36:16 +0100
 Subject: [PATCH] Add support for migrated cross-signed root certificates
@@ -19,19 +19,28 @@ certificate - from the chain if its validation fails and attempt
 to validate its signee via the trust store, where the promoted
 root certificate should be. If no certificate in the chain can be
 validated via the trust store, chain validation ultimately fails.
+
+Only force validation if the chain doesn't already end in a trusted
+certificate, which may come from a user-supplied trust store.
 ---
- library/x509_crt.c | 13 +++++++++++--
- 1 file changed, 11 insertions(+), 2 deletions(-)
+ library/x509_crt.c | 19 +++++++++++++++++--
+ 1 file changed, 17 insertions(+), 2 deletions(-)
 
 diff --git a/library/x509_crt.c b/library/x509_crt.c
-index 32c36272c4..153d3fbfab 100644
+index 32c36272c4..c02cb5b69e 100644
 --- a/library/x509_crt.c
 +++ b/library/x509_crt.c
-@@ -3036,21 +3036,30 @@ static int x509_crt_merge_flags_with_cb(
+@@ -3036,21 +3036,36 @@ static int x509_crt_merge_flags_with_cb(
      unsigned i;
      uint32_t cur_flags;
      const mbedtls_x509_crt_verify_chain_item *cur;
-+    uint32_t force_trust_store_validation_flag = f_vrfy == NULL ? 0 : MBEDTLS_X509_BADCERT_NOT_TRUSTED;
++    uint32_t force_trust_store_validation_flag;
++
++    if (f_vrfy == NULL || ver_chain->len == 0) {
++        force_trust_store_validation_flag = 0;
++    } else {
++        force_trust_store_validation_flag = ver_chain->items[ver_chain->len - 1].flags & MBEDTLS_X509_BADCERT_NOT_TRUSTED;
++    }
  
      for (i = ver_chain->len; i != 0; --i) {
          cur = &ver_chain->items[i-1];
