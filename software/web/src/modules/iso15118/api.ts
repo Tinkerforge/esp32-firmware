@@ -57,6 +57,7 @@ export interface state_common {
     supported_protocols: string[];
     protocol: string;
     encryption: number;
+    tls_ready: boolean;
 }
 
 export interface oem_roots_state {

@@ -34,6 +34,8 @@
 
 #include "TFTools/Micros.h"
 
+class IIso15118CredentialProvider;
+
 // =============================================================================
 // TLS Configuration for ISO 15118
 // =============================================================================
@@ -75,15 +77,13 @@
 // [V2G20-2356] If TLS 1.2 or lower, SECC shall not select ISO 15118-20
 // =============================================================================
 
-// Define this to use embedded test certificates instead of LittleFS
-#define USE_EMBEDDED_TLS_CERTS
-
 // TLS handshake state machine
 enum class TlsHandshakeState : uint8_t {
     NOT_STARTED,
     IN_PROGRESS,
     COMPLETED,
-    FAILED
+    FAILED,
+    LEGACY_TLS12_REJECTED // PE-only version mismatch, never a certificate failure
 };
 
 class ISOTLS final
@@ -91,9 +91,6 @@ class ISOTLS final
 public:
     ISOTLS() {}
 
-    // Setup and teardown
-    // Loads both ISO 15118-2 (secp256r1) and ISO 15118-20 (secp521r1) certificate
-    // sets and configures TLS 1.2/1.3 negotiation with version-based cert selection.
     bool setup();
     void cleanup();
 
@@ -113,16 +110,13 @@ public:
     bool is_session_active() const { return session_active; }
     TlsHandshakeState get_handshake_state() const { return handshake_state; }
 
-    // Mutual TLS authentication control (ISO 15118-20)
-    // When enabled (default), TLS 1.3 handshakes request and verify the EVCC
-    // certificate per [V2G20-2400]. When disabled, TLS 1.3 uses unilateral
-    // authentication (like TLS 1.2), which avoids the ~5s secp521r1 handshake
-    // overhead on the ESP32 but is not standard-compliant.
-    void set_mutual_auth_enabled(bool enabled);
-    bool is_mutual_auth_enabled() const;
+    // Reload before the next handshake.
+    bool certs_dirty = false;
 
     // TLS version queries
     bool is_tls13_active() const;
+
+    bool is_mutual_auth_session() const { return mutual_auth_session; }
 
     // Returns the negotiated TLS version string (e.g., "TLSv1.2", "TLSv1.3")
     // Only valid after handshake completes
@@ -136,8 +130,8 @@ public:
     // Returns 0 on success, non-zero on failure.
     int select_certificate_for_handshake(mbedtls_ssl_context *ssl);
 
-    // Reload before the next handshake.
-    bool certs_dirty = false;
+    int select_iso20_certificate_authority(mbedtls_ssl_context *ssl, const unsigned char *data, size_t data_len);
+    int get_iso20_certificate_authorities(mbedtls_ssl_context *ssl, const unsigned char **data, size_t *data_len) const;
 
     // Reserve space for framing and signature_algorithms in CertificateRequest.
     static constexpr size_t ISO20_CERTIFICATE_AUTHORITIES_CAPACITY = MBEDTLS_SSL_OUT_CONTENT_LEN - 256;
@@ -152,35 +146,38 @@ private:
         mbedtls_x509_crt *certs[CERTS_MAX_VERIFY];
         StaticSemaphore_t sem_buf;
         SemaphoreHandle_t sem_handle;
-        uint8_t leaf_sha256[32];
-        bool leaf_cert_cached;
         bool async_started;
         bool intermediates_valid;
-    };
-
-    struct cert_cache_entry {
-        micros_t last_seen;
-        uint8_t sha256[32];
-        char *dn;
-        cert_cache_entry *next;
+        mbedtls_x509_crt *anchor_root; // trust store root the chain verified against
     };
 
     bool load_certificates();
-    bool leaf_cert_is_cached();
-    void cache_leaf_cert();
+    bool parse_iso2_candidates();
+    void free_iso2_candidate(size_t index);
+    bool parse_iso20_candidates();
+    void free_iso20_candidate(size_t index);
+    bool build_iso20_certificate_authorities();
+    bool configure_ssl_policy();
+    void configure_signature_policy(mbedtls_ssl_protocol_version version);
+    bool apply_group_policy();
     void verify_intermediate_certs();
+    void hand_off_vehicle_chain();
     static void verify_certs_task(void *ctx);
     static int cert_verify(void *ctx, mbedtls_x509_crt *cert, int index, uint32_t *flags);
 
     // State
     bool initialized = false;
     bool session_active = false;
-    bool mutual_auth_enabled = true; // Default: enabled per [V2G20-2400]
+    micros_t handshake_started = 0_us;
+    bool mutual_auth_session = false;
+    bool group_policy_applied = false; // HUB20-533-005
+    bool tls12_only_offer = false;
+    uint16_t groups[4] = {}; // Stable storage: Mbed TLS caches this pointer at setup/reset.
+    bool iso20_allowed = true;
     TlsHandshakeState handshake_state = TlsHandshakeState::NOT_STARTED;
 
     // Async verification
     verification_context_t *verification_context = nullptr;
-    cert_cache_entry *peer_cert_cache = nullptr;
 
     // Socket file descriptor for current session
     int socket_fd = -1;
@@ -191,21 +188,43 @@ private:
     mbedtls_entropy_context *entropy = nullptr;
     mbedtls_ctr_drbg_context *ctr_drbg = nullptr;
 
-    // ISO 15118-2 certificates (secp256r1)
-    mbedtls_x509_crt *cert_chain_iso2 = nullptr;
-    mbedtls_pk_context *private_key_iso2 = nullptr;
-    uint8_t *cert_chain_pem_iso2 = nullptr;
-    size_t cert_chain_pem_len_iso2 = 0;
-    uint8_t *private_key_pem_iso2 = nullptr;
-    size_t private_key_pem_len_iso2 = 0;
+    // ISO 15118-2 certificates (secp256r1), freshest candidate first.
+    static constexpr size_t ISO2_CANDIDATE_MAX = 4;
+    struct iso2_candidate_t {
+        uint32_t chain_id = 0;
+        mbedtls_x509_crt *cert_chain = nullptr;
+        mbedtls_pk_context *private_key = nullptr;
+        mbedtls_x509_crt *root = nullptr;
+        uint8_t *cert_chain_pem = nullptr;
+        size_t cert_chain_pem_len = 0;
+        uint8_t *private_key_pem = nullptr;
+        size_t private_key_pem_len = 0;
+        uint8_t *root_pem = nullptr;
+        size_t root_pem_len = 0;
+    };
+    iso2_candidate_t iso2_candidates[ISO2_CANDIDATE_MAX];
+    size_t iso2_candidate_count = 0;
+    IIso15118CredentialProvider *certificate_provider = nullptr; // Source of the loaded candidates
 
-    // ISO 15118-20 certificates (secp521r1)
-    mbedtls_x509_crt *cert_chain_iso20 = nullptr;
-    mbedtls_pk_context *private_key_iso20 = nullptr;
-    uint8_t *cert_chain_pem_iso20 = nullptr;
-    size_t cert_chain_pem_len_iso20 = 0;
-    uint8_t *private_key_pem_iso20 = nullptr;
-    size_t private_key_pem_len_iso20 = 0;
+    // [V2G20-3375/3376/3377/3378] Roots are for chain selection only.
+    static constexpr size_t ISO20_CANDIDATE_MAX = 4;
+    struct iso20_candidate_t {
+        uint32_t chain_id = 0;
+        mbedtls_x509_crt *cert_chain = nullptr;
+        mbedtls_pk_context *private_key = nullptr;
+        mbedtls_x509_crt *root = nullptr;
+        uint8_t *cert_chain_pem = nullptr;
+        size_t cert_chain_pem_len = 0;
+        uint8_t *private_key_pem = nullptr;
+        size_t private_key_pem_len = 0;
+        uint8_t *root_pem = nullptr;
+        size_t root_pem_len = 0;
+    };
+    iso20_candidate_t iso20_candidates[ISO20_CANDIDATE_MAX];
+    size_t iso20_candidate_count = 0;
+    size_t selected_iso20_candidate = 0;
+    bool iso20_certificate_authorities_seen = false;
+    bool iso20_certificate_authority_matched = false;
 
     // Trusted root CA certificates for mutual TLS authentication (ISO 15118-20)
     // [V2G20-2400] SECC shall request EVCC certificate via CertificateRequest
@@ -214,8 +233,11 @@ private:
     // During TLS 1.3 handshake, the EVCC's vehicle certificate chain is
     // verified against these root CAs.
     mbedtls_x509_crt *trusted_ca_iso20 = nullptr;
+    uint8_t *iso20_certificate_authorities = nullptr;
+    size_t iso20_certificate_authorities_len = 0;
     uint8_t *oem_root_ca_pem_iso20 = nullptr;
     size_t oem_root_ca_pem_len_iso20 = 0;
     uint8_t *v2g_root_ca_pem_iso20 = nullptr;
     size_t v2g_root_ca_pem_len_iso20 = 0;
+
 };

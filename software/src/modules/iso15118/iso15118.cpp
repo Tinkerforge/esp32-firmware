@@ -217,6 +217,7 @@
 #include "esp_mac.h"
 #include "esp_netif.h"
 #include "bindings/bricklet_evse_v2.h"
+#include "dev_credential_provider.h"
 #include "pe_certificate_request.h"
 #include "pe_credential_provider.h"
 
@@ -360,6 +361,11 @@ void ISO15118::pre_setup()
 {
     this->trace_buffer_index    = logger.alloc_trace_buffer("iso15118", 256 * 1024);
     this->trace_buffer_index_ll = logger.alloc_trace_buffer("iso15118_ll", 256 * 1024);
+
+#if OPTIONS_ISO15118_DEV_CERTS_ENABLED()
+    static DevCredentialProvider dev_credential_provider;
+    register_credential_provider(&dev_credential_provider, IIso15118CredentialProvider::Priority::Development);
+#endif
 
 #if MODULE_KEY_STORE_AVAILABLE()
     pe_request.pre_setup();
@@ -563,6 +569,10 @@ void ISO15118::register_urls()
 #if MODULE_KEY_STORE_AVAILABLE()
     pe_request.register_urls();
 #endif
+
+    task_scheduler.scheduleUncancelable([this]() {
+        common.api_state.get("tls_ready")->updateBool(is_tls_enabled());
+    }, 1_s);
 
     // PIB read endpoint: Blocking GET (only used during testing and provisioning)
     server.on_HTTPThread("/iso15118/pib_read", HTTP_GET, [this](WebServerRequest request) {
