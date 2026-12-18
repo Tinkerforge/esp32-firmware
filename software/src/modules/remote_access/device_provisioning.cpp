@@ -84,13 +84,15 @@ void RemoteAccess::register_provisioning_urls()
         const size_t len = request.contentLength();
         if (!provisioning_active() || len == 0 || len >= sizeof(reason) || request.receive(reason, len) != static_cast<int>(len) ||
             !((len == 3 && memcmp(reason, "key", 3) == 0) || (len == 7 && memcmp(reason, "support", 7) == 0) ||
-              (len == 5 && memcmp(reason, "limit", 5) == 0))) {
+              (len == 5 && memcmp(reason, "limit", 5) == 0) || (len == 7 && memcmp(reason, "version", 7) == 0))) {
             return request.send_plain(409, "Expected an active provisioning request and refusal reason");
         }
         config.get("provisioning_refusal")->updateString(reason);
         api.writeConfig("remote_access/config", &config);
         if (strcmp(reason, "limit") == 0) {
             logger.printfln("Device certificate issuance limit reached. Please try again later.");
+        } else if (strcmp(reason, "version") == 0) {
+            logger.printfln("Device provisioning unavailable for the installed firmware version.");
         } else {
             logger.printfln("Device provisioning refused (%s). Please contact Tinkerforge support.", reason);
         }

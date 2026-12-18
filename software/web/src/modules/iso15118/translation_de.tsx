@@ -26,6 +26,8 @@ let x = {
             "provisioning_retry": "Nach Freigabe erneut versuchen",
             "provisioning_limit": "Der Zertifikatsdienst hat sein Tageslimit erreicht. Bitte später erneut versuchen.",
             "provisioning_limit_ended": "Der Zertifikatsdienst hat sein Tageslimit erreicht. Der vorübergehende Fernzugriff ist beendet. Bitte später erneut versuchen.",
+            "provisioning_version": "Der Einrichtungsdienst unterstützt die installierte Firmware-Version derzeit nicht. Bitte später erneut versuchen.",
+            "provisioning_version_ended": "Der Einrichtungsdienst unterstützt die installierte Firmware-Version derzeit nicht. Der vorübergehende Fernzugriff ist beendet. Bitte später erneut versuchen.",
             "provisioning_active": "Gerätezertifikat wird eingerichtet",
             "provisioning_hint": "Bitte während der Einrichtung kein Fahrzeug anschließen. Nach jedem Neustart verbindet sich die Seite automatisch wieder mit der Wallbox.",
             "provisioning_connecting": "Verbindung zu Tinkerforge wird hergestellt...",

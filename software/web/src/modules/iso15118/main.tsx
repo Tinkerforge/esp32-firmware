@@ -95,6 +95,7 @@ function provisioningNotice() {
     if (!device) return "";
     const reason = API.get("remote_access/config")?.provisioning_refusal;
     if (reason === "limit") return __("iso15118.content.provisioning_limit");
+    if (reason === "version") return __("iso15118.content.provisioning_version");
     const lost_key = reason === "key" || (!device.key && device.certificate);
     if (reason !== "support" && !lost_key) return "";
     return <>
@@ -304,7 +305,8 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
     async startProvisioning() {
         if (this.starting_provisioning) return;
         const notice = provisioningNotice();
-        const needs_support = notice && API.get("remote_access/config")?.provisioning_refusal !== "limit";
+        const reason = API.get("remote_access/config")?.provisioning_refusal;
+        const needs_support = notice && reason !== "limit" && reason !== "version";
         if (!await util.async_modal_ref.current.show({
             title: () => __("iso15118.content.provisioning_title"),
             body: () => <>{notice && <p class="alert alert-warning">{notice}</p>}{__("iso15118.content.provisioning_confirm")}</>,
@@ -1045,6 +1047,7 @@ export function init() {
             util.add_alert(id, installed ? "success" : "warning", () => __("iso15118.content.provisioning_label"),
                            () => installed ? __("iso15118.content.provisioning_complete") :
                                  reason === "limit" ? __("iso15118.content.provisioning_limit_ended") :
+                                 reason === "version" ? __("iso15118.content.provisioning_version_ended") :
                                  (provisioningNotice() || __("iso15118.content.provisioning_stopped")));
         }
     });
