@@ -83,6 +83,11 @@ def phase_switching_with_or_without_car(tc: TestContext, with_car: bool):
 
     tc.assert_true(phases[1] and phases[2])
 
+    # Prepare state path for checking the L1/N contactor state
+    testbox = tc.get_testbox()
+    contactor_gpio = testbox.get_gpio_index(testbox.GPIO.CONTACTOR_CHECK_L1_N)
+    contactor_gpio_path = f"evse/low_level_state/gpio/{contactor_gpio}"
+
     # CM should be configured to be disabled
     tc.assert_false(tc.api("charge_manager/config")["enable_charge_manager"])
 
@@ -112,8 +117,10 @@ def phase_switching_with_or_without_car(tc: TestContext, with_car: bool):
         # Request charge
         tc.get_testbox().set_cp("C")
 
-        # Wait for contactor closed (charging)
-        tc.wait_for(lambda: tc.assert_false(tc.api("evse/low_level_state/gpio/13")), timeout=4)
+        # Wait for contactor closed (charging).
+        # If this test is the first of this suite to run, the charger may still be setting up.
+        # Use a generous timeout because this test is not for testing B->C state transitions.
+        tc.wait_for(lambda: tc.assert_false(tc.api(contactor_gpio_path)), timeout=20)
 
     for _ in range(2):
         # Switch to single-phase
@@ -137,7 +144,7 @@ def phase_switching_with_or_without_car(tc: TestContext, with_car: bool):
 
         if with_car:
             # Wait for contactor closed (charging), which happens after phase-switching is finished
-            tc.wait_for(lambda: tc.assert_false(tc.api("evse/low_level_state/gpio/13")), timeout=3)
+            tc.wait_for(lambda: tc.assert_false(tc.api(contactor_gpio_path)), timeout=3)
 
         tc.assert_eq(1, tc.api("power_manager/external_control")["phases_wanted"])
 
@@ -165,7 +172,7 @@ def phase_switching_with_or_without_car(tc: TestContext, with_car: bool):
 
         if with_car:
             # Wait for contactor closed (charging), which happens after phase-switching is finished
-            tc.wait_for(lambda: tc.assert_false(tc.api("evse/low_level_state/gpio/13")), timeout=3)
+            tc.wait_for(lambda: tc.assert_false(tc.api(contactor_gpio_path)), timeout=3)
 
         tc.assert_eq(3, tc.api("power_manager/external_control")["phases_wanted"])
 

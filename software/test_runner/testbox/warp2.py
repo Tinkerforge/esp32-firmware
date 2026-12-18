@@ -1,8 +1,8 @@
+import sys
 from time import sleep
-import typing
 from dataclasses import dataclass
 
-from tinkerforge.ip_connection import IPConnection
+from tinkerforge.ip_connection import IPConnection, Error as IPConnectionError
 from tinkerforge.bricklet_industrial_counter import BrickletIndustrialCounter
 from tinkerforge.bricklet_industrial_digital_in_4_v2 import BrickletIndustrialDigitalIn4V2
 from tinkerforge.bricklet_industrial_quad_relay_v2 import BrickletIndustrialQuadRelayV2
@@ -292,7 +292,15 @@ class WARP2TestBox(TestBox):
         if state == nfc.CARDEMU_STATE_INITIALIZATION:
             pass
         elif state == nfc.CARDEMU_STATE_IDLE:
-            nfc.cardemu_start_discovery()
+            try:
+                nfc.cardemu_start_discovery()
+            except IPConnectionError as e:
+                # The cardemu idle callback may fire once after a bricklet reset, even when the bricklet is not in cardemu mode.
+                # Ignore the error and wait for the correct callback after switching the mode to cardemu.
+                if e.value == IPConnectionError.INVALID_PARAMETER:
+                    print(f"Ignoring expected cardemu error: {e.description}", file=sys.stderr)
+                else:
+                    raise e
         elif state == nfc.CARDEMU_STATE_DISCOVER_READY:
             # Reset mode because of emulated cards can only be detected once.
             nfc.set_mode(nfc.MODE_CARDEMU)
