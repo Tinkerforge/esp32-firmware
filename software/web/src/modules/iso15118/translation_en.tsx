@@ -17,7 +17,7 @@ let x = {
             "charge_via_iso15118": "Charge via ISO 15118-20",
             "provisioning_title": "Set up the Tinkerforge device certificate?",
             "provisioning_help": "ISO 15118-20 requires a device certificate. If it is missing, enabling this option opens the setup dialog.",
-            "provisioning_confirm": <><p>Setup usually takes 15 to 20 minutes. It may take longer if an additional firmware update is required. The charger will restart several times and will run the latest firmware afterwards.</p><p>Confirming grants Tinkerforge temporary Remote Access to the charger for setup (up to two hours).</p><p>Please do not connect a vehicle during setup. Once setup is complete, enable ISO 15118-20 again.</p></>,
+            "provisioning_confirm": <><p>A Tinkerforge device certificate is required to enable ISO 15118-20. This charger does not have one yet. Setup is only required once.</p><p>Setup usually takes 15 to 20 minutes. The charger will restart several times and will run the latest firmware afterwards.</p><p>Confirming grants Tinkerforge temporary Remote Access to the charger for setup (up to two hours).</p><p>Please do not connect a vehicle during setup. Once setup is complete, enable ISO 15118-20 again.</p></>,
             "provisioning_label": "Device certificate",
             "provisioning_lost": "This charger was set up before, but its device key is missing. Installing unsigned firmware or older firmware without key protection may have erased the key.",
             "provisioning_support": <>The charger’s identity could not be verified. This can happen after replacing a circuit board{options.PRODUCT_ID_IS_WARP_ANY ? " or upgrading from WARP3 to WARP4" : ""}.</>,
