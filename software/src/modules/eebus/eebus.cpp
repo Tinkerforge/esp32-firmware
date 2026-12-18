@@ -877,7 +877,7 @@ void EEBus::register_meter_events()
 
         // Build index cache for efficient value lookups
         constexpr size_t VALUE_COUNT = ARRAY_SIZE(mvids);
-        uint32_t *index_cache = perm_new_array<uint32_t>(VALUE_COUNT, DRAM);
+        Meters::Index *index_cache = perm_new_array<Meters::Index>(VALUE_COUNT, DRAM);
         meters.fill_index_cache(meter_slot, VALUE_COUNT, mvids, index_cache);
 
         // Register for continuous value updates

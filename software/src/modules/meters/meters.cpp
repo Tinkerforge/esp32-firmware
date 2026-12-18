@@ -792,7 +792,7 @@ MeterValueAvailability Meters::get_values(uint32_t slot, const Config **values, 
     }
 }
 
-MeterValueAvailability Meters::get_values_with_cache(uint32_t slot, float *values, const uint32_t *index_cache, size_t value_count, micros_t max_age)
+MeterValueAvailability Meters::get_values_with_cache(uint32_t slot, float *values, const Index *index_cache, size_t value_count, micros_t max_age)
 {
     if (slot >= OPTIONS_METERS_MAX_SLOTS()) {
         return MeterValueAvailability::Unavailable;
@@ -802,19 +802,19 @@ MeterValueAvailability Meters::get_values_with_cache(uint32_t slot, float *value
     const uint32_t meter_value_count = static_cast<uint32_t>(meter_slot.values.count());
 
     for (size_t i = 0; i < value_count; i++) {
-        uint32_t index = index_cache[i];
+        Index index = index_cache[i];
 
-        if (index == UINT32_MAX) {
+        if (index == UNKNOWN_INDEX) {
             values[i] = NAN;
         } else if (index < meter_value_count) {
             values[i] = meter_slot.values.get(index)->asFloat();
         } else {
-            uint32_t extra_value_index = index - meter_value_count;
+            Index extra_value_index = static_cast<Meters::Index>(index - meter_value_count);
 
             if (extra_value_index < meter_slot.extra_value_id_count) {
                 values[i] = get_extended_value(&meter_slot.values, &(meter_slot.extra_value_ids[extra_value_index]));
             } else {
-                logger.printfln_meter("Attempted to get index %lu via cache but have only %lu values and %u extra values", index, meter_value_count, meter_slot.extra_value_id_count);
+                logger.printfln_meter("Attempted to get index %lu via cache but have only %lu values and %u extra values", static_cast<uint32_t>(index), meter_value_count, meter_slot.extra_value_id_count);
                 values[i] = NAN;
                 return MeterValueAvailability::Unavailable;
             }
@@ -828,9 +828,9 @@ MeterValueAvailability Meters::get_values_with_cache(uint32_t slot, float *value
     }
 }
 
-MeterValueAvailability Meters::get_value_by_index(uint32_t slot, uint32_t index, float *value_out, micros_t max_age)
+MeterValueAvailability Meters::get_value_by_index(uint32_t slot, Index index, float *value_out, micros_t max_age)
 {
-    if (slot >= OPTIONS_METERS_MAX_SLOTS() || index == UINT32_MAX) {
+    if (slot >= OPTIONS_METERS_MAX_SLOTS() || index == UNKNOWN_INDEX) {
         *value_out = NAN;
         return MeterValueAvailability::Unavailable;
     }
@@ -841,7 +841,7 @@ MeterValueAvailability Meters::get_value_by_index(uint32_t slot, uint32_t index,
     if (index < value_count) {
         *value_out = meter_slot.values.get(index)->asFloat();
     } else {
-        uint32_t extra_value_index = index - value_count;
+        Index extra_value_index = static_cast<Index>(index - value_count);
 
         if (extra_value_index < meter_slot.extra_value_id_count) {
             *value_out = get_extended_value(&meter_slot.values, &(meter_slot.extra_value_ids[extra_value_index]));
@@ -1341,13 +1341,16 @@ void Meters::declare_value_ids(uint32_t slot, const MeterValueID new_value_ids[]
     }
 }
 
-bool Meters::get_cached_power_index(uint32_t slot, uint32_t *index)
+bool Meters::get_cached_power_index(uint32_t slot, Index *index)
 {
-    *index = meter_slots[slot].index_cache_single_values[INDEX_CACHE_POWER];
-    return *index != UINT32_MAX;
+    uint32_t idx = meter_slots[slot].index_cache_single_values[INDEX_CACHE_POWER];
+    bool result = idx != UINT32_MAX;
+
+    *index = result ? UNKNOWN_INDEX : static_cast<Index>(idx);
+    return result;
 }
 
-void Meters::fill_index_cache(uint32_t slot, size_t find_value_count, const MeterValueID find_value_ids[], uint32_t index_cache[])
+void Meters::fill_index_cache(uint32_t slot, size_t find_value_count, const MeterValueID find_value_ids[], Index index_cache[])
 {
     if (slot >= OPTIONS_METERS_MAX_SLOTS()) {
         logger.printfln_meter("Tried to fill an index cache for non-existent slot");
@@ -1369,7 +1372,7 @@ void Meters::fill_index_cache(uint32_t slot, size_t find_value_count, const Mete
 
         for (uint32_t vid_i = 0; vid_i < value_id_count; vid_i++) {
             if (value_ids_arr[vid_i] == mvid_to_find) {
-                index_cache[fv_i] = vid_i;
+                index_cache[fv_i] = static_cast<Index>(vid_i);
                 goto mvid_found;
             }
         }
@@ -1380,13 +1383,13 @@ void Meters::fill_index_cache(uint32_t slot, size_t find_value_count, const Mete
 
             for (uint32_t evid_i = 0; evid_i < extra_value_id_count; evid_i++) {
                 if (static_cast<MeterValueID>(extra_value_ids[evid_i].value_id) == mvid_to_find) {
-                    index_cache[fv_i] = evid_i + value_id_count;
+                    index_cache[fv_i] = static_cast<Index>(evid_i + value_id_count);
                     goto mvid_found;
                 }
             }
         }
 
-        index_cache[fv_i] = UINT32_MAX;
+        index_cache[fv_i] = UNKNOWN_INDEX;
 
         mvid_found: {}
     }

@@ -46,7 +46,7 @@ struct PlatformMeterCache {
     std::unique_ptr<MeterValueID[]> value_ids = nullptr;
     size_t value_ids_length = 0;
     uint32_t charger_meter_slot = UINT32_MAX;
-    std::unique_ptr<uint32_t[]> idx_cache = nullptr;
+    std::unique_ptr<Meters::Index[]> idx_cache = nullptr;
     uint32_t power_offered_l1_idx;
     uint32_t power_offered_l2_idx;
     uint32_t power_offered_l3_idx;
@@ -578,7 +578,7 @@ float get_custom_value(uint32_t index) {
 }
 
 static size_t platform_prepare_meter_cache(int32_t connector_id, SampledValueMeasurand *measurands, SampledValuePhase *phases, size_t len, SupportedMeasurand *result, size_t result_len) {
-    ctx->meter_cache.idx_cache = heap_alloc_array<uint32_t>(result_len);
+    ctx->meter_cache.idx_cache = heap_alloc_array<Meters::Index>(result_len);
 
     auto mvids = heap_alloc_array<MeterValueID>(result_len);
 
@@ -667,7 +667,7 @@ float platform_get_raw_meter_value(int32_t connectorId, size_t measurand_idx) {
     if (ctx->meter_cache.idx_cache == nullptr)
         return 0.0f;
 
-    if (ctx->meter_cache.idx_cache[measurand_idx] == UINT32_MAX)
+    if (ctx->meter_cache.idx_cache[measurand_idx] == Meters::UNKNOWN_INDEX)
         return get_custom_value(measurand_idx);
 
     float result = 0.0f;

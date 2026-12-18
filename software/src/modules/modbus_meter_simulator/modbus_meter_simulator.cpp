@@ -424,7 +424,7 @@ EventResult ModbusMeterSimulator::on_value_ids_change(const Config *value_ids)
     return EventResult::Deregister;
 }
 
-uint32_t ModbusMeterSimulator::register_address2cached_index(uint32_t register_address)
+Meters::Index ModbusMeterSimulator::register_address2cached_index(uint32_t register_address)
 {
     if (register_address == 0)
         return UINT32_MAX;
@@ -482,7 +482,7 @@ void ModbusMeterSimulator::modbus_slave_read_input_registers_request_handler(uin
     bool at_least_one_fresh = false;
 
     for (uint32_t offset = 0; offset < count; offset += 2) {
-        uint32_t cached_index = register_address2cached_index(starting_address + offset);
+        Meters::Index cached_index = register_address2cached_index(starting_address + offset);
         float float_val;
         MeterValueAvailability avl = meters.get_value_by_index(source_meter_slot, cached_index, &float_val, 2500_ms);
         if (avl == MeterValueAvailability::Fresh) {

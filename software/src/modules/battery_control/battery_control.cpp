@@ -229,10 +229,10 @@ void BatteryControl::register_events()
                 }
 
                 const MeterValueID soc_vid = MeterValueID::StateOfCharge;
-                uint32_t soc_index = std::numeric_limits<decltype(soc_index)>::max();
+                Meters::Index soc_index = Meters::UNKNOWN_INDEX;
                 meters.fill_index_cache(slot, 1, &soc_vid, &soc_index);
 
-                if (soc_index == std::numeric_limits<decltype(soc_index)>::max()) {
+                if (soc_index == Meters::UNKNOWN_INDEX) {
                     logger.printfln("Battery meter in slot %lu doesn't provide SoC.", slot);
                 } else {
                     event.registerEvent(meters.get_path(slot, Meters::PathType::Values), {static_cast<size_t>(soc_index)}, [this, slot](const Config *config_soc) {

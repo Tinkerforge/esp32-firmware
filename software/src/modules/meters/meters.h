@@ -60,6 +60,10 @@ class Meters final : public IModule
 #endif
 {
 public:
+    using Index = uint8_t;
+    static constexpr const Index UNKNOWN_INDEX = std::numeric_limits<Index>::max();
+    static_assert(OPTIONS_METERS_MAX_VALUES_PER_METER() < UNKNOWN_INDEX);
+
     enum class PathType {
         Base        = 0,
         Config      = 1,
@@ -127,8 +131,8 @@ public:
     MeterValueAvailability get_value_ids(uint32_t slot, const Config **value_ids);
     MeterValueAvailability get_value_ids_extended(uint32_t slot, MeterValueID *value_ids_out, size_t *value_ids_length);
     MeterValueAvailability get_values(uint32_t slot, const Config **values, micros_t max_age = 0_us);
-    MeterValueAvailability get_values_with_cache(uint32_t slot, float *values, const uint32_t *index_cache, size_t value_count, micros_t max_age = 0_us);
-    MeterValueAvailability get_value_by_index(uint32_t slot, uint32_t index, float *value, micros_t max_age = 0_us);
+    MeterValueAvailability get_values_with_cache(uint32_t slot, float *values, const Index *index_cache, size_t value_count, micros_t max_age = 0_us);
+    MeterValueAvailability get_value_by_index(uint32_t slot, Index index, float *value, micros_t max_age = 0_us);
     MeterValueAvailability get_power(uint32_t slot, float *power_w, micros_t max_age = 0_us);
     MeterValueAvailability get_energy_import(uint32_t slot, float *total_import_kwh, micros_t max_age = 0_us);
     MeterValueAvailability get_energy_imexsum(uint32_t slot, float *total_imexsum_kwh, micros_t max_age = 0_us);
@@ -148,9 +152,9 @@ public:
 
     void declare_value_ids(uint32_t slot, const MeterValueID value_ids[], uint32_t value_id_count);
 
-    bool get_cached_power_index(uint32_t slot, uint32_t *index);
+    bool get_cached_power_index(uint32_t slot, Index *index);
 
-    void fill_index_cache(uint32_t slot, size_t value_count, const MeterValueID value_ids[], uint32_t index_cache[]);
+    void fill_index_cache(uint32_t slot, size_t value_count, const MeterValueID value_ids[], Index index_cache[]);
 
     String get_path(uint32_t slot, PathType path_type);
 
@@ -225,7 +229,7 @@ private:
     // Edge detection state for meter value automation triggers.
     struct TriggerStateEntry {
         PointerWithBits<const Config> conf;
-        uint32_t      index_cache;
+        Index      index_cache;
 
         bool triggered() { return conf.get_bit<0>(); }
         void set_triggered(bool b) { conf.set_bit<0>(b); }

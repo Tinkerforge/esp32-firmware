@@ -187,11 +187,11 @@ EventResult MeterMeta::on_value_ids_change(const Config *value_ids)
             MeterValueID::PowerFactorL3Directional,
         };
 
-        uint32_t index_cache[ARRAY_SIZE(value_ids_pf2current)];
+        Meters::Index index_cache[ARRAY_SIZE(value_ids_pf2current)];
         meters.fill_index_cache(source_meter_a, ARRAY_SIZE(value_ids_pf2current), value_ids_pf2current, index_cache);
 
         for (size_t i = 0; i < ARRAY_SIZE(index_cache); i++) {
-            if (index_cache[i] == UINT32_MAX) {
+            if (index_cache[i] == Meters::UNKNOWN_INDEX) {
                 logger.printfln_meter("Value ID %lu in position %zu not provided by meter", static_cast<uint32_t>(value_ids_pf2current[i]), i);
                 return EventResult::OK; // Try again, if possible.
             }

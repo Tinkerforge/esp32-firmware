@@ -25,6 +25,7 @@
 #include "config.h"
 #include "modules/event/event.h"
 #include "bindings/bricklet_rs485.h"
+#include "modules/meters/meters.h"
 
 #define MODBUS_METER_SIMULATOR_REGISTER_COUNT 196
 
@@ -41,7 +42,7 @@ private:
     void checkRS485State();
 
     EventResult on_value_ids_change(const Config *value_ids);
-    uint32_t register_address2cached_index(uint32_t register_address);
+    Meters::Index register_address2cached_index(uint32_t register_address);
 
     void modbus_slave_write_multiple_registers_request_handler(uint8_t request_id, uint32_t starting_address, uint16_t *registers, uint16_t registers_length);
     void modbus_slave_read_holding_registers_request_handler(uint8_t request_id, uint32_t starting_address, uint16_t count);
@@ -54,7 +55,7 @@ private:
     uint16_t write_registers_callback_buffer[123];
 
     uint32_t source_meter_slot = UINT32_MAX;
-    uint32_t value_index_cache[MODBUS_METER_SIMULATOR_REGISTER_COUNT];
+    Meters::Index value_index_cache[MODBUS_METER_SIMULATOR_REGISTER_COUNT];
 
     uint16_t meter_id = 0;
     bool have_source_values = false;
