@@ -7,9 +7,6 @@ provisioning/printer_host_bag.txt
 provisioning/esptool
 provisioning/cp210x-cfg
 provisioning/provision_stage_1_esp32_ethernet_config.json
-provisioning/key_server.json
-provisioning/key_server.*.json
-provisioning/key_server_ca.pem
 provisioning/venv
 provisioning/.venv
 .vscode/

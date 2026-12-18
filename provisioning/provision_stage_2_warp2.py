@@ -27,9 +27,6 @@ from provisioning.tinkerforge.bricklet_nfc import BrickletNFC, SimpleGetTagID
 from provisioning.tinkerforge.bricklet_evse_v2 import BrickletEVSEV2
 from provisioning.provision_common.provision_common import *
 from provisioning.provision_common.zbase32 import ZBASE32
-from provisioning.provision_common.key_provisioning import (KeyProvisioningError, check_warp4_ota, is_warp4_release,
-                                                          load_config as load_key_server_config, needs_provisioning_firmware,
-                                                          provision_keys, verify_device_identity)
 from provisioning.provision_stage_3_warp2 import Stage3
 
 WARP_CHARGER_DIRECTORY = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', 'warp-charger'))
@@ -1084,22 +1081,11 @@ def pull_git(name):
 
     dprint("post git pull")
 
-def latest_firmware_path(generation):
-    for arg in sys.argv:
-        if arg.startswith('--latest-firmware='):
-            return arg.removeprefix('--latest-firmware=')
-
-    pull_git('warp-charger')
-    directory = os.path.join(WARP_CHARGER_DIRECTORY, 'firmwares')
-    suffix = '_ota' if generation >= 4 else '_merged'
-    return os.path.realpath(os.path.join(directory, f'warp{generation}_firmware_latest{suffix}.bin'))
-
-
-def flash_firmware(firmware_path, ssid, do_factory_reset=True, *, fw=None):
+def flash_firmware(firmware_path, ssid, do_factory_reset=True):
     host = ssid + '.local'
 
-    if fw is None:
-        fw = Path(firmware_path).read_bytes()
+    with open(firmware_path, "rb") as f:
+        fw = f.read()
 
     opener = urllib.request.build_opener(ContentTypeRemover())
     for i in range(5):
@@ -1210,9 +1196,6 @@ def main(stage3, scanner, result):
     assert scanner.qr_gen in ("2", "3", "4")
     generation = int(scanner.qr_gen)
 
-    if generation >= 4 and '--no-key-provisioning' in sys.argv:
-        fatal_error('Key provisioning is mandatory for WARP4')
-
     result["electrical_tests"] = {}
 
     if generation >= 4: # no WARP4 is tested on the stand anymore, but always in the tester, so we can assume a front panel in the tester
@@ -1248,7 +1231,6 @@ def main(stage3, scanner, result):
 
         result["factory_data_written"] = False
         result["factory_data_validated"] = False
-        release_ota = None
 
         if generation >= 4:
             provisioning_firmware_names = glob.glob(f"warp{generation}_firmware-PROVISIONING*_ota.bin")
@@ -1256,18 +1238,7 @@ def main(stage3, scanner, result):
             if len(provisioning_firmware_names) != 1:
                 fatal_error(f"Wrong number of WARP{generation} provisioning firmwares found: {len(provisioning_firmware_names)}")
 
-            try:
-                firmware_path = latest_firmware_path(generation)
-                release_ota = Path(firmware_path).read_bytes()
-                latest_version = check_warp4_ota(release_ota, provisioning=False)
-                provisioning_ota = Path(provisioning_firmware_names[0]).read_bytes()
-                provisioning_version = check_warp4_ota(provisioning_ota, provisioning=True)
-                latest_provisioning_version = "{}.{}.{}+{:x}".format(*provisioning_version)
-                key_server_config = load_key_server_config()
-                if key_server_config['provision_pe_certificate']:
-                    raise KeyProvisioningError('Stage 2 must only provision the device certificate')
-            except (OSError, KeyProvisioningError) as e:
-                fatal_error(f"WARP4 provisioning preflight failed: {e}", other_exception=e)
+            latest_provisioning_version = "{}.{}.{}+{}".format(*re.search(rf"warp{generation}_firmware-PROVISIONING(?:.*)_(\d+)_(\d+)_(\d+)_([a-f0-9]+)(?:.*)_ota.bin", provisioning_firmware_names[0]).groups())
 
             factory_data = json.loads(connect_to_ethernet(ssid, "factory_data/read").decode('utf-8'))
             factory_data_write = False
@@ -1277,9 +1248,12 @@ def main(stage3, scanner, result):
 
                 info_version = json.loads(connect_to_ethernet(ssid, "info/version").decode('utf-8'))
 
-                if latest_provisioning_version != info_version['firmware']:
+                if latest_provisioning_version in ['2.12.1+6a3e414f', '2.12.1+6a452f37'] and info_version['firmware'] == '1.0.0+6a3bedd1':
+                    # there is now relevant difference between these versions
+                    print("Skipping provisioning firmware update due to irrelevant difference")
+                elif latest_provisioning_version != info_version['firmware']:
                     print(f'Flashed provisioning firmware {info_version['firmware']} is outdated! Flashing {latest_provisioning_version}...')
-                    flash_firmware(provisioning_firmware_names[0], ssid, do_factory_reset=False, fw=provisioning_ota)
+                    flash_firmware(provisioning_firmware_names[0], ssid, do_factory_reset=False)
                 else:
                     print("Flashed provisioning firmware is up-to-date")
 
@@ -1308,7 +1282,7 @@ def main(stage3, scanner, result):
                     result["factory_data_validated"] = True
                 else:
                     print("Flashing provisioning firmware to fix factory data mismatch")
-                    flash_firmware(provisioning_firmware_names[0], ssid, do_factory_reset=False, fw=provisioning_ota)
+                    flash_firmware(provisioning_firmware_names[0], ssid, do_factory_reset=False)
 
                     provisioning_firmware_flashed = True
                     validate_factory_data = True
@@ -1353,22 +1327,6 @@ def main(stage3, scanner, result):
                 fatal_error(f"Unexpected ESP32 security info: {security_info}")
 
             result["security_info_checked"] = True
-            result["keys_provisioned"] = False
-
-            try:
-                if not provisioning_firmware_flashed and needs_provisioning_firmware(host, key_server_config):
-                    print("Flashing provisioning firmware to provision keys")
-                    flash_firmware(provisioning_firmware_names[0], ssid, do_factory_reset=False, fw=provisioning_ota)
-
-                    provisioning_firmware_flashed = True
-
-                result["keys"] = provision_keys(host, key_server_config, scanner.qr_esp_uid, scanner.qr_sku, scanner.qr_serial)
-            except KeyProvisioningError as e:
-                fatal_error(f"Failed to provision keys: {e}", other_exception=e)
-
-            result["keys_provisioned"] = True
-
-            dprint("post key provisioning")
 
         info_version = json.loads(connect_to_ethernet(ssid, "info/version").decode('utf-8'))
 
@@ -1381,19 +1339,29 @@ def main(stage3, scanner, result):
 
         dprint("post version fetch")
 
-        if generation >= 4 and not provisioning_firmware_flashed:
-            try:
-                provisioning_firmware_flashed = not is_warp4_release(host)
-            except KeyProvisioningError as e:
-                fatal_error(f'WARP4 firmware role check failed: {e}', other_exception=e)
-
         if not provisioning_firmware_flashed and '--no-firmware-update' in sys.argv:
             print('Skipping firmware update')
         else:
-            if generation < 4:
-                firmware_path = latest_firmware_path(generation)
-                latest_version_parts = re.search(rf"warp{generation}_firmware_(\d+)_(\d+)_(\d+)_([a-f0-9]+)_merged.bin", firmware_path).groups()
-                latest_version = [int(x) for x in latest_version_parts[:3]] + [int(latest_version_parts[3], base=16)]
+            pull_git('warp-charger')
+
+            firmware_path = None
+
+            for arg in sys.argv:
+                if arg.startswith('--latest-firmware='):
+                    firmware_path = arg.removeprefix('--latest-firmware=')
+
+            if generation >= 4:
+                suffix = '_ota'
+            else:
+                suffix = '_merged'
+
+            if firmware_path == None:
+                firmware_directory = os.path.join("..", "..", "warp-charger", "firmwares")
+                firmware_path = os.readlink(os.path.join(firmware_directory, f"warp{scanner.qr_gen}_firmware_latest{suffix}.bin"))
+                firmware_path = os.path.join(firmware_directory, firmware_path)
+
+            latest_version_parts = list(re.search(rf"warp{scanner.qr_gen}_firmware_(\d+)_(\d+)_(\d+)_([a-f0-9]+){suffix}.bin", firmware_path).groups())
+            latest_version = [int(x) for x in latest_version_parts[:3]] + [int(latest_version_parts[3], base=16)]
             flash_latest_version = False
 
             if provisioning_firmware_flashed:
@@ -1408,21 +1376,12 @@ def main(stage3, scanner, result):
 
             if flash_latest_version:
                 print("Flashing firmware {}.{}.{}+{:x}...".format(*latest_version))
-                flash_firmware(firmware_path, ssid, fw=release_ota)
+                flash_firmware(firmware_path, ssid)
 
                 result["firmware_file"] = firmware_path.split("/")[-1]
                 info_version = json.loads(connect_to_ethernet(ssid, "info/version").decode('utf-8'))
 
         result["firmware_version"] = info_version['firmware']
-
-        if generation >= 4:
-            if ((provisioning_firmware_flashed or '--no-firmware-update' not in sys.argv) and
-                    info_version['firmware'] != "{}.{}.{}+{:x}".format(*latest_version)):
-                fatal_error('Expected normal WARP4 release after provisioning')
-            try:
-                verify_device_identity(host, result['keys'])
-            except KeyProvisioningError as e:
-                fatal_error(f"WARP4 identity check failed: {e}", other_exception=e)
 
         dprint("post firmware update")
 
@@ -1578,9 +1537,6 @@ def main(stage3, scanner, result):
         result["evse_firmware"] = evse_path.split("/")[-1]
 
         run_bricklet_tests(ipcon, result, scanner, None, stage3)
-
-    if result.get('keys_provisioned') and result['keys']['evse_uid'] != result['evse_uid']:
-        fatal_error('EVSE UID does not match the provisioned hardware identity')
 
     if '--no-evse-test-report-check' in sys.argv:
         print('Skipping EVSE test report check')
