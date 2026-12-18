@@ -752,11 +752,11 @@ for spec_name, values in calculations.items():
         calculate_values_inc += f'\n    // {value[0]["name"]}\n'
 
         for i, input_ in enumerate(value[1]):
-            calculate_values_inc += f'    {"" if v == 0 and i == 0 else "else "}if (spec->start_address == {spec_name.camel}Address::{input_["_address_name"].replace(" ", "")}) {{\n'
+            calculate_values_inc += f'    {"" if v == 0 and i == 0 else "else "}if (start_address == {spec_name.camel}Address::{input_["_address_name"].replace(" ", "")}) {{\n'
             calculate_values_inc += f'        {spec_name.under}.{input_["_address_name"].lower().replace(" ", "_")} = value;\n'
             calculate_values_inc +=  '    }\n'
 
-        calculate_values_inc += f'    else if (spec->start_address == {spec_name.camel}Address::{value[0]["_address_name"].replace(" ", "")}) {{\n'
+        calculate_values_inc += f'    else if (start_address == {spec_name.camel}Address::{value[0]["_address_name"].replace(" ", "")}) {{\n'
 
         if value[0]['value_id'] == 'VoltagePVAvg':
             calculate_values_inc += '        float voltage_sum = 0.0f;\n'
