@@ -1346,7 +1346,7 @@ bool Meters::get_cached_power_index(uint32_t slot, Index *index)
     uint32_t idx = meter_slots[slot].index_cache_single_values[INDEX_CACHE_POWER];
     bool result = idx != UINT32_MAX;
 
-    *index = result ? UNKNOWN_INDEX : static_cast<Index>(idx);
+    *index = result ? static_cast<Index>(idx) : UNKNOWN_INDEX;
     return result;
 }
 
