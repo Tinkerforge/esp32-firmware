@@ -1164,12 +1164,14 @@ class Stage3:
 
             if state == 'C':
                 self.verify_voltages(['L1', 'L2', 'L3'], missing_type2_voltage_cb=functools.partial(clear_contactor, 0))
-                if (e := self.get_contactor_state_function()) != (3 if is_warp2 else 0b11011):
-                    fatal_error(f"EVSE reports contactor state {e}. Is an auxillary contact broken?")
+                time.sleep(1) # Give EVSE some time to read back the aux contact state.
+                if (err := self.get_evse_error_function()) != 0 or (e := self.get_contactor_state_function()) != (3 if is_warp2 else 0b11011):
+                    fatal_error(f"EVSE reports contactor state {e} (evse error {err}). Is an auxillary contact broken?")
             else:
                 self.verify_voltages(p_type2=[], p_meter=['L1', 'L2', 'L3'])
-                if (e := self.get_contactor_state_function()) != (1 if is_warp2 else 0b10000):
-                    fatal_error(f"EVSE reports contactor state {e}. Is an auxillary contact stuck?")
+                time.sleep(1) # Give EVSE some time to read back the aux contact state.
+                if (err := self.get_evse_error_function()) != 0 or (e := self.get_contactor_state_function()) != (1 if is_warp2 else 0b10000):
+                    fatal_error(f"EVSE reports contactor state {e} (evse error {err}). Is an auxillary contact stuck?")
 
             self.verify_evse_not_crashed()
 
