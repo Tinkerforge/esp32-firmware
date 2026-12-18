@@ -1055,10 +1055,10 @@ KeyStoreStatus KeyStore::install_pe_chain(JsonVariantConst certificate, JsonVari
 }
 
 // The device key may sign only a subject request or this charger's PE CSR.
-KeyStoreStatus KeyStore::create_pe_request(TFJsonSerializer *json, const char *nonce)
+KeyStoreStatus KeyStore::create_pe_request(TFJsonSerializer *json, const char *nonce, PERequestMode mode)
 {
-    const bool with_pe_csr = nonce != nullptr;
-    const char *purpose = with_pe_csr ? PE_REQUEST_PURPOSE : PE_SUBJECT_PURPOSE;
+    const bool with_pe_csr = nonce != nullptr && mode != PERequestMode::Poll;
+    const char *purpose = nonce != nullptr ? PE_REQUEST_PURPOSE : PE_SUBJECT_PURPOSE;
     const Slot &device = slots[SLOT_DEVICE];
     const Slot &pe = slots[SLOT_PE];
 
@@ -1107,6 +1107,9 @@ KeyStoreStatus KeyStore::create_pe_request(TFJsonSerializer *json, const char *n
 
     if (nonce != nullptr) {
         payload_json.addMemberString("nonce", nonce);
+        if (mode != PERequestMode::Direct) {
+            payload_json.addMemberString("mode", mode == PERequestMode::Poll ? "poll" : "queue");
+        }
     }
 
     payload_json.endObject();

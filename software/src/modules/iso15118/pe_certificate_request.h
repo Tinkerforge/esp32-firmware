@@ -51,6 +51,7 @@ private:
         AsyncHTTPSClient client;
         std::unique_ptr<char[]> response;
         size_t response_len = 0;
+        uint8_t polls = 0;
     };
     std::unique_ptr<Request> active;
 };

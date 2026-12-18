@@ -59,10 +59,10 @@ public:
     KeyStoreStatus create_pe_key(JsonVariantConst subject);
     KeyStoreStatus install_pe_chain(JsonVariantConst certificate, JsonVariantConst intermediates, JsonVariantConst root);
 
-    // Only sign a subject request (null nonce) or the local PE CSR with a nonce.
+    enum class PERequestMode { Direct, Queue, Poll };
     static constexpr size_t SIGNED_REQUEST_CAPACITY = 6144;
     static bool is_valid_nonce(const char *value);
-    static KeyStoreStatus create_pe_request(TFJsonSerializer *json, const char *nonce);
+    static KeyStoreStatus create_pe_request(TFJsonSerializer *json, const char *nonce, PERequestMode mode = PERequestMode::Direct);
 
 private:
     void update_state();

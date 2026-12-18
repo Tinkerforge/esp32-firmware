@@ -124,7 +124,8 @@ void PeCertificateRequest::post_signed_request(const char *nonce, std::function<
     }
 
     TFJsonSerializer json{body.get(), KeyStore::SIGNED_REQUEST_CAPACITY};
-    const KeyStoreStatus status = KeyStore::create_pe_request(&json, nonce);
+    const auto mode = active->polls ? KeyStore::PERequestMode::Poll : KeyStore::PERequestMode::Queue;
+    const KeyStoreStatus status = KeyStore::create_pe_request(&json, nonce, mode);
     const size_t body_len = status.ok() ? json.end() : 0;
 
     if (!status.ok() || body_len >= KeyStore::SIGNED_REQUEST_CAPACITY) {
@@ -240,6 +241,16 @@ void PeCertificateRequest::send_pe_certificate_request(const char *nonce)
         const char *answer_state = answer["state"] | "";
 
         if (strcmp(answer_state, "pending") == 0) {
+            const char *next = answer["nonce"] | "";
+            if (active->polls < 20 && KeyStore::is_valid_nonce(next)) {
+                const auto delay = active->polls == 0 ? 5_s : active->polls == 1 ? 10_s : 20_s;
+                ++active->polls;
+                task_scheduler.scheduleOnce([this, token = String(next)]() {
+                    send_pe_certificate_request(token.c_str());
+                }, delay);
+                active->response.reset();
+                return;
+            }
             finish_pe_request(PERequestState::Pending, "");
             return;
         }
