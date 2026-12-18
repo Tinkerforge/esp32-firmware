@@ -90,12 +90,13 @@ function certificateSupport() {
     return __("iso15118.content.certificate_support")(API.get("info/name")?.uid ?? "");
 }
 
+const version_alert_id = "device_provisioning_version";
+
 function provisioningNotice() {
     const device = API.get("key_store/state")?.device;
     if (!device) return "";
     const reason = API.get("remote_access/config")?.provisioning_refusal;
     if (reason === "limit") return __("iso15118.content.provisioning_limit");
-    if (reason === "version") return __("iso15118.content.provisioning_version");
     const lost_key = reason === "key" || (!device.key && device.certificate);
     if (reason !== "support" && !lost_key) return "";
     return <>
@@ -123,7 +124,7 @@ function ProvisioningProgress() {
     if (!grant?.provisioning_user_uuid) {
         message = __("iso15118.content.provisioning_connecting");
     } else if (grant.provisioning_refusal) {
-        return <strong role="status">{provisioningNotice()}</strong>;
+        return <strong role="status">{grant.provisioning_refusal === "version" ? __("iso15118.content.provisioning_version") : provisioningNotice()}</strong>;
     } else if (install?.state === InstallState.InProgress) {
         return <>
             <div role="status">{label} {__("iso15118.content.provisioning_upload")}</div>
@@ -312,9 +313,10 @@ export class ISO15118 extends ConfigComponent<'iso15118/config', {}, ISO15118Sta
 
     async startProvisioning() {
         if (this.starting_provisioning) return;
+        util.remove_alert(version_alert_id);
         const notice = provisioningNotice();
         const reason = API.get("remote_access/config")?.provisioning_refusal;
-        const needs_support = notice && reason !== "limit" && reason !== "version";
+        const needs_support = notice && reason !== "limit";
         if (!await util.async_modal_ref.current.show({
             title: () => __("iso15118.content.provisioning_title"),
             body: () => <>{notice && <p class="alert alert-warning">{notice}</p>}{__("iso15118.content.provisioning_confirm")}</>,
@@ -1039,23 +1041,31 @@ export function pre_init() {
 
 export function init() {
     let active = false;
+    let version_timeout: number;
     util.addApiEventListener("remote_access/config", () => {
         const granted = !!API.get("remote_access/config")?.provisioning_user_uuid;
         if (granted === active) return;
         active = granted;
         const id = "device_provisioning";
         if (granted) {
+            window.clearTimeout(version_timeout);
+            util.remove_alert(version_alert_id);
             util.remove_alert(id);
             util.add_status_alert(id, "info", () => __("iso15118.content.provisioning_active"), () => <ProvisioningProgress/>);
         } else {
             util.remove_status_alert(id);
             const device = API.get("key_store/state")?.device;
             const reason = API.get("remote_access/config")?.provisioning_refusal;
+            if (reason === "version") {
+                util.add_alert(version_alert_id, "warning", () => __("iso15118.content.provisioning_label"),
+                               () => __("iso15118.content.provisioning_version_ended"));
+                version_timeout = window.setTimeout(() => util.remove_alert(version_alert_id), 15000);
+                return;
+            }
             const installed = device?.key && device.certificate && !reason;
             util.add_alert(id, installed ? "success" : "warning", () => __("iso15118.content.provisioning_label"),
                            () => installed ? __("iso15118.content.provisioning_complete") :
                                  reason === "limit" ? __("iso15118.content.provisioning_limit_ended") :
-                                 reason === "version" ? __("iso15118.content.provisioning_version_ended") :
                                  (provisioningNotice() || __("iso15118.content.provisioning_stopped")));
         }
     });
