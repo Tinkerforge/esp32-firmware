@@ -51,6 +51,16 @@ struct ConfigMigration {
 };
 
 [[gnu::unused]]
+static bool config_file_exists(const char *config) {
+    String s = config;
+    s.replace('/', '_');
+    String filename = "/migration/" + s;
+
+    return LittleFS.exists(filename);
+}
+
+
+[[gnu::unused]]
 static bool rename_config_file(const char *config, const char *new_name) {
     String s = config;
     s.replace('/', '_');
@@ -1070,13 +1080,13 @@ static const ConfigMigration migrations[] = {
 #if OPTIONS_PRODUCT_ID_IS_WARP_ANY() || OPTIONS_PRODUCT_ID_IS_ELTAKO() || OPTIONS_PRODUCT_ID_IS_ENERGY_MANAGER() || OPTIONS_PRODUCT_ID_IS_ENERGY_MANAGER_V2() || OPTIONS_PRODUCT_ID_IS_SMART_ENERGY_BROKER()
     {
         #if OPTIONS_PRODUCT_ID_IS_WARP()
-        2, 13, 6,
+        2, 13, 6, // Actually 2.14.0
         #elif OPTIONS_PRODUCT_ID_IS_WARP2() || OPTIONS_PRODUCT_ID_IS_WARP3() || OPTIONS_PRODUCT_ID_IS_WARP4() || OPTIONS_PRODUCT_ID_IS_ELTAKO()
-        2, 13, 7,
+        2, 13, 7, // Actually 2.14.0
         #elif OPTIONS_PRODUCT_ID_IS_ENERGY_MANAGER()
-        2, 9, 7,
+        2, 9, 7, // Actually 2.10.0
         #elif OPTIONS_PRODUCT_ID_IS_ENERGY_MANAGER_V2() || OPTIONS_PRODUCT_ID_IS_SMART_ENERGY_BROKER()
-        1, 8, 7,
+        1, 8, 7, // Actually 1.9.0
         #endif
         // Changes
         // - Default charge mode was removed. Migrate automation rule actions that reference it.
@@ -1104,6 +1114,44 @@ static const ConfigMigration migrations[] = {
                         task["action"][1]["mode"] = default_charge_mode;
                     }
                     write_config_file("automation/config", cfg);
+                }
+            }
+        }
+    },
+#endif
+
+#if OPTIONS_PRODUCT_ID_IS_WARP_ANY() || OPTIONS_PRODUCT_ID_IS_ELTAKO() || OPTIONS_PRODUCT_ID_IS_ENERGY_MANAGER() || OPTIONS_PRODUCT_ID_IS_ENERGY_MANAGER_V2() || OPTIONS_PRODUCT_ID_IS_SMART_ENERGY_BROKER()
+    {
+        #if OPTIONS_PRODUCT_ID_IS_WARP()
+        2, 14, 1,
+        #elif OPTIONS_PRODUCT_ID_IS_WARP2() || OPTIONS_PRODUCT_ID_IS_WARP3() || OPTIONS_PRODUCT_ID_IS_WARP4() || OPTIONS_PRODUCT_ID_IS_ELTAKO()
+        2, 14, 1,
+        #elif OPTIONS_PRODUCT_ID_IS_ENERGY_MANAGER()
+        2, 10, 1,
+        #elif OPTIONS_PRODUCT_ID_IS_ENERGY_MANAGER_V2() || OPTIONS_PRODUCT_ID_IS_SMART_ENERGY_BROKER()
+        1, 9, 1,
+        #endif
+        // Changes
+        // - Default charge mode was removed.
+        //   Create power_manager/charge_mode with old default charge mode as default.
+        //   This should have been a part of the last migration above, but was missed.
+        [](){
+            uint8_t default_charge_mode = 0 /*ConfigChargeMode::Fast*/; // the old default's default was fast.
+
+            {
+                DynamicJsonDocument cfg{16384};
+                if (read_config_file("power_manager/config", cfg)) {
+                    default_charge_mode = cfg["default_mode"];
+                    if (default_charge_mode == 4 /*ConfigChargeMode::Default*/)
+                        default_charge_mode = 0; /*ConfigChargeMode::Fast*/  // the old default's default was fast.
+                }
+            }
+
+            {
+                DynamicJsonDocument cfg{16384};
+                if (!config_file_exists("power_manager/charge_mode")) {
+                    cfg["mode"] = default_charge_mode;
+                    write_config_file("power_manager/charge_mode", cfg);
                 }
             }
         }
