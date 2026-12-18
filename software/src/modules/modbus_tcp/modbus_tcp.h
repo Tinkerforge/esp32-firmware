@@ -67,6 +67,10 @@ private:
     TFModbusTCPExceptionCode getBenderHoldingRegisters(uint16_t start_address, uint16_t data_count, uint16_t *data_values);
     TFModbusTCPExceptionCode setBenderHoldingRegisters(uint16_t start_address, uint16_t data_count, uint16_t *data_values);
 
+    TFModbusTCPExceptionCode getSunSpecHoldingRegisters(uint8_t unit_id, uint16_t start_address, uint16_t data_count, uint16_t *data_values);
+
+    static constexpr size_t SUN_SPEC_METER_VALUE_COUNT = 61;
+
     ConfigRoot config;
     ConfigRoot error_counters;
 
@@ -101,6 +105,11 @@ private:
         bool has_feature_phase_switch;
     };
 
+    struct SunSpecCache {
+        Meters::Index index_cache[SUN_SPEC_METER_VALUE_COUNT];
+        bool index_cache_filled;
+    };
+
     union TwoRegs {
         uint32_t u;
         float f;
@@ -115,6 +124,7 @@ private:
     TwoRegs getBenderHoldingRegister(uint16_t reg);
 
     std::unique_ptr<Cache> cache;
+    std::unique_ptr<SunSpecCache> sun_spec_cache;
     uint64_t tick_task;
 
     bool send_illegal_data_address = true;

@@ -377,6 +377,47 @@ BENDER_REGISTER_MAP = [
     ]),
 ]
 
+SUNSPEC_REGISTER_MAP = [
+    RegisterBlock('sunspec_common', 'holding', 40000, 69, [
+        (str_(4), "sunspec_id"),
+        (u16(), "model_id"),
+        (u16(), "model_length"),
+        (str_(32), "manufacturer"),
+        (str_(32), "model"),
+        (str_(16), "options"),
+        (str_(16), "version"),
+        (str_(32), "serial_number"),
+        (u16(), "device_address"),
+    ]),
+
+    RegisterBlock('sunspec_meter', 'holding', 40069, 126, [
+        (u16(), "model_id"),
+        (u16(), "model_length"),
+        (f32_block(4), "currents"),
+        (f32_block(4), "voltages_ln"),
+        (f32_block(4), "voltages_ll"),
+        (f32(), "frequency"),
+        (f32_block(4), "active_power"),
+        (f32_block(4), "apparent_power"),
+        (f32_block(4), "reactive_power"),
+        (f32_block(4), "power_factor"),
+        (f32_block(4), "active_energy_export"),
+        (f32_block(4), "active_energy_import"),
+        (f32_block(4), "apparent_energy_export"),
+        (f32_block(4), "apparent_energy_import"),
+        (f32_block(4), "reactive_energy_q1"),
+        (f32_block(4), "reactive_energy_q2"),
+        (f32_block(4), "reactive_energy_q3"),
+        (f32_block(4), "reactive_energy_q4"),
+        (u32(), "events"),
+    ]),
+
+    RegisterBlock('sunspec_end', 'holding', 40195, 2, [
+        (u16(), "model_id"),
+        (u16(), "model_length"),
+    ]),
+]
+
 def read_all_regs(client, table):
     regs = {}
     for block in table:
@@ -408,6 +449,7 @@ def main():
         'warp': WARP_REGISTER_MAP,
         'keba': KEBA_REGISTER_MAP,
         'bender': BENDER_REGISTER_MAP,
+        'sunspec': SUNSPEC_REGISTER_MAP,
     }[sys.argv[2]]
 
     while True:

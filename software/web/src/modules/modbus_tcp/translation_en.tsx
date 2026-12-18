@@ -15,6 +15,7 @@ let x = {
             "warp": null,
             "bender_emulate": "Open Modbus Charge Control Interface (OMCCI); Bender CC613 compatible",
             "keba_emulate": "Keba P30 C-series compatible",
+            "sun_spec": "SunSpec (charger's energy meter as model 213)",
             "modbus_tcp": "Modbus/TCP",
             "enable": "Modbus/TCP server mode",
             "port": "Port",

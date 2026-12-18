@@ -21,6 +21,7 @@
 
 #include "modbus_tcp.h"
 
+#include <algorithm>
 #include <esp_netif.h>
 #include <math.h>
 
@@ -1284,6 +1285,286 @@ ModbusTCP::TwoRegs ModbusTCP::getBenderHoldingRegister(uint16_t reg) {
     return val;
 }
 
+// SunSpec register layout (holding registers), offsets relative to SUN_SPEC_BASE_ADDRESS:
+//   0 -   1: SunSpec ID "SunS"
+//   2 -  68: Common model (1)
+//  69 - 194: Wye-Connect Three Phase Meter model (213), values of the charger's meter
+// 195 - 196: End model
+static constexpr uint16_t SUN_SPEC_BASE_ADDRESS          = 40000;
+static constexpr uint32_t SUN_SPEC_ID                    = 0x53756E53; // "SunS"
+static constexpr uint16_t SUN_SPEC_COMMON_MODEL_ID       = 1;
+static constexpr uint16_t SUN_SPEC_COMMON_MODEL_OFFSET   = 2;
+static constexpr uint16_t SUN_SPEC_COMMON_MODEL_LENGTH   = 65;
+static constexpr uint16_t SUN_SPEC_METER_MODEL_ID        = 213;
+static constexpr uint16_t SUN_SPEC_METER_MODEL_OFFSET    = SUN_SPEC_COMMON_MODEL_OFFSET + 2 + SUN_SPEC_COMMON_MODEL_LENGTH;
+static constexpr uint16_t SUN_SPEC_METER_MODEL_LENGTH    = 124;
+static constexpr uint16_t SUN_SPEC_END_MODEL_ID          = 0xFFFF;
+static constexpr uint16_t SUN_SPEC_END_MODEL_OFFSET      = SUN_SPEC_METER_MODEL_OFFSET + 2 + SUN_SPEC_METER_MODEL_LENGTH;
+static constexpr uint16_t SUN_SPEC_REGISTER_COUNT        = SUN_SPEC_END_MODEL_OFFSET + 2;
+static constexpr uint32_t SUN_SPEC_FLOAT_NOT_IMPLEMENTED = 0x7FC00000;
+
+static_assert(SUN_SPEC_METER_MODEL_OFFSET == 69);
+static_assert(SUN_SPEC_END_MODEL_OFFSET == 195);
+
+// Model 213 values in register order, starting with A. Evt follows as last point.
+// Mapping and scaling must stay in sync with the model 213 parser of the meters_sun_spec module.
+#if MODULE_METERS_AVAILABLE()
+static constexpr MeterValueID sun_spec_meter_value_ids[] = {
+    MeterValueID::CurrentLSumImExSum,          // A
+    MeterValueID::CurrentL1ImExSum,            // AphA
+    MeterValueID::CurrentL2ImExSum,            // AphB
+    MeterValueID::CurrentL3ImExSum,            // AphC
+    MeterValueID::VoltageLNAvg,                // PhV
+    MeterValueID::VoltageL1N,                  // PhVphA
+    MeterValueID::VoltageL2N,                  // PhVphB
+    MeterValueID::VoltageL3N,                  // PhVphC
+    MeterValueID::VoltageLLAvg,                // PPV
+    MeterValueID::VoltageL1L2,                 // PPVphAB
+    MeterValueID::VoltageL2L3,                 // PPVphBC
+    MeterValueID::VoltageL3L1,                 // PPVphCA
+    MeterValueID::FrequencyLAvg,               // Hz
+    MeterValueID::PowerActiveLSumImExDiff,     // W
+    MeterValueID::PowerActiveL1ImExDiff,       // WphA
+    MeterValueID::PowerActiveL2ImExDiff,       // WphB
+    MeterValueID::PowerActiveL3ImExDiff,       // WphC
+    MeterValueID::PowerApparentLSumImExDiff,   // VA
+    MeterValueID::PowerApparentL1ImExDiff,     // VAphA
+    MeterValueID::PowerApparentL2ImExDiff,     // VAphB
+    MeterValueID::PowerApparentL3ImExDiff,     // VAphC
+    MeterValueID::PowerReactiveLSumIndCapDiff, // VAR
+    MeterValueID::PowerReactiveL1IndCapDiff,   // VARphA
+    MeterValueID::PowerReactiveL2IndCapDiff,   // VARphB
+    MeterValueID::PowerReactiveL3IndCapDiff,   // VARphC
+    MeterValueID::PowerFactorLSumDirectional,  // PF
+    MeterValueID::PowerFactorL1Directional,    // PFphA
+    MeterValueID::PowerFactorL2Directional,    // PFphB
+    MeterValueID::PowerFactorL3Directional,    // PFphC
+    // All following values are energies in kWh that have to be converted to Wh, VAh or varh.
+    MeterValueID::EnergyActiveLSumExport,      // TotWhExp
+    MeterValueID::EnergyActiveL1Export,        // TotWhExpPhA
+    MeterValueID::EnergyActiveL2Export,        // TotWhExpPhB
+    MeterValueID::EnergyActiveL3Export,        // TotWhExpPhC
+    MeterValueID::EnergyActiveLSumImport,      // TotWhImp
+    MeterValueID::EnergyActiveL1Import,        // TotWhImpPhA
+    MeterValueID::EnergyActiveL2Import,        // TotWhImpPhB
+    MeterValueID::EnergyActiveL3Import,        // TotWhImpPhC
+    MeterValueID::EnergyApparentLSumExport,    // TotVAhExp
+    MeterValueID::EnergyApparentL1Export,      // TotVAhExpPhA
+    MeterValueID::EnergyApparentL2Export,      // TotVAhExpPhB
+    MeterValueID::EnergyApparentL3Export,      // TotVAhExpPhC
+    MeterValueID::EnergyApparentLSumImport,    // TotVAhImp
+    MeterValueID::EnergyApparentL1Import,      // TotVAhImpPhA
+    MeterValueID::EnergyApparentL2Import,      // TotVAhImpPhB
+    MeterValueID::EnergyApparentL3Import,      // TotVAhImpPhC
+    MeterValueID::EnergyReactiveLSumQ1,        // TotVArhImpQ1
+    MeterValueID::EnergyReactiveL1Q1,          // TotVArhImpQ1phA
+    MeterValueID::EnergyReactiveL2Q1,          // TotVArhImpQ1phB
+    MeterValueID::EnergyReactiveL3Q1,          // TotVArhImpQ1phC
+    MeterValueID::EnergyReactiveLSumQ2,        // TotVArhImpQ2
+    MeterValueID::EnergyReactiveL1Q2,          // TotVArhImpQ2phA
+    MeterValueID::EnergyReactiveL2Q2,          // TotVArhImpQ2phB
+    MeterValueID::EnergyReactiveL3Q2,          // TotVArhImpQ2phC
+    MeterValueID::EnergyReactiveLSumQ3,        // TotVArhExpQ3
+    MeterValueID::EnergyReactiveL1Q3,          // TotVArhExpQ3phA
+    MeterValueID::EnergyReactiveL2Q3,          // TotVArhExpQ3phB
+    MeterValueID::EnergyReactiveL3Q3,          // TotVArhExpQ3phC
+    MeterValueID::EnergyReactiveLSumQ4,        // TotVArhExpQ4
+    MeterValueID::EnergyReactiveL1Q4,          // TotVArhExpQ4phA
+    MeterValueID::EnergyReactiveL2Q4,          // TotVArhExpQ4phB
+    MeterValueID::EnergyReactiveL3Q4,          // TotVArhExpQ4phC
+};
+#endif
+
+static constexpr size_t SUN_SPEC_METER_FIRST_ENERGY_INDEX = 29; // TotWhExp
+
+#if MODULE_METERS_AVAILABLE()
+static_assert(sun_spec_meter_value_ids[SUN_SPEC_METER_FIRST_ENERGY_INDEX - 1] == MeterValueID::PowerFactorL3Directional);
+static_assert(sun_spec_meter_value_ids[SUN_SPEC_METER_FIRST_ENERGY_INDEX] == MeterValueID::EnergyActiveLSumExport);
+#endif
+
+// Returns register idx (0 = upper, 1 = lower) of a 32 bit value.
+static uint16_t sun_spec_get_uint32_reg(uint32_t val, size_t idx)
+{
+    return idx == 0 ? static_cast<uint16_t>(val >> 16) : static_cast<uint16_t>(val & 0xFFFF);
+}
+
+// Copies the string field registers starting at field_idx into data_values, until the end of the field or data_values.
+// data_values is in network byte order, so the string can be copied as is. Returns the number of registers written.
+static size_t sun_spec_copy_string_regs(uint16_t *data_values, size_t data_count, const char *str, size_t field_reg_count, size_t field_idx)
+{
+    const size_t reg_count  = std::min(data_count, field_reg_count - field_idx);
+    const size_t str_offset = field_idx * 2;
+    const size_t str_len    = strnlen(str, field_reg_count * 2);
+    const size_t copy_len   = str_len > str_offset ? std::min(str_len - str_offset, reg_count * 2) : 0;
+
+    uint8_t *data_bytes = reinterpret_cast<uint8_t *>(data_values);
+
+    if (copy_len > 0) {
+        memcpy(data_bytes, str + str_offset, copy_len);
+    }
+
+    memset(data_bytes + copy_len, 0, reg_count * 2 - copy_len);
+
+    return reg_count;
+}
+
+TFModbusTCPExceptionCode ModbusTCP::getSunSpecHoldingRegisters(uint8_t unit_id, uint16_t start_address, uint16_t data_count, uint16_t *data_values) {
+    static_assert(SUN_SPEC_METER_VALUE_COUNT * 2 + 2 == SUN_SPEC_METER_MODEL_LENGTH); // + 2 for Evt
+#if MODULE_METERS_AVAILABLE()
+    static_assert(ARRAY_SIZE(sun_spec_meter_value_ids) == SUN_SPEC_METER_VALUE_COUNT);
+#endif
+    static_assert(constexpr_strnlen(OPTIONS_MANUFACTURER(), 16 * 2 + 1) <= 16 * 2, "SunSpec: OPTIONS_MANUFACTURER() \"" OPTIONS_MANUFACTURER() "\" is too long for the Mn field of the common model!");
+    static_assert(constexpr_strnlen(OPTIONS_PRODUCT_NAME(), 16 * 2 + 1) <= 16 * 2, "SunSpec: OPTIONS_PRODUCT_NAME() \"" OPTIONS_PRODUCT_NAME() "\" is too long for the Md field of the common model!");
+    // The full version string (with build timestamp suffix) of beta builds is too long for Vr.
+    static_assert(build_version_full_str_len <= 8 * 2 || build_version_str_len <= 8 * 2, "SunSpec: build_version_str() is too long for the Vr field of the common model!");
+
+    const uint32_t request_start = start_address;
+    const uint32_t request_end   = request_start + data_count; // exclusive
+
+    static constexpr uint32_t sun_spec_start = SUN_SPEC_BASE_ADDRESS;
+    static constexpr uint32_t sun_spec_end   = sun_spec_start + SUN_SPEC_REGISTER_COUNT; // exclusive
+
+    if (this->send_illegal_data_address && (request_start < sun_spec_start || request_end > sun_spec_end)) {
+        return TFModbusTCPExceptionCode::IllegalDataAddress;
+    }
+
+    // Only fetch the meter values that overlap with the requested registers.
+    static constexpr uint32_t values_start = SUN_SPEC_BASE_ADDRESS + SUN_SPEC_METER_MODEL_OFFSET + 2;
+    static constexpr uint32_t values_end   = values_start + SUN_SPEC_METER_VALUE_COUNT * 2; // exclusive
+
+    size_t first_value_idx = 0;
+    size_t value_count     = 0;
+
+    const uint32_t overlap_start = std::max(request_start, values_start);
+    const uint32_t overlap_end   = std::min(request_end, values_end); // exclusive
+
+    if (overlap_start < overlap_end) {
+        first_value_idx = (overlap_start - values_start) / 2;
+        value_count     = (overlap_end - 1 - values_start) / 2 - first_value_idx + 1;
+    }
+
+    // Converted in place into the register representation in network byte order after fetching.
+    union {
+        float f[SUN_SPEC_METER_VALUE_COUNT];
+        uint32_t u[SUN_SPEC_METER_VALUE_COUNT];
+    } values;
+
+    for (size_t idx = first_value_idx; idx < first_value_idx + value_count; ++idx) {
+        values.f[idx] = NAN;
+    }
+
+#if MODULE_METERS_AVAILABLE() && MODULE_EVSE_COMMON_AVAILABLE()
+    uint32_t meter_slot = evse_common.get_charger_meter();
+
+    if (value_count > 0 && !sun_spec_cache->index_cache_filled) {
+        size_t value_ids_length;
+
+        // Also makes sure that the extra value IDs are generated, so that the index cache can reference them.
+        if (meters.get_value_ids_extended(meter_slot, nullptr, &value_ids_length) == MeterValueAvailability::Fresh) {
+            meters.fill_index_cache(meter_slot, SUN_SPEC_METER_VALUE_COUNT, sun_spec_meter_value_ids, sun_spec_cache->index_cache);
+            sun_spec_cache->index_cache_filled = true;
+        }
+    }
+
+    if (value_count > 0 && sun_spec_cache->index_cache_filled) {
+        meters.get_values_with_cache(meter_slot, &values.f[first_value_idx], &sun_spec_cache->index_cache[first_value_idx], value_count);
+    }
+#endif
+
+    for (size_t idx = first_value_idx; idx < first_value_idx + value_count; ++idx) {
+        if (isnan(values.f[idx])) {
+            values.u[idx] = SUN_SPEC_FLOAT_NOT_IMPLEMENTED;
+        } else if (idx >= SUN_SPEC_METER_FIRST_ENERGY_INDEX) {
+            values.f[idx] *= 1000.0f; // kWh -> Wh
+        }
+
+        values.u[idx] = swapBytes(values.u[idx]);
+    }
+
+    size_t i = 0;
+    while (i < data_count) {
+        const uint32_t address = start_address + i;
+
+        if (address < sun_spec_start || address >= sun_spec_end) {
+            data_values[i] = 0;
+            ++i;
+            continue;
+        }
+
+        const uint32_t reg = address - SUN_SPEC_BASE_ADDRESS;
+        uint16_t val = 0;
+
+        if (reg < SUN_SPEC_COMMON_MODEL_OFFSET) {
+            val = sun_spec_get_uint32_reg(SUN_SPEC_ID, reg);
+        }
+        else if (reg < SUN_SPEC_METER_MODEL_OFFSET) {
+            const uint32_t common_reg = reg - SUN_SPEC_COMMON_MODEL_OFFSET;
+            const char *str = nullptr;
+            size_t field_start = 0;
+            size_t field_reg_count = 0;
+
+            if (common_reg == 0) {
+                val = SUN_SPEC_COMMON_MODEL_ID;
+            } else if (common_reg == 1) {
+                val = SUN_SPEC_COMMON_MODEL_LENGTH;
+            } else if (common_reg < 18) { // Mn
+                str = OPTIONS_MANUFACTURER();
+                field_start = 2;
+                field_reg_count = 16;
+            } else if (common_reg < 34) { // Md
+                str = OPTIONS_PRODUCT_NAME();
+                field_start = 18;
+                field_reg_count = 16;
+            } else if (common_reg < 42) { // Opt: not implemented
+                val = 0;
+            } else if (common_reg < 50) { // Vr
+                str = build_version_full_str_len <= 8 * 2 ? build_version_full_str() : build_version_str();
+                field_start = 42;
+                field_reg_count = 8;
+            } else if (common_reg < 66) { // SN
+                str = esp32_common.get_uid_cstr();
+                field_start = 50;
+                field_reg_count = 16;
+            } else { // DA
+                val = unit_id;
+            }
+
+            if (str != nullptr) {
+                i += sun_spec_copy_string_regs(&data_values[i], data_count - i, str, field_reg_count, common_reg - field_start);
+                continue;
+            }
+        }
+        else if (reg < SUN_SPEC_END_MODEL_OFFSET) {
+            const uint32_t meter_reg = reg - SUN_SPEC_METER_MODEL_OFFSET;
+
+            if (meter_reg == 0) {
+                val = SUN_SPEC_METER_MODEL_ID;
+            } else if (meter_reg == 1) {
+                val = SUN_SPEC_METER_MODEL_LENGTH;
+            } else if (meter_reg < 2 + SUN_SPEC_METER_VALUE_COUNT * 2) {
+                // The values are already in network byte order, so they can be copied as is.
+                const size_t value_reg = meter_reg - 2;
+                const size_t reg_count = std::min(data_count - i, SUN_SPEC_METER_VALUE_COUNT * 2 - value_reg);
+
+                memcpy(&data_values[i], reinterpret_cast<const uint8_t *>(values.u) + value_reg * 2, reg_count * 2);
+
+                i += reg_count;
+                continue;
+            } else { // Evt: no events
+                val = 0;
+            }
+        }
+        else { // End model
+            val = reg == SUN_SPEC_END_MODEL_OFFSET ? SUN_SPEC_END_MODEL_ID : 0;
+        }
+
+        data_values[i] = swapBytes(val);
+        ++i;
+    }
+
+    return TFModbusTCPExceptionCode::Success;
+}
+
 TFModbusTCPExceptionCode ModbusTCP::dispatch(RegisterTable table, uint8_t unit_id, TFModbusTCPFunctionCode function_code, uint16_t start_address, uint16_t data_count, void *data_values) {
     switch(function_code) {
         case TFModbusTCPFunctionCode::ReadCoils:
@@ -1292,6 +1573,7 @@ TFModbusTCPExceptionCode ModbusTCP::dispatch(RegisterTable table, uint8_t unit_i
                     return this->getWarpCoils(start_address, data_count, (uint8_t *) data_values);
                 case RegisterTable::Bender:
                 case RegisterTable::KEBA:
+                case RegisterTable::SunSpec:
                     break;
             }
             break;
@@ -1301,6 +1583,7 @@ TFModbusTCPExceptionCode ModbusTCP::dispatch(RegisterTable table, uint8_t unit_i
                     return this->getWarpDiscreteInputs(start_address, data_count, (uint8_t *) data_values);
                 case RegisterTable::Bender:
                 case RegisterTable::KEBA:
+                case RegisterTable::SunSpec:
                     break;
             }
             break;
@@ -1312,6 +1595,8 @@ TFModbusTCPExceptionCode ModbusTCP::dispatch(RegisterTable table, uint8_t unit_i
                     return this->getBenderHoldingRegisters(start_address, data_count, (uint16_t *) data_values);
                 case RegisterTable::KEBA:
                     return this->getKebaHoldingRegisters(start_address, data_count, (uint16_t *) data_values);
+                case RegisterTable::SunSpec:
+                    return this->getSunSpecHoldingRegisters(unit_id, start_address, data_count, (uint16_t *) data_values);
             }
             break;
         case TFModbusTCPFunctionCode::ReadInputRegisters:
@@ -1320,6 +1605,7 @@ TFModbusTCPExceptionCode ModbusTCP::dispatch(RegisterTable table, uint8_t unit_i
                     return this->getWarpInputRegisters(start_address, data_count, (uint16_t *) data_values);
                 case RegisterTable::Bender:
                 case RegisterTable::KEBA:
+                case RegisterTable::SunSpec:
                     break;
             }
             break;
@@ -1329,6 +1615,7 @@ TFModbusTCPExceptionCode ModbusTCP::dispatch(RegisterTable table, uint8_t unit_i
                     return this->setWarpCoils(start_address, data_count, (uint8_t *) data_values);
                 case RegisterTable::Bender:
                 case RegisterTable::KEBA:
+                case RegisterTable::SunSpec:
                     break;
             }
             break;
@@ -1340,6 +1627,8 @@ TFModbusTCPExceptionCode ModbusTCP::dispatch(RegisterTable table, uint8_t unit_i
                     return this->setBenderHoldingRegisters(start_address, data_count, (uint16_t *) data_values);
                 case RegisterTable::KEBA:
                     return this->setKebaHoldingRegisters(start_address, data_count, (uint16_t *) data_values);
+                case RegisterTable::SunSpec:
+                    break;
             }
             break;
         case TFModbusTCPFunctionCode::WriteSingleCoil:
@@ -1354,10 +1643,14 @@ TFModbusTCPExceptionCode ModbusTCP::dispatch(RegisterTable table, uint8_t unit_i
 }
 
 void ModbusTCP::start_server() {
-    cache = std::unique_ptr<Cache>(new Cache());
-    fillCache();
-
     auto table = config.get("table")->asEnum<RegisterTable>();
+
+    if (table == RegisterTable::SunSpec) {
+        sun_spec_cache = std::unique_ptr<SunSpecCache>(new SunSpecCache());
+    } else {
+        cache = std::unique_ptr<Cache>(new Cache());
+        fillCache();
+    }
 
     this->send_illegal_data_address = config.get("send_illegal_data_address")->asBool();
 
@@ -1440,6 +1733,7 @@ void ModbusTCP::stop_server() {
     server.remove_transfer_hook(this->hook);
     this->hook = nullptr;
     cache = nullptr;
+    sun_spec_cache = nullptr;
 
     error_counters.get("illegal_function")->updateUint(0);
     error_counters.get("illegal_data_address")->updateUint(0);

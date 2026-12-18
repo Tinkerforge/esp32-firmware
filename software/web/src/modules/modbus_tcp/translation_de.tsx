@@ -15,6 +15,7 @@ let x = {
             "warp": null,
             "bender_emulate": "Open Modbus Charge Control Interface (OMCCI); Kompatibel zu Bender CC613",
             "keba_emulate": "Kompatibel zu Keba P30 C-Series",
+            "sun_spec": "SunSpec (Stromzähler der Wallbox als Modell 213)",
             "modbus_tcp": "Modbus/TCP",
             "enable": "Modbus/TCP-Server-Modus",
             "port": "Port",

@@ -1269,7 +1269,8 @@ def main():
         # correct versions of the system libraries
         env.Prepend(LINKFLAGS=['-m32'])
 
-    version_full_str = "{}.{}.{}{}+{:x}".format(*version[:3], f"-beta.{version[3]}" if version[3] != "255" else "", build_timestamp)
+    version_str = "{}.{}.{}{}".format(*version[:3], f"-beta.{version[3]}" if version[3] != "255" else "")
+    version_full_str = "{}+{:x}".format(version_str, build_timestamp)
 
     build_lines = []
     build_lines.append('#pragma once')
@@ -1287,6 +1288,8 @@ def main():
     build_lines.append('#define BUILD_MONITOR_SPEED {}'.format(monitor_speed))
     build_lines.append('uint32_t build_timestamp();')
     build_lines.append('const char *build_timestamp_hex_str();')
+    build_lines.append('const char *build_version_str();')
+    build_lines.append('constexpr size_t build_version_str_len = {};'.format(len(version_str)))
     build_lines.append('const char *build_version_full_str();')
     build_lines.append('constexpr size_t build_version_full_str_len = {};'.format(len(version_full_str)))
     build_lines.append('const char *build_version_full_str_upper();')
@@ -1323,6 +1326,7 @@ def main():
     build_lines.append('#include "build.h"')
     build_lines.append('uint32_t build_timestamp() {{ return {}; }}'.format(build_timestamp))
     build_lines.append('const char *build_timestamp_hex_str() {{ return "{:x}"; }}'.format(build_timestamp))
+    build_lines.append('const char *build_version_str() {{ return "{}"; }}'.format(version_str))
     build_lines.append('const char *build_version_full_str() {{ return "{}"; }}'.format(version_full_str))
     build_lines.append('const char *build_version_full_str_upper() {{ return "{}"; }}'.format(version_full_str.upper()))
     build_lines.append('const char *build_environment_name() {{ return "{}"; }}'.format(env['PIOENV']))

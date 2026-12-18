@@ -98,6 +98,7 @@ export class ModbusTCP extends ConfigComponent<'modbus_tcp/config', {}, config> 
                             [RegisterTable.WARP.toString(), __("modbus_tcp.content.warp")],
                             [RegisterTable.Bender.toString(), __("modbus_tcp.content.bender_emulate")],
                             [RegisterTable.KEBA.toString(), __("modbus_tcp.content.keba_emulate")],
+                            [RegisterTable.SunSpec.toString(), __("modbus_tcp.content.sun_spec")],
                         ]}
                         value={this.state.table}
                         onValue={(v) => {
