@@ -27,6 +27,13 @@
 #include <TFTools/Option.h>
 
 #include "generated/register_table.enum.h"
+#include "generated/module_available.h"
+
+#if MODULE_METERS_AVAILABLE()
+#include "generated/module_available_end.h"
+#include "modules/meters/meters.h"
+#include "generated/module_available.h"
+#endif
 
 struct WarpInputRegisterCtx;
 
@@ -106,8 +113,12 @@ private:
     };
 
     struct SunSpecCache {
+#if MODULE_METERS_AVAILABLE()
         Meters::Index index_cache[SUN_SPEC_METER_VALUE_COUNT];
         bool index_cache_filled;
+#else
+        int dummy;
+#endif
     };
 
     union TwoRegs {
@@ -133,3 +144,5 @@ private:
     TFModbusTCPServerTransferHook *hook = nullptr;
     size_t trace_buffer_index;
 };
+
+#include "generated/module_available_end.h"
