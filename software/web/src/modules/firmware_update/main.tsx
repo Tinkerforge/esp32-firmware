@@ -124,9 +124,13 @@ export class FirmwareUpdate extends Component<FirmwareUpdateProps, FirmwareUpdat
 
                         if (await modal.show({
                                 title: () => __("firmware_update.content.downgrade_title"),
-                                body: () => __("firmware_update.content.downgrade_body")(response.firmware_version, response.installed_version),
+                                body: () => <>
+                                    {__("firmware_update.content.downgrade_body")(response.firmware_version, response.installed_version)}
+                                    {response.erases_keys ? <div class="mt-3 text-danger">{__("firmware_update.content.erases_keys_warning")}</div> : undefined}
+                                </>,
                                 no_text: () => __("firmware_update.content.abort_update"),
-                                yes_text: () => __("firmware_update.content.confirm_downgrade"),
+                                yes_text: () => response.erases_keys ? __("firmware_update.content.upload_firmware") : __("firmware_update.content.confirm_downgrade"),
+                                yes_delay_s: response.erases_keys ? 15 : 0,
                                 no_variant: "secondary",
                                 yes_variant: "danger",
                             })) {
@@ -235,10 +239,11 @@ export class FirmwareUpdate extends Component<FirmwareUpdateProps, FirmwareUpdat
                                                 title: () => key_protection_missing ? __("firmware_update.content.key_protection_missing_title") : __("firmware_update.content.signature_verify_failed_title"),
                                                 body: () => <>
                                                     {key_protection_missing ? __("firmware_update.content.key_protection_missing_body") : __("firmware_update.content.signature_verify_failed_body")(response.actual_publisher, response.expected_publisher)}
-                                                    {response.erases_keys ? <div class="mt-3">{__("firmware_update.content.erases_keys_warning")}</div> : undefined}
+                                                    {response.erases_keys ? <div class="mt-3 text-danger">{__("firmware_update.content.erases_keys_warning")}</div> : undefined}
                                                 </>,
                                                 no_text: () => __("firmware_update.content.abort_update"),
                                                 yes_text: () => __("firmware_update.content.confirm_override"),
+                                                yes_delay_s: response.erases_keys ? 15 : 0,
                                                 no_variant: "secondary",
                                                 yes_variant: "danger",
                                             })) {

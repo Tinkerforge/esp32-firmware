@@ -31,6 +31,7 @@ let x = {
             "downgrade_title": "Firmware downgrade",
             "downgrade_body": /*SFN*/(firmware_version: string, installed_version: string) => `Firmware file contains a downgrade to version ${firmware_version}. Installed is version ${installed_version}.`/*NF*/,
             "confirm_downgrade": "Downgrade firmware",
+            "upload_firmware": "Upload firmware",
             "signature_verify_failed_title": "Signature mismatch",
             "signature_verify_failed_body": /*FFN*/(actual_publisher: string, expected_publisher: string) =>
                 <>The firmware file was <strong>not</strong> published by <span class="text-success">{expected_publisher}</span>
@@ -38,7 +39,7 @@ let x = {
                 The publisher <span class="text-success">{expected_publisher}</span> does <strong>not</strong> warrant the security and functionality of this unknown firmware!</>/*NF*/,
             "key_protection_missing_title": "Firmware without key protection",
             "key_protection_missing_body": <>This older firmware does not support device key protection.</>,
-            "erases_keys_warning": <><strong>Warning: The device keys will be permanently erased before this firmware is installed. The charger will no longer be able to communicate with the vehicle via ISO 15118-20.</strong> Reinstalling the current firmware will not restore the device keys.</>,
+            "erases_keys_warning": <><strong>Warning: The charger’s private keys will be permanently erased before this firmware is installed. This will make the associated certificates unusable. The charger will no longer be able to communicate with the vehicle via ISO 15118-20.</strong> Reinstalling the current firmware will not restore the keys.</>,
             "abort_update": "Abort",
             "confirm_override": "Install firmware anyway",
             "check_for_update": "Check for update",

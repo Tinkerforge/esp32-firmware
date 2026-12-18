@@ -488,6 +488,9 @@ InstallState FirmwareUpdate::check_firmware_info(bool detect_downgrade, bool log
                 json_ptr->addMemberNumber("error", static_cast<uint8_t>(InstallState::Downgrade));
                 json_ptr->addMemberString("firmware_version", fw_version_str);
                 json_ptr->addMemberString("installed_version", build_version_full_str());
+#if signature_sodium_public_key_length != 0 && MODULE_KEY_STORE_AVAILABLE()
+                json_ptr->addMemberBoolean("erases_keys", key_store.has_protected_key() && !firmware_protects_keys());
+#endif
                 json_ptr->endObject();
                 json_ptr->end();
             }
@@ -752,8 +755,20 @@ static const char *firmware_url_suffix = "_ota.bin";
 static size_t firmware_url_suffix_len = strlen(firmware_url_suffix);
 #endif
 
-static void boot_other_partition(const char *other_partition_label, String &errmsg)
+void FirmwareUpdate::boot_other_partition(const char *other_partition_label, String &errmsg)
 {
+    if (update_in_progress()) {
+        errmsg = "Firmware update in progress";
+        return;
+    }
+
+#if signature_sodium_public_key_length != 0
+    if (signature_override_cookie != 0) {
+        errmsg = "Firmware installation awaiting confirmation";
+        return;
+    }
+#endif
+
     const esp_partition_t *running_partition = esp_ota_get_running_partition();
 
     if (running_partition == nullptr) {
@@ -786,6 +801,18 @@ static void boot_other_partition(const char *other_partition_label, String &errm
         errmsg = string_printf<48>("Other partition not found: %s", other_partition_label);
         return;
     }
+
+#if MODULE_KEY_STORE_AVAILABLE()
+    if (key_store.has_protected_key()) {
+        esp_ota_img_states_t ota_state;
+        // A validated enrollment image can retry its pinned release after rollback.
+        if (esp_ota_get_state_partition(other_partition, &ota_state) != ESP_OK ||
+            (ota_state != ESP_OTA_IMG_VALID && ota_state != ESP_OTA_IMG_ABORTED)) {
+            errmsg = "Other firmware is not ready to boot";
+            return;
+        }
+    }
+#endif
 
     esp_err_t err = esp_ota_set_boot_partition(other_partition);
 

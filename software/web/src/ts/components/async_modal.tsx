@@ -32,6 +32,7 @@ interface AsyncModalParams {
 
     yes_variant: string;
     yes_text: () => string;
+    yes_delay_s?: number;
 
     nestingDepth?: number
     size?: "sm" | "lg" | "xl";
@@ -39,6 +40,7 @@ interface AsyncModalParams {
 
 interface AsyncModalState extends AsyncModalParams {
     show: boolean;
+    yes_remaining: number;
 
     promiseResolve: (value: boolean | PromiseLike<boolean>) => void;
 }
@@ -57,19 +59,40 @@ export class AsyncModal extends Component<AsyncModalProps, AsyncModalState> {
         };
     }
     params: AsyncModalParams;
+    private yes_timer: number;
+
+    override componentWillUnmount() {
+        window.clearInterval(this.yes_timer);
+    }
 
     show = async (strings: AsyncModalParams) => {
         return new Promise<boolean>((resolve) => {
+            window.clearInterval(this.yes_timer);
+            const delay = strings.yes_delay_s ?? 0;
             this.params = strings;
             this.setState({
                 show: true,
+                yes_remaining: delay,
                 promiseResolve: resolve,
                 ...strings,
             });
+            if (delay > 0) {
+                const deadline = performance.now() + delay * 1000;
+                this.yes_timer = window.setInterval(() => {
+                    const remaining = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+                    this.setState({yes_remaining: remaining});
+                    if (remaining === 0)
+                        window.clearInterval(this.yes_timer);
+                }, 1000);
+            }
         });
     };
 
     hide = (b: boolean) => {
+        if (b && this.state.yes_remaining > 0)
+            return;
+
+        window.clearInterval(this.yes_timer);
         this.state.promiseResolve(b);
         this.setState({
             show: false,
@@ -96,8 +119,8 @@ export class AsyncModal extends Component<AsyncModalProps, AsyncModalState> {
                     <Button variant={state.no_variant} onClick={() => {this.hide(false)}}>
                         {this.params.no_text()}
                     </Button> : undefined}
-                    <Button variant={state.yes_variant} onClick={() => {this.hide(true)}}>
-                        {this.params.yes_text()}
+                    <Button variant={state.yes_variant} disabled={state.yes_remaining > 0} onClick={() => {this.hide(true)}}>
+                        {this.params.yes_text()}{state.yes_remaining > 0 ? ` (${state.yes_remaining} s)` : ""}
                     </Button>
                 </Modal.Footer>
             </Modal>

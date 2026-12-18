@@ -91,6 +91,7 @@ public:
     int change_update_partition_to_invalid(const char *reason, bool silent = false);
 
 private:
+    void boot_other_partition(const char *other_partition_label, String &errmsg);
     int change_partition_ota_state_from_to(const esp_partition_t *partition, esp_ota_img_states_t expected_ota_state, esp_ota_img_states_t new_ota_state, const char *reason, bool silent);
     bool is_vehicle_blocking_update() const;
 #if signature_sodium_public_key_length != 0

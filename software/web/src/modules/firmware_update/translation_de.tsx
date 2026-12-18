@@ -31,6 +31,7 @@ let x = {
             "downgrade_title": "Firmware-Downgrade",
             "downgrade_body": /*SFN*/(firmware_version: string, installed_version: string) => `Firmware-Datei beinhaltet ein Downgrade auf Version ${firmware_version}. Installiert ist Version ${installed_version}.`/*NF*/,
             "confirm_downgrade": "Downgrade durchführen",
+            "upload_firmware": "Firmware hochladen",
             "signature_verify_failed_title": "Signatur-Abweichung",
             "signature_verify_failed_body": /*FFN*/(actual_publisher: string, expected_publisher: string) =>
                 <>Die Firmware-Datei wurde <strong>nicht</strong> von <span class="text-success">{expected_publisher}</span>
@@ -38,7 +39,7 @@ let x = {
                 Der Herausgeber <span class="text-success">{expected_publisher}</span> garantiert <strong>nicht</strong> für die Sicherheit und Funktionalität dieser unbekannten Firmware!</>/*NF*/,
             "key_protection_missing_title": "Firmware ohne Schlüsselschutz",
             "key_protection_missing_body": <>Diese ältere Firmware unterstützt den Schutz der Geräteschlüssel noch nicht.</>,
-            "erases_keys_warning": <><strong>Achtung: Vor der Installation dieser Firmware werden die Geräteschlüssel unwiderruflich gelöscht. Danach ist keine Kommunikation mit dem Fahrzeug über ISO 15118-20 mehr möglich.</strong> Auch eine Rückkehr zur aktuellen Firmware stellt die Geräteschlüssel nicht wieder her.</>,
+            "erases_keys_warning": <><strong>Achtung: Vor der Installation dieser Firmware werden die privaten Schlüssel der Wallbox unwiderruflich gelöscht. Die zugehörigen Zertifikate werden dadurch unbrauchbar. Eine Kommunikation mit dem Fahrzeug über ISO 15118-20 ist dann nicht mehr möglich.</strong> Auch eine Rückkehr zur aktuellen Firmware stellt die Schlüssel nicht wieder her.</>,
             "abort_update": "Abbrechen",
             "confirm_override": "Firmware trotzdem installieren",
             "check_for_update": "Nach Aktualisierung suchen",
