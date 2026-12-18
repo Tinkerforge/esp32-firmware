@@ -88,11 +88,15 @@ static const FoxESSH3ProVersionTables fox_ess_h3_pro_version_tables[] = {
 #define MODBUS_VALUE_TYPE_TO_REGISTER_COUNT(x) (static_cast<uint8_t>(x) & 0x07)
 #define MODBUS_VALUE_TYPE_TO_REGISTER_ORDER_LE(x) ((static_cast<uint8_t>(x) >> 5) & 1)
 
+#if defined(BOARD_HAS_PSRAM)
 #define trace(fmt, ...) \
     do { \
         meters_modbus_tcp.trace_timestamp(); \
         logger.tracefln_plain(meters_modbus_tcp.trace_buffer_index, fmt __VA_OPT__(,) __VA_ARGS__); \
     } while (0)
+#else
+#define trace(fmt, ...) do {} while (0)
+#endif
 
 MeterClassID MeterModbusTCP::get_class() const
 {
@@ -312,12 +316,14 @@ void MeterModbusTCP::read_done()
           generic_read_request.start_address,
           generic_read_request.register_count);
 
-    char data_buf[125 * 4 + 1]; // 4 nibble per register for 125 registers plus \n
+#if defined(BOARD_HAS_PSRAM)
+    char data_buf[METER_MODBUS_TCP_REGISTER_BUFFER_SIZE * 4 + 1]; // 4 nibble per register plus \n
     size_t data_buf_used = hexdump(generic_read_request.data, generic_read_request.register_count, data_buf, ARRAY_SIZE(data_buf), HexdumpCase::Lower);
     data_buf[data_buf_used] = '\n';
     ++data_buf_used;
 
     logger.trace_plain(meters_modbus_tcp.trace_buffer_index, data_buf, data_buf_used);
+#endif
 
     while (true) {
         if (!parse()) {
