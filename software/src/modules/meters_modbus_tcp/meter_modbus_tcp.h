@@ -58,10 +58,10 @@ public:
 
     struct TableSpec {
         const ValueSpec *specs;
-        size_t specs_length;
         const MeterValueID *ids;
-        size_t ids_length;
         const uint8_t *index; // nullptr means identity mapping
+        uint16_t specs_length;
+        uint16_t ids_length;
         MeterLocation fixed_location;
         bool f32_negative_max_as_nan;
     };

@@ -120,7 +120,7 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
             device_address = ephemeral_table_config->get("device_address")->asUint8();
 
             const Config *registers = static_cast<const Config *>(ephemeral_table_config->get("registers"));
-            size_t registers_count = registers->count();
+            uint16_t registers_count = static_cast<uint16_t>(registers->count());
 
             // FIXME: leaking this, because as of right now meter instances don't get destroyed
             TableSpec *custom_table = new TableSpec;

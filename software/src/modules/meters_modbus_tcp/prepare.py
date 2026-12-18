@@ -516,20 +516,24 @@ for spec in specs:
             specs_cpp.append(f'static const uint8_t {spec_name.under}_index[] = {{\n{"\n".join(value_index)}\n}};')
 
         specs_cpp.append(f'extern const MeterModbusTCP::TableSpec {spec_name.under}_table = {{\n'
-                         f'    {spec_name.under}_specs,\n'
-                         f'    ARRAY_SIZE({spec_name.under}_specs),\r')
+                         f'    {spec_name.under}_specs,\r')
 
         if len(value_ids) > 0:
-            specs_cpp.append(f'    {spec_name.under}_ids,\n'
-                             f'    ARRAY_SIZE({spec_name.under}_ids),\r')
+            specs_cpp.append(f'    {spec_name.under}_ids,\r')
         else:
-            specs_cpp.append('    nullptr, // no IDs\n'
-                             '    0,\r')
+            specs_cpp.append('    nullptr, // no IDs\r')
 
         if value_index_is_identity:
             specs_cpp.append('    nullptr, // identity mapping\r')
         else:
             specs_cpp.append(f'    {spec_name.under}_index,\r')
+
+        specs_cpp.append(f'    ARRAY_SIZE({spec_name.under}_specs),\r')
+
+        if len(value_ids) > 0:
+            specs_cpp.append(f'    ARRAY_SIZE({spec_name.under}_ids),\r')
+        else:
+            specs_cpp.append('    0, // no IDs\r')
 
         specs_cpp.append(f'    MeterLocation::{spec['fixed_location']},\n'
                          f'    {f32_negative_max_as_nan},\n'
