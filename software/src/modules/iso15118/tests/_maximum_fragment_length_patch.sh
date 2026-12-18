@@ -14,8 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-COMMON_ROOT=$(realpath ../../../../patches/lib-builder/esp-idf/components/mbedtls/mbedtls)
-PATCH_ROOT=$(realpath ../../../../patches/lib-builder-secure/esp-idf/components/mbedtls/mbedtls)
+PATCH_ROOT=$(realpath ../../../../patches/lib-builder/esp-idf/components/mbedtls/mbedtls)
 CERTS="$(realpath ../tools/certs/output/iso20)"
 PORT=${PORT:-19443}
 
@@ -31,7 +30,7 @@ fi
 
 grep -Eq '^#define MBEDTLS_VERSION_STRING +"3\.6\.7"' "$BUILD/mbedtls/include/mbedtls/build_info.h" || { echo "Expected Mbed TLS 3.6.7"; exit 1; }
 # Reproduce the actual interaction, including the old buffer workaround.
-patch -d "$BUILD/mbedtls" -p1 --forward < "$COMMON_ROOT/0001-ssl_tls-Add-work-around-for-broken-asymmetric-buffer.patch"
+patch -d "$BUILD/mbedtls" -p1 --forward < "$PATCH_ROOT/0001-ssl_tls-Add-work-around-for-broken-asymmetric-buffer.patch"
 patch -d "$BUILD/mbedtls/library" --forward < "$PATCH_ROOT/library/0012-Add-TLS-1.3-maximum-fragment-length-server-support.rawpatch"
 patch -d "$BUILD/mbedtls/library" --forward < "$PATCH_ROOT/library/0013-Honor-TLS-1.3-server-group-preference.rawpatch"
 python3 "$BUILD/mbedtls/scripts/config.py" set MBEDTLS_SSL_RECORD_SIZE_LIMIT

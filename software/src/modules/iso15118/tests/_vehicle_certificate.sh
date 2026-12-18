@@ -9,9 +9,8 @@ else
     git clone --quiet --depth 1 --branch v3.6.7 --recurse-submodules --shallow-submodules \
         https://github.com/Mbed-TLS/mbedtls "$BUILD/mbedtls"
 fi
-COMMON_ROOT=$(realpath ../../../../patches/lib-builder/esp-idf/components/mbedtls/mbedtls)
-PATCH_ROOT=$(realpath ../../../../patches/lib-builder-secure/esp-idf/components/mbedtls/mbedtls)
-patch -s -d "$BUILD/mbedtls" -p1 -F0 --forward < "$COMMON_ROOT/0006-Add-support-for-migrated-cross-signed-root-certifica.patch"
+PATCH_ROOT=$(realpath ../../../../patches/lib-builder/esp-idf/components/mbedtls/mbedtls)
+patch -s -d "$BUILD/mbedtls" -p1 -F0 --forward < "$PATCH_ROOT/0006-Add-support-for-migrated-cross-signed-root-certifica.patch"
 patch -s -d "$BUILD/mbedtls/include" -p0 --forward < "$PATCH_ROOT/include/mbedtls/0009-Add-Ed448-PK-headers.rawpatch"
 git -C "$BUILD/mbedtls" apply "$PATCH_ROOT/0007-Expose-TLS-1.3-server-certificate-authorities-hooks.patch"
 git -C "$BUILD/mbedtls" apply --ignore-space-change "$PATCH_ROOT/0008-Fix-TLS-1.3-server-rejection-alert-keys.patch"

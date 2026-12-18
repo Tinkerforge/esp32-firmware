@@ -4,15 +4,14 @@ set -eu
 cd "$(dirname "$0")"
 BUILD=$(mktemp -d "${TMPDIR:-/tmp}/iso15118-groups.XXXXXXXX")
 trap 'rm -rf -- "$BUILD"' EXIT
-COMMON_ROOT=$(realpath ../../../../patches/lib-builder/esp-idf/components/mbedtls/mbedtls)
-PATCH_ROOT=$(realpath ../../../../patches/lib-builder-secure/esp-idf/components/mbedtls/mbedtls)
+PATCH_ROOT=$(realpath ../../../../patches/lib-builder/esp-idf/components/mbedtls/mbedtls)
 if [ -n "${MBEDTLS_SRC:-}" ]; then
     cp -r "$MBEDTLS_SRC" "$BUILD/mbedtls"
 else
     git clone --quiet --depth 1 --branch v3.6.7 --recurse-submodules --shallow-submodules \
         https://github.com/Mbed-TLS/mbedtls "$BUILD/mbedtls"
 fi
-patch -d "$BUILD/mbedtls" -p1 --forward < "$COMMON_ROOT/0001-ssl_tls-Add-work-around-for-broken-asymmetric-buffer.patch"
+patch -d "$BUILD/mbedtls" -p1 --forward < "$PATCH_ROOT/0001-ssl_tls-Add-work-around-for-broken-asymmetric-buffer.patch"
 patch -d "$BUILD/mbedtls/library" --forward < "$PATCH_ROOT/library/0011-Honor-server-cipher-suite-preference-in-TLS-1.3.rawpatch"
 patch -d "$BUILD/mbedtls/library" --forward < "$PATCH_ROOT/library/0012-Add-TLS-1.3-maximum-fragment-length-server-support.rawpatch"
 if [ "${APPLY_GROUP_PATCH:-1}" = 1 ]; then
