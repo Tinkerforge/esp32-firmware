@@ -381,7 +381,7 @@ bool MeterModbusTCP::parse()
     size_t register_count = MODBUS_VALUE_TYPE_TO_REGISTER_COUNT(spec->value_type);
     const char *endian = "?";
     size_t register_buffer_index = 0;
-    uint32_t value_index = table->index != nullptr ? table->index[read_index] : static_cast<uint32_t>(read_index);
+    uint8_t value_index = table->index != nullptr ? table->index[read_index] : static_cast<uint8_t>(read_index);
 
     if (spec->start_address < START_ADDRESS_VIRTUAL_BASE) {
         register_buffer_index = spec->start_address - generic_read_request.start_address;

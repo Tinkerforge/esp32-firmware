@@ -100,6 +100,13 @@ with open('meter_modbus_tcp.h', 'r') as f:
             METER_MODBUS_TCP_REGISTER_BUFFER_SIZE = int(m.group(1))
             break
 
+# value indices are stored as uint8_t, the values 0xFC to 0xFF are reserved for special markers
+VALUE_INDEX_MAX = 0xFB
+
+if meters_max_values_per_meter - 1 > VALUE_INDEX_MAX:
+    print(f'Error: meters_max_values_per_meter {meters_max_values_per_meter} is too big for uint8_t value indices')
+    sys.exit(1)
+
 for module in modules:
     for display_name in module.display_names:
         display_names[display_name[0]] = display_name[1]
@@ -506,7 +513,7 @@ for spec in specs:
             specs_cpp.append(f'static const MeterValueID {spec_name.under}_ids[] = {{\n{"\n".join(value_ids)}\n}};')
 
         if not value_index_is_identity:
-            specs_cpp.append(f'static const uint32_t {spec_name.under}_index[] = {{\n{"\n".join(value_index)}\n}};')
+            specs_cpp.append(f'static const uint8_t {spec_name.under}_index[] = {{\n{"\n".join(value_index)}\n}};')
 
         specs_cpp.append(f'extern const MeterModbusTCP::TableSpec {spec_name.under}_table = {{\n'
                          f'    {spec_name.under}_specs,\n'
@@ -657,9 +664,9 @@ h += '#pragma once\n\n'
 h += '#include "config.h"\n'
 h += '#include "../meter_modbus_tcp.h"\n'
 h += '#include "meter_modbus_tcp_table_id.enum.h"\n\n'
-h += '#define VALUE_INDEX_META       0xFFFFFFFEu\n'
-h += '#define VALUE_INDEX_DEBUG      0xFFFFFFFDu\n'
-h += '#define VALUE_INDEX_GAP_FILLER 0xFFFFFFFCu\n'
+h += '#define VALUE_INDEX_META       0xFEu\n'
+h += '#define VALUE_INDEX_DEBUG      0xFDu\n'
+h += '#define VALUE_INDEX_GAP_FILLER 0xFCu\n'
 h += '#define VALUE_INDEX_CUT_OFF    VALUE_INDEX_GAP_FILLER\n\n'
 h += f'#define START_ADDRESS_VIRTUAL_BASE {START_ADDRESS_VIRTUAL_BASE}\n\n'
 h += 'void get_meter_modbus_tcp_table_prototypes(std::vector<ConfUnionPrototype<MeterModbusTCPTableID>> *table_prototypes);\n\n'
