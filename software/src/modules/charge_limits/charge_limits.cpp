@@ -357,7 +357,6 @@ void ChargeLimits::setup_ev_meter_soc(uint32_t slot)
         }
 
         ev_meter_slot = slot;
-        ev_meter_soc_index = soc_index;
         ev_meter_has_soc = true;
 
         return EventResult::Deregister;

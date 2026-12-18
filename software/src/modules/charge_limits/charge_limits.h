@@ -74,7 +74,6 @@ private:
 
 #if OPTIONS_PRODUCT_ID_IS_WARP4()
     uint32_t ev_meter_slot = UINT32_MAX;
-    uint32_t ev_meter_soc_index = UINT32_MAX;
     bool ev_meter_has_soc = false;
 #endif
 };
