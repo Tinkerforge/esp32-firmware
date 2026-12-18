@@ -110,36 +110,44 @@ function ProvisioningProgress() {
     const deadline = API.get("firmware_update/state")?.validation_deadline;
     const device = API.get("key_store/state")?.device;
     const evse = API.get("evse/state");
-    let step: string;
+    const grant = API.get("remote_access/config");
+    const installed = device?.key && device.certificate;
+    const enrollment = API.hasModule("field_enrollment");
+    const step = !grant?.provisioning_user_uuid ? 1 :
+                 installed ? 5 :
+                 !enrollment ? 2 :
+                 deadline ? 3 : 4;
+    const label = <strong class="text-nowrap">{__("iso15118.content.provisioning_step")(step, 5)}</strong>;
+    let message: string;
     let remaining = 0;
-    if (!API.get("remote_access/config")?.provisioning_user_uuid) {
-        step = __("iso15118.content.provisioning_connecting");
-    } else if (API.get("remote_access/config").provisioning_refusal) {
+    if (!grant?.provisioning_user_uuid) {
+        message = __("iso15118.content.provisioning_connecting");
+    } else if (grant.provisioning_refusal) {
         return <strong role="status">{provisioningNotice()}</strong>;
     } else if (install?.state === InstallState.InProgress) {
         return <>
-            <div role="status">{__("iso15118.content.provisioning_upload")}</div>
+            <div role="status">{label} {__("iso15118.content.provisioning_upload")}</div>
             <Progress class="mt-1" progress={install.progress / 100}/>
         </>;
     } else if (install?.state === InstallState.Rebooting) {
-        step = __("iso15118.content.provisioning_reboot");
+        message = __("iso15118.content.provisioning_reboot");
     } else if (evse && (evse.charger_state !== 0 || evse.iec61851_state !== 0)) {
-        return <strong role="status">{__("iso15118.content.provisioning_unplug")}</strong>;
+        return <span class="fw-bold" role="status">{label} {__("iso15118.content.provisioning_unplug")}</span>;
     } else if (install && install.state !== InstallState.Idle) {
         return <strong role="status">{__("firmware_update.script.update_fail")}</strong>;
     } else if (deadline) {
-        step = device?.key && device.certificate ? __("iso15118.content.provisioning_final_check") : __("iso15118.content.provisioning_check");
+        message = installed ? __("iso15118.content.provisioning_final_check") : __("iso15118.content.provisioning_check");
         remaining = Math.ceil((deadline - API.get("info/keep_alive").uptime) / 1000);
-    } else if (device?.key && device.certificate) {
-        step = __("iso15118.content.provisioning_finishing");
-    } else if (device?.key) {
-        step = __("iso15118.content.provisioning_request");
+    } else if (installed) {
+        message = enrollment ? __("iso15118.content.provisioning_reboot") : __("iso15118.content.provisioning_finishing");
+    } else if (enrollment) {
+        message = __("iso15118.content.provisioning_request");
     } else {
-        step = __("iso15118.content.provisioning_waiting");
+        message = __("iso15118.content.provisioning_waiting");
     }
     return <div class="d-flex align-items-center gap-2">
         <Spinner animation="border" size="sm" className="flex-shrink-0" aria-hidden="true"/>
-        <span role="status">{step}</span>
+        <span role="status">{label} {message}</span>
         {remaining > 0 && <strong role="timer" class="ms-auto font-monospace">{util.format_timespan(remaining).slice(-5)}</strong>}
     </div>;
 }

@@ -29,6 +29,7 @@ let x = {
             "provisioning_version": "Der Einrichtungsdienst unterstützt die installierte Firmware-Version derzeit nicht. Bitte später erneut versuchen.",
             "provisioning_version_ended": "Der Einrichtungsdienst unterstützt die installierte Firmware-Version derzeit nicht. Der vorübergehende Fernzugriff ist beendet. Bitte später erneut versuchen.",
             "provisioning_active": "Gerätezertifikat wird eingerichtet",
+            "provisioning_step": /*SFN*/(step: number, total: number) => `Schritt ${step}/${total}:`/*NF*/,
             "provisioning_hint": "Bitte während der Einrichtung kein Fahrzeug anschließen. Nach jedem Neustart verbindet sich die Seite automatisch wieder mit der Wallbox.",
             "provisioning_connecting": "Verbindung zu Tinkerforge wird hergestellt...",
             "provisioning_waiting": "Warten auf den Einrichtungsdienst...",

@@ -29,6 +29,7 @@ let x = {
             "provisioning_version": "The provisioning service does not currently support the installed firmware version. Please try again later.",
             "provisioning_version_ended": "The provisioning service does not currently support the installed firmware version. Temporary access has ended. Please try again later.",
             "provisioning_active": "Setting up the device certificate",
+            "provisioning_step": /*SFN*/(step: number, total: number) => `Step ${step}/${total}:`/*NF*/,
             "provisioning_hint": "Please do not connect a vehicle during setup. This page reconnects automatically after each restart.",
             "provisioning_connecting": "Connecting to Tinkerforge...",
             "provisioning_waiting": "Waiting for the provisioning service...",
