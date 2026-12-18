@@ -205,7 +205,6 @@ private:
 
     ConfigRoot charge_mode;
     ConfigRoot pm_charge_mode;
-    ConfigRoot pm_charge_mode_update;
     ConfigRoot supported_charge_modes;
     ConfigRoot authorize_charger;
 
