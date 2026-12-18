@@ -504,7 +504,6 @@ for spec in specs:
         specs_cpp.append(f'static const uint32_t {spec_name.under}_index[] = {{\n{"\n".join(value_index)}\n}};')
 
         specs_cpp.append(f'extern const MeterModbusTCP::TableSpec {spec_name.under}_table = {{\n'
-                         f'    MeterLocation::{spec['fixed_location']},\n'
                          f'    {spec_name.under}_specs,\n'
                          f'    ARRAY_SIZE({spec_name.under}_specs),\r')
 
@@ -516,6 +515,7 @@ for spec in specs:
                              '    0,\r')
 
         specs_cpp.append(f'    {spec_name.under}_index,\n'
+                         f'    MeterLocation::{spec['fixed_location']},\n'
                          f'    {f32_negative_max_as_nan},\n'
                           '};')
 

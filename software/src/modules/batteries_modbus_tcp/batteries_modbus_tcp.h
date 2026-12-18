@@ -90,28 +90,27 @@ private:
     ConfigRoot test_stop_config;
 
     struct Test {
-        Language language;
-        TFGenericTCPSharedClient *shared_client = nullptr;
         micros_t last_keep_alive = 0_us;
-        uint32_t slot;
-        String host;
-        uint16_t port;
-        uint32_t cookie;
-        uint8_t device_address;
-        uint16_t transaction_id_mask = UINT16_MAX;
         seconds_t repeat_interval;
         seconds_t kostal_plenticore_g3_watchdog_timeout = 0_s;
-        BatteryMode mode;
-        BatteryModbusTCPTableID table_id;
+        micros_t printfln_last_flush = 0_us;
+        TFGenericTCPSharedClient *shared_client = nullptr;
+        uint32_t slot;
+        String host;
+        uint32_t cookie;
         Config *discover_table_config = nullptr;
         BatteryModbusTCP::DiscoverContext *discover_ctx = nullptr;
         BatteryModbusTCP::TableSpec *table = nullptr;
         BatteryModbusTCP::WriterContext *writer_ctx = nullptr;
+        size_t printfln_buffer_used = 0;
+        uint16_t port;
+        uint16_t transaction_id_mask = UINT16_MAX;
+        Language language;
+        uint8_t device_address;
+        BatteryMode mode;
+        BatteryModbusTCPTableID table_id;
         TestState state;
         TestState state_after_destroy_discover;
-        char printfln_buffer[512] = "";
-        micros_t printfln_last_flush = 0_us;
-        size_t printfln_buffer_used = 0;
         bool reconnect = false;
         bool stop = false;
 
@@ -119,6 +118,8 @@ private:
             KostalPlenticorePlusG2Variant kostal_plenticore_plus_g2_variant;
             KostalPlenticoreG3Variant kostal_plenticore_g3_variant;
         };
+
+        char printfln_buffer[512] = "";
     };
 
     Test *test = nullptr;

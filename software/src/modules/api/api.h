@@ -172,14 +172,14 @@ public:
 
     static String getLittleFSConfigPath(const String &path, bool tmp = false);
 
+    uint8_t state_update_counter = 0;
+
     std::span<StateRegistration> states;
     std::span<CommandRegistration> commands;
     std::span<ResponseRegistration> responses;
 
     ConfigRoot features;
     ConfigRoot version;
-
-    uint8_t state_update_counter = 0;
 
     template<typename T>
     static bool complete_or_prefix_match(const char *in_uri, size_t in_uri_len, const T& api_reg) {

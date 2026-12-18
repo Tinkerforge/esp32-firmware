@@ -55,18 +55,14 @@ public:
     typedef std::function<bool(void)> DiscoverCompleteFunction;
 
     struct WriterContext {
-        Language language;
         uint64_t task_id = 0;
+        seconds_t repeat_interval;
+        seconds_t kostal_plenticore_g3_watchdog_timeout;
         BatteryModbusTCP *battery;
         uint32_t slot;
         millis_t *last_force_mode;
         TFModbusTCPSharedClient *shared_client;
-        uint8_t device_address;
-        uint16_t transaction_id_mask;
-        seconds_t repeat_interval;
-        BatteryMode mode;
         TableSpec *table;
-        seconds_t kostal_plenticore_g3_watchdog_timeout;
         size_t repeat_count = 0;
         size_t index = 0;
         size_t first_non_precondition_index = 0; // == index + 1 of the last register block with a read* function code, 0 == no precondition
@@ -74,6 +70,10 @@ public:
         const char *log_prefix;
         VLogFLnFunction vlogfln;
         WriterFailureFunction failure;
+        uint16_t transaction_id_mask;
+        Language language;
+        uint8_t device_address;
+        BatteryMode mode;
         bool transact_pending = false;
         bool destroy_requested = false;
         bool precondition_met = false;
@@ -91,16 +91,16 @@ public:
     static void destroy_writer(WriterContext *ctx);
 
     struct DiscoverContext {
-        Language language;
         uint64_t task_id = 0;
         BatteryModbusTCP *battery;
         uint32_t slot;
         TFModbusTCPSharedClient *shared_client;
-        uint8_t device_address;
-        uint16_t transaction_id_mask;
         VLogFLnFunction vlogfln;
         DiscoverCompleteFunction complete = nullptr;
         void *buffer = nullptr;
+        uint16_t transaction_id_mask;
+        Language language;
+        uint8_t device_address;
         bool transact_pending = false;
         bool destroy_requested = false;
         bool test;
@@ -135,25 +135,28 @@ private:
     void load_tables(const Config *table_config);
     void update_pending_mode();
 
+    seconds_t repeat_interval;
+    seconds_t kostal_plenticore_g3_watchdog_timeout = 0_s;
+
     uint32_t slot;
     Config *state;
     Config *errors;
     millis_t *last_force_mode;
 
-    BatteryModbusTCPTableID table_id;
     // FIXME: might be allocated. leaking if allocated, because as of right now battery instances don't get destroyed
     TableSpec *tables[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
-    uint8_t device_address;
-    uint16_t transaction_id_mask = UINT16_MAX;
-    seconds_t repeat_interval;
-    seconds_t kostal_plenticore_g3_watchdog_timeout = 0_s;
-    BatteryMode requested_mode = BatteryMode::None;
-    bool discover_pending = false;
-    bool testing = false;
-    BatteryMode pending_mode = BatteryMode::None;
     WriterContext *writer_ctx = nullptr;
     Config *discover_table_config = nullptr; // FIXME: leaking this, because as of right now battery instances don't get destroyed
     DiscoverContext *discover_ctx = nullptr;
+
+    uint16_t transaction_id_mask = UINT16_MAX;
+
+    BatteryModbusTCPTableID table_id;
+    uint8_t device_address;
+    BatteryMode requested_mode = BatteryMode::None;
+    BatteryMode pending_mode = BatteryMode::None;
+    bool discover_pending = false;
+    bool testing = false;
     union {
         KostalPlenticorePlusG2Variant kostal_plenticore_plus_g2_variant;
         KostalPlenticoreG3Variant kostal_plenticore_g3_variant;

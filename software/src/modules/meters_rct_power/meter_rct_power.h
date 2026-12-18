@@ -57,13 +57,11 @@ private:
     uint32_t slot;
     Config *state;
     Config *errors;
-    VirtualMeter virtual_meter    = VirtualMeter::None;
     const ValueSpec *value_specs  = nullptr;
     size_t value_specs_length     = 0;
     const MeterValueID *value_ids = nullptr;
     size_t value_ids_length       = 0;
     size_t value_index            = 0;
-    bool read_allowed             = false;
 
     float pv1_voltage;
     float pv1_power;
@@ -71,4 +69,7 @@ private:
     float pv2_voltage;
     float pv2_power;
     float pv2_energy;
+
+    VirtualMeter virtual_meter    = VirtualMeter::None;
+    bool read_allowed             = false;
 };

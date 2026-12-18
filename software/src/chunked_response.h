@@ -88,18 +88,17 @@ private:
 
     IBaseChunkedResponse *internal;
     uint32_t timeout_ms;
-    bool is_running = true;
     ChunkedResponseResult end_result;
-    bool has_ended = false;
-
-    bool have_function = false;
     std::function<ChunkedResponseResult(void)> function;
-
-    bool have_result = false;
     ChunkedResponseResult result;
 
     std::mutex mutex;
     std::condition_variable condition;
+
+    bool is_running = true;
+    bool has_ended = false;
+    bool have_function = false;
+    bool have_result = false;
 };
 
 class IChunkedResponse : public IBaseChunkedResponse

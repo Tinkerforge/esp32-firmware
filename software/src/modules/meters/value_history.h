@@ -72,14 +72,16 @@ public:
     float samples_per_second();
 
     int64_t sum_this_interval = 0;
-    int all_samples_this_interval = 0;
-    int valid_samples_this_interval = 0;
     micros_t begin_this_interval = 0_us;
     micros_t end_this_interval = 0_us;
-
-    int samples_last_interval = 0;
     micros_t begin_last_interval = 0_us;
     micros_t end_last_interval = 0_us;
+    micros_t live_last_update = 0_us;
+    micros_t history_last_update = 0_us;
+
+    int all_samples_this_interval = 0;
+    int valid_samples_this_interval = 0;
+    int samples_last_interval = 0;
 
     uint32_t sample_count = 0;
     float sample_sum = 0;
@@ -96,7 +98,6 @@ public:
                   malloc_32bit_addressed,
 #endif
                   free_any> live;
-    micros_t live_last_update = 0_us;
 
     TF_PackedRingbuffer<int32_t,
                   HISTORY_RING_BUF_SIZE,
@@ -107,7 +108,6 @@ public:
                   malloc_32bit_addressed,
 #endif
                   free_any> history;
-    micros_t history_last_update = 0_us;
 
     size_t chars_per_value = -1;
 };

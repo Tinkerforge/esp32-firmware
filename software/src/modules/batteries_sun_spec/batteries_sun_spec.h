@@ -84,32 +84,32 @@ private:
     ConfigRoot test_stop_config;
 
     struct Test {
-        Language language;
-        TFGenericTCPSharedClient *shared_client = nullptr;
         micros_t last_keep_alive = 0_us;
+        micros_t printfln_last_flush = 0_us;
+        TFGenericTCPSharedClient *shared_client = nullptr;
         uint32_t slot;
         String host;
-        uint16_t port;
-        uint8_t device_address;
         String manufacturer_name;
         String model_name;
         String serial_number;
+        uint32_t cookie;
+        SunSpecResolver *resolver = nullptr;
+        BatterySunSpec::WriterContext *writer_ctx = nullptr;
+        size_t printfln_buffer_used = 0;
+        uint16_t port;
         uint16_t model_instance;
+        uint16_t resolved_address;
+        Language language;
+        uint8_t device_address;
         int8_t force_charge_rate;
         int8_t force_discharge_rate;
         BatteryMode mode;
-        uint32_t cookie;
-        char trace_prefix[8 + 1]; // strlen("bXYr t1 ") == 8
-        SunSpecResolver *resolver = nullptr;
-        uint16_t resolved_address;
-        BatterySunSpec::WriterContext *writer_ctx = nullptr;
         TestState state;
         TestState state_after_destroy_resolver;
-        char printfln_buffer[512] = "";
-        micros_t printfln_last_flush = 0_us;
-        size_t printfln_buffer_used = 0;
         bool reconnect = false;
         bool stop = false;
+        char trace_prefix[8 + 1]; // strlen("bXYr t1 ") == 8
+        char printfln_buffer[512] = "";
     };
 
     Test *test = nullptr;

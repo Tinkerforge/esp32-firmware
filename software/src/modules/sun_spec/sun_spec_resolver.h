@@ -87,38 +87,40 @@ private:
         ReadModel,
     };
 
+    uint64_t read_task_id = 0;
+
     const char *print_prefix;
     SunSpecResolverVLogFLnCallback vprintfln_callback;
     const char *trace_prefix;
     SunSpecResolverVLogFLnCallback vtracefln_callback;
     SunSpecResolverTracePlainCallback trace_plain_callback;
     TFGenericTCPSharedClient *shared_client;
-    uint8_t device_address;
     const char *manufacturer_name;
     const char *model_name;
     const char *serial_number;
-    uint16_t model_id;
-    uint16_t model_instance;
     SunSpecResolverResultCallback result_callback;
     SunSpecResolverTimeoutCallback timeout_callback;
-    Language language;
 
     size_t error_counter = 0;
     size_t base_address_index = 0;
     State state = State::Idle;
     State state_next = State::ReadSunSpecID;
-    bool device_found = false;
-    uint16_t model_counter;
-    uint16_t buffer[67]; // buffer must be big enough for the common model
     ModbusDeserializer deserializer;
+    size_t last_read_result_burst_length = 0;
+    TFModbusTCPClientTransactionResult last_read_result = TFModbusTCPClientTransactionResult::Success;
+
+    uint16_t model_id;
+    uint16_t model_instance;
+    uint16_t model_counter;
     uint16_t start_address;
     uint16_t data_count;
-    SunSpecResolverCommonModel common_model;
+    uint16_t buffer[67]; // buffer must be big enough for the common model
 
-    uint64_t read_task_id = 0;
+    uint8_t device_address;
+    Language language;
+    bool device_found = false;
     bool read_pending = false;
     bool destroy_requested = false;
     bool log_read_errors = false;
-    TFModbusTCPClientTransactionResult last_read_result = TFModbusTCPClientTransactionResult::Success;
-    size_t last_read_result_burst_length = 0;
+    SunSpecResolverCommonModel common_model;
 };

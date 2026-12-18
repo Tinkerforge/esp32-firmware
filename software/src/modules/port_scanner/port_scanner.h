@@ -60,22 +60,22 @@ private:
     ConfigRoot scan_abort_config;
 
     struct Scan {
-        Language language;
         micros_t last_keep_alive = 0_us;
+        micros_t connect_deadline;
+        micros_t printfln_last_flush = 0_us;
         ip4_addr_t ip4_first;
         ip4_addr_t ip4_last;
-        uint16_t port;
         uint32_t cookie;
+        ip4_addr_t ip4;
+        int socket_fd = -1;
+        size_t printfln_buffer_used = 0;
+        uint16_t port;
+        Language language;
         ScanState state = ScanState::Connect;
         bool abort = false;
         bool connected = false;
-        ip4_addr_t ip4;
         char ip4_str[INET_ADDRSTRLEN];
-        int socket_fd = -1;
-        micros_t connect_deadline;
         char printfln_buffer[512] = "";
-        micros_t printfln_last_flush = 0_us;
-        size_t printfln_buffer_used = 0;
     };
 
     Scan *scan = nullptr;

@@ -59,8 +59,8 @@ private:
         StateUpdateRegistration *registrations[];
     };
 
-    int64_t lastEventID = -1;
     StateLUTBlock *state_lut = nullptr;
+    int64_t lastEventID = -1;
     RegistrationBlock *registration_block_chain = nullptr;
     std::atomic<bool> state_update_in_progress;
 };

@@ -151,13 +151,13 @@ private:
 #endif
 
     String update_url;
-    AsyncHTTPSClient https_client;
     int cert_id = -1;
-    char index_buf[64 + 1];
+    AsyncHTTPSClient https_client;
     size_t index_buf_used;
+    size_t application_len;
+    size_t padded_application_len;
+    char index_buf[64 + 1];
     bool check_for_update_in_progress = false;
     bool install_firmware_in_progress = false;
     bool mark_update_partition_invalid = true;
-    size_t application_len;
-    size_t padded_application_len;
 };

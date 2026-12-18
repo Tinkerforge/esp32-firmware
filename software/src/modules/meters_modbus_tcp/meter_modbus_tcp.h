@@ -57,12 +57,12 @@ public:
     };
 
     struct TableSpec {
-        MeterLocation fixed_location;
         const ValueSpec *specs;
         size_t specs_length;
         const MeterValueID *ids;
         size_t ids_length;
         const uint32_t *index;
+        MeterLocation fixed_location;
         bool f32_negative_max_as_nan;
     };
 
@@ -93,15 +93,15 @@ private:
     Config *state;
     Config *errors;
 
-    MeterModbusTCPTableID table_id;
-#include "generated/meter_modbus_tcp_virtual_meter_union.inc"
     const TableSpec *table = nullptr;
     const TableSpec *primary_table = nullptr;
-    bool read_allowed = false;
     size_t read_index = 0;
     size_t max_register_count = METER_MODBUS_TCP_REGISTER_BUFFER_SIZE;
-    bool reset_table_on_connect = false;
     uint16_t register_buffer[METER_MODBUS_TCP_REGISTER_BUFFER_SIZE];
+    MeterModbusTCPTableID table_id;
+#include "generated/meter_modbus_tcp_virtual_meter_union.inc"
+    bool read_allowed = false;
+    bool reset_table_on_connect = false;
 
     union {
         // Sungrow hybrid inverter

@@ -102,24 +102,24 @@ public:
     };
 
     struct WriterContext {
-        Language language;
         uint64_t task_id = 0;
         BatterySunSpec *battery;
         uint32_t slot;
         TFModbusTCPSharedClient *shared_client;
-        uint8_t device_address;
-        uint16_t start_address;
-        int8_t force_charge_rate;
-        int8_t force_discharge_rate;
-        BatteryMode mode;
         size_t repeat_count = 0;
         WriterState state = WriterState::Idle;
         WriterState state_next = WriterState::ReadInOutWRteSF;
-        uint16_t buffer[2];
         float in_out_w_rte_scale_factor;
         const char *log_prefix;
         VLogFLnFunction vlogfln;
         WriterFailureFunction failure;
+        uint16_t start_address;
+        uint16_t buffer[2];
+        Language language;
+        uint8_t device_address;
+        int8_t force_charge_rate;
+        int8_t force_discharge_rate;
+        BatteryMode mode;
         bool transact_pending = false;
         bool destroy_requested = false;
         bool test;
@@ -151,27 +151,30 @@ private:
     void update_pending_mode();
     void resolve_result(SunSpecResolverCommonModel *common_model, uint16_t start_address, uint16_t block_length);
 
+    uint64_t resolve_start_delayed_task_id = 0;
+    micros_t last_connect = 0_us;
+
     uint32_t slot;
     Config *state;
     Config *errors;
 
-    uint8_t device_address;
     String manufacturer_name;
     String model_name;
     String serial_number;
-    uint16_t model_instance;
-    int8_t force_charge_rate;
-    int8_t force_discharge_rate;
-    char trace_prefix[8 + 1]; // strlen("bXYr t0 ") == 8
-    BatteryMode requested_mode = BatteryMode::None;
-    bool resolve_pending = false;
-    uint64_t resolve_start_delayed_task_id = 0;
-    uint16_t resolved_address;
-    bool testing = false;
-    BatteryMode pending_mode = BatteryMode::None;
     WriterContext *writer_ctx = nullptr;
     SunSpecResolver *resolver = nullptr;
-    micros_t last_connect = 0_us;
+
+    uint16_t model_instance;
+    uint16_t resolved_address;
+
+    uint8_t device_address;
+    int8_t force_charge_rate;
+    int8_t force_discharge_rate;
+    BatteryMode requested_mode = BatteryMode::None;
+    BatteryMode pending_mode = BatteryMode::None;
+    bool resolve_pending = false;
+    bool testing = false;
+    char trace_prefix[8 + 1]; // strlen("bXYr t0 ") == 8
 };
 
 #include "options_end.h"

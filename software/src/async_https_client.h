@@ -122,17 +122,17 @@ private:
     void parse_cookie(const char *cookie);
     static esp_err_t event_handler(esp_http_client_event_t *event);
 
+    micros_t last_async_alive = 0_us;
+    uint64_t task_id = 0;
     std::unique_ptr<unsigned char[]> cert = nullptr;
     std::function<void(AsyncHTTPSClientEvent *event)> callback;
     std::vector<std::pair<String, String>> headers;
     String cookies = "";
     String owned_body;
+    esp_http_client_handle_t http_client = nullptr;
+    size_t received_len = 0;
+    AsyncHTTPSClientState request_state = AsyncHTTPSClientState::FetchHeaders;
     bool in_progress = false;
     bool abort_requested = false;
-    esp_http_client_handle_t http_client = nullptr;
-    micros_t last_async_alive = 0_us;
-    size_t received_len = 0;
     bool use_cookies;
-    uint64_t task_id = 0;
-    AsyncHTTPSClientState request_state = AsyncHTTPSClientState::FetchHeaders;
 };

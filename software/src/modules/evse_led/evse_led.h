@@ -59,7 +59,7 @@ private:
     ConfigRoot config;
     ConfigRoot led;
 
-    Blink current_state = Blink::None;
     micros_t current_duration_end = 0_us;
+    Blink current_state = Blink::None;
     bool current_state_via_api = false;
 };

@@ -52,19 +52,19 @@ protected:
     size_t event_log_prefix_override_len;
     const char *event_log_message_prefix;
     String host;
-    uint16_t port = 0;
     TFGenericTCPSharedClient *shared_client = nullptr;
+    uint16_t port = 0;
 
 private:
     void connect_helper();
     void connect(millis_t delay);
     void disconnect(bool force);
 
-    TFGenericTCPClientPool *pool;
     bool keep_connected = false;
-    millis_t connect_backoff = 1_s;
-    TFGenericTCPClientConnectResult last_connect_result = TFGenericTCPClientConnectResult::Connected;
-    int last_connect_error_number = 0;
     bool resolve_error_printed = false;
+    millis_t connect_backoff = 1_s;
     uint64_t connect_task_id = 0;
+    TFGenericTCPClientPool *pool;
+    int last_connect_error_number = 0;
+    TFGenericTCPClientConnectResult last_connect_result = TFGenericTCPClientConnectResult::Connected;
 };
