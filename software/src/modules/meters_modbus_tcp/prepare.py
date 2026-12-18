@@ -286,6 +286,7 @@ for spec in specs:
         value_ids_raw = []
         value_ids = []
         value_index = []
+        value_index_is_identity = True
         f32_negative_max_as_nan = 'true' if spec.get('f32_negative_max_as_nan', False) else 'false'
         current_index = 0
         pv_voltage_values = []
@@ -454,10 +455,13 @@ for spec in specs:
 
             if value['value_id'] == 'VALUE_ID_META':
                 value_index.append('    VALUE_INDEX_META,')
+                value_index_is_identity = False
             elif value['value_id'] == 'VALUE_ID_DEBUG':
                 value_index.append('    VALUE_INDEX_DEBUG,')
+                value_index_is_identity = False
             elif value['value_id'] == 'VALUE_ID_GAP_FILLER':
                 value_index.append('    VALUE_INDEX_GAP_FILLER,')
+                value_index_is_identity = False
             else:
                 if value['value_id'] in value_ids_raw:
                     print(f'Error: Value {spec_name.space} / {value["name"]} has duplicate ID {value["value_id"]}')
@@ -501,7 +505,8 @@ for spec in specs:
         if len(value_ids) > 0:
             specs_cpp.append(f'static const MeterValueID {spec_name.under}_ids[] = {{\n{"\n".join(value_ids)}\n}};')
 
-        specs_cpp.append(f'static const uint32_t {spec_name.under}_index[] = {{\n{"\n".join(value_index)}\n}};')
+        if not value_index_is_identity:
+            specs_cpp.append(f'static const uint32_t {spec_name.under}_index[] = {{\n{"\n".join(value_index)}\n}};')
 
         specs_cpp.append(f'extern const MeterModbusTCP::TableSpec {spec_name.under}_table = {{\n'
                          f'    {spec_name.under}_specs,\n'
@@ -511,11 +516,15 @@ for spec in specs:
             specs_cpp.append(f'    {spec_name.under}_ids,\n'
                              f'    ARRAY_SIZE({spec_name.under}_ids),\r')
         else:
-            specs_cpp.append('    nullptr,\n'
+            specs_cpp.append('    nullptr, // no IDs\n'
                              '    0,\r')
 
-        specs_cpp.append(f'    {spec_name.under}_index,\n'
-                         f'    MeterLocation::{spec['fixed_location']},\n'
+        if value_index_is_identity:
+            specs_cpp.append('    nullptr, // identity mapping\r')
+        else:
+            specs_cpp.append(f'    {spec_name.under}_index,\r')
+
+        specs_cpp.append(f'    MeterLocation::{spec['fixed_location']},\n'
                          f'    {f32_negative_max_as_nan},\n'
                           '};')
 

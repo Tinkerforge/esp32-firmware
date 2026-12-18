@@ -122,7 +122,6 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
             TableSpec *custom_table = new TableSpec;
             ValueSpec *custom_specs = new ValueSpec[registers_count];
             MeterValueID *custom_ids = new MeterValueID[registers_count];
-            uint32_t *custom_index = new uint32_t[registers_count];
 
             for (size_t i = 0; i < registers_count; ++i) {
                 const Config *register_ = static_cast<const Config *>(registers->get(i));
@@ -135,8 +134,6 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
                 custom_specs[i].scale_factor = register_->get("scale")->asFloat();
 
                 custom_ids[i] = register_->get("id")->asEnum<MeterValueID>();
-
-                custom_index[i] = i;
             }
 
             custom_table->fixed_location = MeterLocation::Unknown;
@@ -144,7 +141,7 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
             custom_table->specs_length = registers_count;
             custom_table->ids = custom_ids;
             custom_table->ids_length = registers_count;
-            custom_table->index = custom_index;
+            custom_table->index = nullptr; // identity mapping
             custom_table->f32_negative_max_as_nan = false;
 
             table = custom_table;
@@ -378,12 +375,13 @@ bool MeterModbusTCP::parse()
     size_t register_count = MODBUS_VALUE_TYPE_TO_REGISTER_COUNT(spec->value_type);
     const char *endian = "?";
     size_t register_buffer_index = 0;
+    uint32_t value_index = table->index != nullptr ? table->index[read_index] : static_cast<uint32_t>(read_index);
 
     if (spec->start_address < START_ADDRESS_VIRTUAL_BASE) {
         register_buffer_index = spec->start_address - generic_read_request.start_address;
     }
 
-    if (table->index[read_index] == VALUE_INDEX_GAP_FILLER) {
+    if (value_index == VALUE_INDEX_GAP_FILLER) {
         trace("m%lu i%zu a%zu o%zu gf",
               slot,
               read_index,
@@ -2229,8 +2227,8 @@ bool MeterModbusTCP::parse()
               static_cast<double>(value));
     }
 
-    if (table->index[read_index] < VALUE_INDEX_CUT_OFF) {
-        meters.update_value(slot, table->index[read_index], value);
+    if (value_index < VALUE_INDEX_CUT_OFF) {
+        meters.update_value(slot, value_index, value);
     }
 
     return true;
