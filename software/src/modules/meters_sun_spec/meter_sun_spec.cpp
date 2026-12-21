@@ -99,7 +99,6 @@ MeterClassID MeterSunSpec::get_class() const
 
 void MeterSunSpec::setup(Config *ephemeral_config)
 {
-    snprintf(print_prefix, sizeof(print_prefix), "Meter %lu: ", slot);
     snprintf(trace_prefix, sizeof(trace_prefix), "m%lur ", slot);
 
     host              = ephemeral_config->get("host")->asString();
@@ -341,7 +340,7 @@ void MeterSunSpec::resolve_start()
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsuggest-attribute=format"
 #endif
-    resolver = SunSpecResolver::create(print_prefix,
+    resolver = SunSpecResolver::create(event_log_message_prefix,
                                        [this](const char *fmt, va_list args) { logger.vprintfln(fmt, args); },
                                        trace_prefix,
                                        [](const char *fmt, va_list args) { meters_sun_spec.trace_timestamp(); logger.vtracefln_plain(meters_sun_spec.trace_buffer_index, fmt, args); },
