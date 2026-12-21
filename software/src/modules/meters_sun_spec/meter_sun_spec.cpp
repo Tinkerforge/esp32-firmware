@@ -31,11 +31,15 @@
 #define RESOLVE_TIMEOUT 1_min
 #define UPDATE_TIMEOUT 1_min
 
+#if defined(BOARD_HAS_PSRAM)
 #define trace(fmt, ...) \
     do { \
         meters_sun_spec.trace_timestamp(); \
         logger.tracefln_plain(meters_sun_spec.trace_buffer_index, fmt __VA_OPT__(,) __VA_ARGS__); \
     } while (0)
+#else
+#define trace(fmt, ...) do {} while (0)
+#endif
 
 static MeterLocation get_model_fixed_location(uint16_t model_id)
 {
@@ -253,12 +257,14 @@ void MeterSunSpec::read_done()
           generic_read_request.start_address,
           generic_read_request.register_count);
 
+#if defined(BOARD_HAS_PSRAM)
     char data_buf[125 * 4 + 1]; // 4 nibble per register for 125 registers plus \n
     size_t data_buf_used = hexdump(generic_read_request.data, generic_read_request.register_count, data_buf, ARRAY_SIZE(data_buf), HexdumpCase::Lower);
     data_buf[data_buf_used] = '\n';
     ++data_buf_used;
 
     logger.trace_plain(meters_sun_spec.trace_buffer_index, data_buf, data_buf_used);
+#endif
 
     if (!values_declared) {
         size_t registers_to_read = generic_read_request.register_count;
