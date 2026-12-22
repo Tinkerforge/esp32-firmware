@@ -1343,7 +1343,7 @@ export function pre_init() {
                                 <InputNumber
                                     required
                                     min={0}
-                                    max={33535}
+                                    max={33534}
                                     unit="W"
                                     value={config[1].table[1].force_discharge_power}
                                     onValue={(v) => {
@@ -1420,7 +1420,7 @@ export function pre_init() {
                                 <InputNumber
                                     required
                                     min={0}
-                                    max={4294967295}
+                                    max={4294967294}
                                     unit="W"
                                     value={config[1].table[1].max_normal_charge_power}
                                     onValue={(v) => {
@@ -1431,7 +1431,7 @@ export function pre_init() {
                                 <InputNumber
                                     required
                                     min={0}
-                                    max={4294967295}
+                                    max={4294967294}
                                     unit="W"
                                     value={config[1].table[1].max_normal_discharge_power}
                                     onValue={(v) => {
@@ -1442,7 +1442,7 @@ export function pre_init() {
                                 <InputNumber
                                     required
                                     min={0}
-                                    max={4294967295}
+                                    max={4294967294}
                                     unit="W"
                                     value={config[1].table[1].force_charge_power}
                                     onValue={(v) => {
@@ -1453,7 +1453,7 @@ export function pre_init() {
                                 <InputNumber
                                     required
                                     min={0}
-                                    max={4294967295}
+                                    max={4294967294}
                                     unit="W"
                                     value={config[1].table[1].force_discharge_power}
                                     onValue={(v) => {
@@ -1499,7 +1499,7 @@ export function pre_init() {
                                     required
                                     digits={2}
                                     min={0}
-                                    max={65535}
+                                    max={30000}
                                     unit="kW"
                                     value={config[1].table[1].force_charge_power}
                                     onValue={(v) => {
@@ -1511,7 +1511,7 @@ export function pre_init() {
                                     required
                                     digits={2}
                                     min={0}
-                                    max={65535}
+                                    max={30000}
                                     unit="kW"
                                     value={config[1].table[1].force_discharge_power}
                                     onValue={(v) => {

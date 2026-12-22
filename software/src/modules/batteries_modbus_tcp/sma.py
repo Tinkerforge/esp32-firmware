@@ -15,21 +15,29 @@ table_prototypes = [
         {
             'name': 'max_normal_charge_power',
             'type': 'Uint32',
+            'min': 0,
+            'max': 4294967294,  # 4294967295 is NaN
             'default': 5000,  # W
         },
         {
             'name': 'max_normal_discharge_power',
             'type': 'Uint32',
+            'min': 0,
+            'max': 4294967294,  # 4294967295 is NaN
             'default': 5000,  # W
         },
         {
             'name': 'force_charge_power',
             'type': 'Uint32',
+            'min': 0,
+            'max': 4294967294,  # 4294967295 is NaN
             'default': 2000,  # W
         },
         {
             'name': 'force_discharge_power',
             'type': 'Uint32',
+            'min': 0,
+            'max': 4294967294,  # 4294967295 is NaN
             'default': 2000,  # W
         },
     ]),

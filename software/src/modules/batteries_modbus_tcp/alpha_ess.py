@@ -19,7 +19,7 @@ table_prototypes = [
             'name': 'force_discharge_power',
             'type': 'Uint16',
             'min': 0,
-            'max': 33535,
+            'max': 33534,  # 32000 + 33535 = 65535 means "not set" in dispatch mode 32, avoid it in mode 2 as well
             'default': 2000,  # W
         },
     ]),

@@ -26,11 +26,15 @@ table_prototypes = [
         {
             'name': 'force_charge_power',
             'type': 'Uint16',
+            'min': 0,
+            'max': 30000,
             'default': 200,  # 0.01 kW
         },
         {
             'name': 'force_discharge_power',
             'type': 'Uint16',
+            'min': 0,
+            'max': 30000,
             'default': 200,  # 0.01 kW
         },
     ]),
