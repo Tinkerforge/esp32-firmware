@@ -45,11 +45,11 @@ public:
     void register_events() override;
 
     // for MeterGenerator
-    [[gnu::const]] MeterClassID get_class() const override;
+    MeterClassID get_class() const override;
     IMeter *new_meter(uint32_t slot, Config *state, Config *errors) override;
-    [[gnu::const]] const Config *get_config_prototype() override;
-    [[gnu::const]] const Config *get_state_prototype()  override;
-    [[gnu::const]] const Config *get_errors_prototype() override;
+    const Config *get_config_prototype() override;
+    const Config *get_state_prototype()  override;
+    const Config *get_errors_prototype() override;
 
     void apply_config(const Config *config);
 

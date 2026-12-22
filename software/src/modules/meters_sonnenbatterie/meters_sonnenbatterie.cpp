@@ -37,6 +37,15 @@ static constexpr size_t API_RESPONSE_BUFFER_SIZE = 1024; // Usually about 672 ne
 void MetersSonnenbatterie::pre_setup()
 {
     trace_buffer_index = logger.alloc_trace_buffer("meters_sonnenbatterie");
+
+    config_prototype = Config::Object({
+        {"display_name",  Config::Str("", 0, 32)},
+        {"location",      Config::Enum(MeterLocation::Unknown)},
+        {"excluded",      Config::Bool(false)},
+        {"host",          Config::Str("", 0, 64)},
+        {"port",          Config::Uint16(80)},
+        {"virtual_meter", Config::Uint8(0)},
+    });
 }
 
 void MetersSonnenbatterie::register_events()
@@ -128,17 +137,6 @@ IMeter *MetersSonnenbatterie::new_meter(uint32_t slot, Config *state, Config * /
 
 const Config *MetersSonnenbatterie::get_config_prototype()
 {
-    if (config_prototype.is_null()) {
-        config_prototype = Config::Object({
-            {"display_name",  Config::Str("", 0, 32)},
-            {"location",      Config::Enum(MeterLocation::Unknown)},
-            {"excluded",      Config::Bool(false)},
-            {"host",          Config::Str("", 0, 64)},
-            {"port",          Config::Uint16(80)},
-            {"virtual_meter", Config::Uint8(0)},
-        });
-    }
-
     return &config_prototype;
 }
 
