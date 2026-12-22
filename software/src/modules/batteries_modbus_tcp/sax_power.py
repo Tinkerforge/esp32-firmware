@@ -39,12 +39,16 @@ table_prototypes = [
         'device_address',
         {
             'name': 'max_normal_charge_power',
-            'type': 'Uint16',  # FIXME: add range limit to [0..4600]
+            'type': 'Uint16',
+            'min': 0,
+            'max': 4600,
             'default': 4600,
         },
         {
             'name': 'max_normal_discharge_power',
-            'type': 'Uint16',  # FIXME: add range limit to [0..4600]
+            'type': 'Uint16',
+            'min': 0,
+            'max': 4600,
             'default': 3500,  # W, default to 3500, as this is the upper limit in certain countries
         },
     ]),

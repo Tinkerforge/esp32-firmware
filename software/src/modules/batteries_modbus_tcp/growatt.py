@@ -10,12 +10,16 @@ table_prototypes = [
         'device_address',
         {
             'name': 'force_charge_rate',
-            'type': 'Uint8',  # FIXME: add range limit to [1..100]
+            'type': 'Uint8',
+            'min': 1,
+            'max': 100,
             'default': 100,  # %
         },
         {
             'name': 'force_discharge_rate',
-            'type': 'Uint8',  # FIXME: add range limit to [1..100]
+            'type': 'Uint8',
+            'min': 1,
+            'max': 100,
             'default': 100,  # %
         },
     ]),

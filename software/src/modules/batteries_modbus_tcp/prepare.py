@@ -48,6 +48,14 @@ all_table_prototypes = {}
 all_modes = {}
 translation_tables = {}
 variants = {}
+type_ranges = {
+    'Uint8': (0, 255),
+    'Uint16': (0, 65535),
+    'Uint32': (0, 4294967295),
+    'Int8': (-128, 127),
+    'Int16': (-32768, 32767),
+    'Int32': (-2147483648, 2147483647),
+}
 
 for module in modules:
     for display_name in module.display_names:
@@ -73,6 +81,23 @@ for module in modules:
             if 'default_frontend' not in member:
                 member['default_frontend'] = member['default']
 
+            type_min, type_max = type_ranges[member['type']]
+
+            if 'min' not in member:
+                member['min'] = type_min
+
+            if 'max' not in member:
+                member['max'] = type_max
+
+            if not type_min <= member['min'] <= member['max'] <= type_max:
+                print(f'Error: Table prototype {table_id.space} member {member["name"]} has invalid range [{member["min"]}..{member["max"]}] for type {member["type"]}')
+                sys.exit(1)
+
+            for default in [member['default_backend'], member['default_frontend']]:
+                if default != 'null' and not member['min'] <= default <= member['max']:
+                    print(f'Error: Table prototype {table_id.space} member {member["name"]} has default {default} outside of range [{member["min"]}..{member["max"]}]')
+                    sys.exit(1)
+
         if table_prototype[1] == None:
             table_prototypes.append(f'\n    table_prototypes->push_back({{BatteryModbusTCPTableID::{table_id.camel}, *Config::Null()}});')
 
@@ -94,7 +119,10 @@ for module in modules:
                     member_prototype = f'Config::Uint8(DefaultDeviceAddress::{table_id.camel})'
                     standard_table_members.setdefault(table_id.space, []).append(member_name)
                 elif isinstance(member, dict):
-                    member_prototype = f"Config::{member['type']}({member['default_backend']})"
+                    if (member['min'], member['max']) == type_ranges[member['type']]:
+                        member_prototype = f"Config::{member['type']}({member['default_backend']})"
+                    else:
+                        member_prototype = f"Config::{member['type'].rstrip('0123456789')}({member['default_backend']}, {member['min']}, {member['max']})"
                 else:
                     print(f'Error: Table prototype {table_id.space} has unknown member {member_name}')
                     sys.exit(1)
@@ -275,7 +303,14 @@ for spec in specs:
             for name_type in all_table_prototypes[spec['group']]:
                 for value in register_block['values']:
                     if isinstance(value, str) and name_type[0] in value:
-                        specs_cpp.append(f'        {name_type[1].lower()}_t {name_type[0]} = config->get("{name_type[0]}")->as{name_type[1].replace('32', '')}();\r')
+                        # Members with a range limit are not stored as their sized type. Only asUint/asInt can read both
+                        member_ctype = f'{name_type[1].lower()}_t'
+                        member_value = f'config->get("{name_type[0]}")->as{name_type[1].rstrip("0123456789")}()'
+
+                        if not name_type[1].endswith('32'):
+                            member_value = f'static_cast<{member_ctype}>({member_value})'
+
+                        specs_cpp.append(f'        {member_ctype} {name_type[0]} = {member_value};\r')
                         break
 
             if function_code in ['ReadCoils', 'ReadDiscreteInputs', 'WriteSingleCoil', 'WriteMultipleCoils', 'IfDifferentWriteSingleCoil', 'IfDifferentWriteMultipleCoils']:

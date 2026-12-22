@@ -21,12 +21,16 @@ table_prototypes = [
         },
         {
             'name': 'grid_draw_setpoint_force_charge',  # positive = draw
-            'type': 'Int32',  # FIXME: add range limit to [0..2147483647]
+            'type': 'Int32',
+            'min': 0,
+            'max': 2147483647,
             'default': 2000,  # W
         },
         {
             'name': 'grid_draw_setpoint_force_discharge',  # negative = feed
-            'type': 'Int32',  # FIXME: add range limit to [-2147483648..0]
+            'type': 'Int32',
+            'min': -2147483648,
+            'max': 0,
             'default': -2000,  # W
         },
     ]),

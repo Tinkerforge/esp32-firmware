@@ -242,7 +242,7 @@ void BatteriesModbusTCP::register_urls()
             test->discover_table_config = new Config(*table_config);
         }
         else if (table_id == BatteryModbusTCPTableID::KostalPlenticoreG3) {
-            test->kostal_plenticore_g3_watchdog_timeout = seconds_t{table_config->get("watchdog_timeout")->asUint16()} + 5_s; // +5s to compensate for clock drift
+            test->kostal_plenticore_g3_watchdog_timeout = seconds_t{table_config->get("watchdog_timeout")->asUint()} + 5_s; // +5s to compensate for clock drift
             test->discover_table_config = new Config(*table_config);
         }
         else {

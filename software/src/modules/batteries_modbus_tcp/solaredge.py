@@ -14,12 +14,16 @@ table_prototypes = [
         'device_address',
         {
             'name': 'force_charge_power',
-            'type': 'Int32',  # FIXME: add range limit to [0..2147483647]
+            'type': 'Int32',
+            'min': 0,
+            'max': 2147483647,
             'default': 2000,  # W
         },
         {
             'name': 'force_discharge_power',
-            'type': 'Int32',  # FIXME: add range limit to [0..2147483647]
+            'type': 'Int32',
+            'min': 0,
+            'max': 2147483647,
             'default': 2000,  # W
         },
     ]),
