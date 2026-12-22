@@ -105,7 +105,7 @@ private:
         MinMaxFilter& operator=(MinMaxFilter &&other) = delete;
         ~MinMaxFilter();
 
-        void init(size_t values_count, PowerManager::FilterType filter_type);
+        bool init(size_t values_count, PowerManager::FilterType filter_type);
         void deinit();
         void update(int32_t new_value);
 
@@ -136,7 +136,7 @@ private:
         MavgFilter& operator=(MavgFilter &&other) = delete;
         ~MavgFilter();
 
-        void init(size_t values_count);
+        bool init(size_t values_count);
         void deinit();
         int32_t update(int32_t filter_input);
 

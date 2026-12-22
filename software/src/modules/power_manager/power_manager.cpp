@@ -72,14 +72,22 @@ void PowerManager::pre_setup()
         {"battery_target_soc",       Config::Uint8(0)},
         {"battery_inverted",         Config::Bool(false)},
         {"battery_deadzone",         Config::Uint16( 100)}, // in watt
-        {"target_power_from_grid",   Config::Int32(    0)}, // in watt
+        {"target_power_from_grid",   Config::Int32(    0)}, // in watt, maximum is 1 MW to prevent 32 bit overflows, checked in validator
         {"guaranteed_power",         Config::Uint16(1380)}, // in watt
         {"cloud_filter_mode",        Config::Uint8(CLOUD_FILTER_MEDIUM, CLOUD_FILTER_STRONG)},
-    }), [](const Config &cfg, ConfigSource source) -> String {
+    }), [](Config &cfg, ConfigSource /*source*/) -> String {
         const bool excess_charging_enable = cfg.get("excess_charging_enable")->asBool();
 
-        if (cfg.get("phase_switching_mode")->asUint8() == PHASE_SWITCHING_EXTERNAL_CONTROL && excess_charging_enable) {
-            return "Can't enable excess charging when external control is enabled for phase switching.";
+        Config *config_psm = static_cast<Config *>(cfg.get("phase_switching_mode"));
+        const uint8_t psm = config_psm->asUint8();
+
+        if (psm == PHASE_SWITCHING_AUTOMATIC || psm == PHASE_SWITCHING_EXTERNAL_CONTROL) {
+            if (psm == PHASE_SWITCHING_EXTERNAL_CONTROL && excess_charging_enable) {
+                return "Can't enable excess charging when external control is enabled for phase switching.";
+            }
+        } else {
+            logger.printfln("Phase switching mode %hhu is no longer supported. Using automatic instead.", psm);
+            config_psm->updateUint(PHASE_SWITCHING_AUTOMATIC);
         }
 
         if (excess_charging_enable) {
@@ -89,6 +97,11 @@ void PowerManager::pre_setup()
             if (slot_grid == slot_battery) {
                 return "Grid and battery storage cannot use the same power meter";
             }
+        }
+
+        const int32_t target_power_from_grid = cfg.get("target_power_from_grid")->asInt32();
+        if (target_power_from_grid < -1048576 || 1048576 < target_power_from_grid) {
+            return "Target power from grid must be within ±1 MW";
         }
 
         return {};
@@ -278,6 +291,13 @@ void PowerManager::setup()
     automation.set_enabled(AutomationTriggerID::PMGridPowerDraw, true);
 #endif
 
+    // Disable static CM when power manager is enabled
+    charge_manager.enable_static_cm(false);
+
+    // If the PM is enabled, make sure to override the CM's default current.
+    // Do it before allocating runtime_data so that dynamic load management can't be sidestepped.
+    zero_limits();
+
     runtime_data = new(std::nothrow) runtime_data_t{};
 
     if (runtime_data == nullptr) {
@@ -287,12 +307,6 @@ void PowerManager::setup()
 
     runtime_data->cm_limits             = charge_manager.get_limits();
     runtime_data->cm_allocated_currents = charge_manager.get_allocated_currents();
-
-    // Disable static CM when power manager is enabled
-    charge_manager.enable_static_cm(false);
-
-    // If the PM is enabled, make sure to override the CM's default current.
-    zero_limits();
 
     // Cache config for energy update
     runtime_data->meter_slot_power            = config.get("meter_slot_grid_power" )->asUint8();
@@ -333,32 +347,41 @@ void PowerManager::setup()
 
     // Set up meter power filters if excess charging is enabled
     if (excess_charging_enabled) {
-        runtime_data->current_pv_minmax_ma.init(values_count, FilterType::MinMax);
-        runtime_data->current_pv_long_min_ma.init(values_count_long_min, FilterType::MinOnly);
+        if (!runtime_data->current_pv_minmax_ma.init(values_count, FilterType::MinMax) || !runtime_data->current_pv_long_min_ma.init(values_count_long_min, FilterType::MinOnly)) {
+            logger.printfln("Initialization of excess charging filters failed");
+            excess_charging_enabled = false;
+        }
     }
 
     // Calculate constants and set up meter current filters if dynamic load management is enabled
     if (dynamic_load_enabled) {
-        const int32_t current_limit_ma            = static_cast<int32_t>(dynamic_load_config.get("current_limit"           )->asUint32());
+              int32_t current_limit_ma            = static_cast<int32_t>(dynamic_load_config.get("current_limit"           )->asUint32());
         const int32_t largest_consumer_current_ma = static_cast<int32_t>(dynamic_load_config.get("largest_consumer_current")->asUint32());
         const int32_t safety_margin_pct           = static_cast<int32_t>(dynamic_load_config.get("safety_margin_pct"       )->asUint8());
+
+        constexpr size_t min_filter_length = 4 * 60 * 1000 / PM_TASK_DELAY_MS; // 4min
+        constexpr size_t preproc_filter_length = 10 * 1000 / PM_TASK_DELAY_MS; // 10s
+
+        for (size_t i = 0; i < ARRAY_SIZE(runtime_data->currents_phase_min_ma); i++) {
+            bool success;
+            success  = runtime_data->currents_phase_min_ma[i].init(min_filter_length, FilterType::MinOnly);
+            success &= runtime_data->currents_phase_long_min_ma[i].init(values_count_long_min, FilterType::MinOnly);
+
+            success &= runtime_data->currents_phase_preproc_max_ma[i].init(preproc_filter_length, FilterType::MaxOnly);
+            success &= runtime_data->currents_phase_preproc_mavg_ma[i].init(preproc_filter_length);
+
+            if (!success) {
+                logger.printfln("Initialization of dynamic load filters failed");
+                current_limit_ma = 0;
+                break;
+            }
+        }
 
         const int32_t circuit_breaker_trip_point_ma = current_limit_ma * 7 / 5; // limit + 40%
         const int32_t max_possible_ma = circuit_breaker_trip_point_ma - largest_consumer_current_ma;
         runtime_data->target_phase_current_ma = std::min(max_possible_ma, current_limit_ma) * (100 - safety_margin_pct) / 100;
 
         runtime_data->phase_current_max_increase_ma = runtime_data->target_phase_current_ma / 2; // Cap maximum ramp-up for safety. Might not be necessary.
-
-        constexpr size_t min_filter_length = 4 * 60 * 1000 / PM_TASK_DELAY_MS; // 4min
-        constexpr size_t preproc_filter_length = 10 * 1000 / PM_TASK_DELAY_MS; // 10s
-
-        for (size_t i = 0; i < ARRAY_SIZE(runtime_data->currents_phase_min_ma); i++) {
-            runtime_data->currents_phase_min_ma[i].init(min_filter_length, FilterType::MinOnly);
-            runtime_data->currents_phase_long_min_ma[i].init(values_count_long_min, FilterType::MinOnly);
-
-            runtime_data->currents_phase_preproc_max_ma[i].init(preproc_filter_length, FilterType::MaxOnly);
-            runtime_data->currents_phase_preproc_mavg_ma[i].init(preproc_filter_length);
-        }
 
         runtime_data->currents_phase_preproc_mavg_limit        = runtime_data->target_phase_current_ma * 11 / 10; // target + 10%
         runtime_data->currents_phase_preproc_interpolate_limit = runtime_data->target_phase_current_ma *  6 /  5; // target + 20%
@@ -508,7 +531,7 @@ void PowerManager::register_urls()
 
 #if MODULE_AUTOMATION_AVAILABLE()
     automation.register_on_config_applied([this]() {
-        if (!config.get("enabled")->asBool()) {
+        if (!config.get("enabled")->asBool() || runtime_data == nullptr) { // TODO Change when applying config without reboot.
             return;
         }
 
@@ -536,8 +559,10 @@ void PowerManager::register_phase_switcher_backend(PhaseSwitcherBackend *backend
 
 void PowerManager::zero_limits()
 {
+    CurrentLimits *limits = runtime_data == nullptr ? charge_manager.get_limits() : runtime_data->cm_limits;
+
     // Zero all limits and timestamps, includes PV "phase"
-    memset(runtime_data->cm_limits, 0, sizeof(*runtime_data->cm_limits));
+    memset(limits, 0, sizeof(*limits));
 }
 
 [[gnu::noinline]]
@@ -588,21 +613,23 @@ void PowerManager::update_data()
 
 
     if (dynamic_load_enabled) {
-        float meter_currents[INDEX_CACHE_CURRENT_COUNT];
+        const size_t index_cache_current_count = 3;
+        float meter_currents[index_cache_current_count];
 
 #if MODULE_METERS_AVAILABLE()
+        static_assert(INDEX_CACHE_CURRENT_COUNT == 3); // Constant only available when Meters module is available.
         MeterValueAvailability ret = meters.get_currents(runtime_data->meter_slot_currents, meter_currents, MAX_DYNAMIC_LOAD_METER_AGE);
         if (ret != MeterValueAvailability::Fresh)
 #else
         // Unconditionally execute block
 #endif
         { // Don't place bracket in sections removed by precompiler to make VSCode happy
-            for (size_t i = 0; i < INDEX_CACHE_CURRENT_COUNT; i++) {
+            for (size_t i = 0; i < index_cache_current_count; i++) {
                 meter_currents[i] = NAN;
             }
         }
 
-        for (size_t i = 0; i < INDEX_CACHE_CURRENT_COUNT; i++) {
+        for (size_t i = 0; i < index_cache_current_count; i++) {
             float meter_current_a = meter_currents[i];
             if (!isnan(meter_current_a)) {
                 // TODO Store in low_level_state
@@ -616,10 +643,21 @@ void PowerManager::update_data()
     }
 }
 
+static int32_t clamp_float_to_2MW_int(float in_w)
+{
+    if (in_w < -2097152.0f) {
+        return -2097152;
+    }
+    if (in_w > 2097152.0f) {
+        return 2097152;
+    }
+    return static_cast<int32_t>(in_w);
+}
+
 void PowerManager::update_energy()
 {
 #if ENABLE_PM_TRACE
-    char trace_log[256];
+    char trace_log[384];
     size_t trace_log_len = 0;
 #endif
 
@@ -642,12 +680,12 @@ void PowerManager::update_energy()
             }
 
             // Grid: +import -export
-            const int32_t power_grid_raw_w = static_cast<int32_t>(runtime_data->power_at_meter_raw_w);
+            int32_t power_grid_raw_w = clamp_float_to_2MW_int(runtime_data->power_at_meter_raw_w);
             int32_t power_combined_raw_w;
 
             if (runtime_data->have_battery) {
                 // Battery: +charging -discharging
-                int32_t power_battery_w = static_cast<int32_t>(runtime_data->power_at_battery_raw_w);
+                int32_t power_battery_w = clamp_float_to_2MW_int(runtime_data->power_at_battery_raw_w);
 
                 // Always avoid discharging the battery (negative values), but when the battery is charging (positive values),
                 // taking its power means prioritizing chargers, ignoring its power means prioritizing the battery.
@@ -710,7 +748,7 @@ void PowerManager::update_energy()
 
             // Excess charging uses an adaptive P controller to adjust available power.
             int32_t p_adjust_w;
-            int32_t cm_allocated_power_w = runtime_data->cm_allocated_currents->pv * 230 / 1000; // ma -> watt
+            int32_t cm_allocated_power_w = runtime_data->cm_allocated_currents->pv * 23 / 100; // * 230 / 1000; ma -> watt
 
             if (cm_allocated_power_w <= 0) {
                 // When no power was allocated to any charger, use p=1 so that the threshold for switching on can be reached properly.
@@ -756,8 +794,10 @@ void PowerManager::update_energy()
 
         runtime_data->cm_limits->min_expiration_ts[0] = 0_us;
         runtime_data->cm_limits->max_pv_expiration_ts = 0_us;
+
+        // No need to force an immediate allocator run because excess charging is not safety-critical.
     } else {
-        int32_t pv_raw_ma = runtime_data->power_available_w * 1000 / 230;
+        int32_t pv_raw_ma = runtime_data->power_available_w * 100 / 23; // * 1000 / 230
         runtime_data->current_pv_minmax_ma.update(pv_raw_ma);
 
         if (runtime_data->current_long_min_iterations == 0) {
@@ -812,6 +852,21 @@ void PowerManager::update_energy()
                     runtime_data->printed_skipping_currents_update = true;
                 }
 
+                runtime_data->cm_limits->raw[cm_phase] = 0;
+                runtime_data->cm_limits->min[cm_phase] = 0;
+                runtime_data->cm_limits->spread[cm_phase] = 0;
+
+                runtime_data->cm_limits->min_expiration_ts[cm_phase] = 0_us;
+
+                // If there are currently currents allocated to any charger, trigger an allocator run to force it off.
+                if ((*runtime_data->cm_allocated_currents)[cm_phase] > 0) {
+                    if (deadline_elapsed(runtime_data->cm_allocator_trigger_hysteresis)) {
+                        charge_manager.trigger_allocator_run(true);
+                        runtime_data->cm_allocator_trigger_hysteresis = now_us() + 5_s;
+                    }
+                }
+            } else if (runtime_data->target_phase_current_ma <= 0) {
+                // Invalid target phase current, prevent allocations.
                 runtime_data->cm_limits->raw[cm_phase] = 0;
                 runtime_data->cm_limits->min[cm_phase] = 0;
                 runtime_data->cm_limits->spread[cm_phase] = 0;
@@ -980,6 +1035,11 @@ bool PowerManager::external_control_enabled()
 
 void PowerManager::set_max_current_limit(int32_t limit_ma)
 {
+    if (runtime_data == nullptr) {
+        logger.printfln("Ignoring set_max_current_limit because runtime_data is unavailable");
+        return;
+    }
+
     if (limit_ma > runtime_data->supply_cable_max_current_ma) {
         runtime_data->max_current_limited_ma = runtime_data->supply_cable_max_current_ma;
     } else {
@@ -1056,12 +1116,14 @@ void PowerManager::switch_phases(uint32_t phases_wanted, String &errmsg, bool lo
         return;
     }
 
-    this->external_control.get("phases_wanted")->updateUint(phases_wanted);
     if (log) { logger.printfln("External control phase change request: switching to %lu", phases_wanted); }
 
     if (phase_switcher_backend->switch_phases(phases_wanted)) {
         this->last_phase_switch_start = now_us();
+        external_control.get("phases_wanted")->updateUint(phases_wanted);
         state.get("external_control")->updateUint(EXTERNAL_CONTROL_STATE_SWITCHING);
+    } else {
+        errmsg = "Phase switching request rejected by back-end";
     }
 }
 
@@ -1111,7 +1173,7 @@ PowerManager::MinMaxFilter::~MinMaxFilter()
     deinit();
 }
 
-void PowerManager::MinMaxFilter::init(size_t values_count, PowerManager::FilterType filter_type)
+bool PowerManager::MinMaxFilter::init(size_t values_count, PowerManager::FilterType filter_type)
 {
     assert(history_values == nullptr);
 
@@ -1123,6 +1185,8 @@ void PowerManager::MinMaxFilter::init(size_t values_count, PowerManager::FilterT
     history_length = static_cast<decltype(history_length)>(values_count);
     history_values = static_cast<decltype(history_values)>(malloc_prefer(values_count * sizeof(history_values[0]), IRAM, PSRAM));
     type = filter_type;
+
+    return history_values != nullptr;
 }
 
 void PowerManager::MinMaxFilter::deinit()
@@ -1149,6 +1213,10 @@ static micros_t calculate_minmax_filter_expiration_timestamp(int32_t value_pos, 
 
 void PowerManager::MinMaxFilter::update(int32_t new_value)
 {
+    if (history_values == nullptr) {
+        return;
+    }
+
     // Check if filter history needs to be initialized
     if (min == INT32_MAX) {
         min = new_value;
@@ -1257,7 +1325,7 @@ PowerManager::MavgFilter::~MavgFilter()
     deinit();
 }
 
-void PowerManager::MavgFilter::init(size_t values_count)
+bool PowerManager::MavgFilter::init(size_t values_count)
 {
     if (values_count <= 0) {
         logger.printfln("Cannot create mavg filter with %zu values.", values_count);
@@ -1266,6 +1334,8 @@ void PowerManager::MavgFilter::init(size_t values_count)
 
     mavg_values_count = static_cast<decltype(mavg_values_count)>(values_count);
     mavg_values       = static_cast<decltype(mavg_values)>(malloc_prefer(values_count * sizeof(mavg_values[0]), PSRAM, IRAM));
+
+    return mavg_values != nullptr;
 }
 
 void PowerManager::MavgFilter::deinit()
@@ -1279,6 +1349,10 @@ void PowerManager::MavgFilter::deinit()
 
 int32_t PowerManager::MavgFilter::update(int32_t filter_input)
 {
+    if (mavg_values == nullptr) {
+        return 0;
+    }
+
     // Check if filter values need to be initialized
     if (filtered_val == INT32_MAX) {
         int32_t values_count = mavg_values_count;
