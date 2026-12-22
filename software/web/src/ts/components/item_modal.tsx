@@ -24,7 +24,7 @@ import { Button, Modal, ModalProps, Spinner } from "react-bootstrap";
 
 interface ItemModalProps extends ModalProps {
     onCheck?: () => Promise<boolean>;
-    onSubmit: () => Promise<void>;
+    onSubmit: () => Promise<void | boolean>; // return false to keep the modal open
     onHide: () => Promise<void>;
     onImport?: (json: string) => Promise<void>;
     onExport?: () => Promise<string>;
@@ -148,7 +148,9 @@ export class ItemModal extends Component<ItemModalProps, ItemModalState> {
                                 return;
                             }
 
-                            await onSubmit();
+                            if (await onSubmit() === false)
+                                return;
+
                             await onHide();
                         };
 

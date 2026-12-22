@@ -121,6 +121,7 @@ export class RemoteAccessStatus extends Component<{}, RemoteAccessStatusState> {
 interface RemoteAccessState {
     login_key: string;
     status_modal_string: ComponentChildren;
+    status_modal_failed: boolean;
     addUser: {
         email: string;
         password: string;
@@ -165,15 +166,11 @@ export class RemoteAccess extends ConfigComponent<
                 } else {
                     this.resolve();
                 }
-                this.resolve = undefined;
-                this.reject = undefined;
             } else if (state.state === RegistrationState.Error) {
                 // The backend stores the message as a translation key (with an
                 // optional detail after a newline). Translate it so the user
                 // sees a localized error instead of the raw key.
                 this.reject(util.translate_backend_error(state.message));
-                this.resolve = undefined;
-                this.reject = undefined;
             }
         });
         util.addApiEventListener("remote_access/ping_state", () => {
@@ -181,6 +178,7 @@ export class RemoteAccess extends ConfigComponent<
         });
         this.setState({
             status_modal_string: "",
+            status_modal_failed: false,
             removeUsers: [],
             pingUseMtu: false,
             authMethod: "password",
@@ -242,25 +240,74 @@ export class RemoteAccess extends ConfigComponent<
         };
     }
 
+    async runRegistrationStep<T extends keyof API.getType>(
+        status: ComponentChildren,
+        topic: T,
+        payload: API.getType[T],
+    ): Promise<string> {
+        this.setState({
+            status_modal_string: status,
+            status_modal_failed: false,
+        });
+        const statePromise = new Promise<string>((resolve, reject) => {
+            this.resolve = resolve;
+            this.reject = reject;
+        });
+
+        try {
+            const [message] = await Promise.all([
+                statePromise,
+                API.call(topic, payload),
+            ]);
+            return message;
+        } finally {
+            this.resolve = undefined;
+            this.reject = undefined;
+        }
+    }
+
+    showRegistrationError(err: unknown, prefix?: string) {
+        console.error("Registration failed:", err);
+
+        const message = err instanceof Error ? err.message : String(err);
+        const relayUnreachable =
+            /ESP_ERR_HTTP_CONNECT|ESP_ERR_ESP_TLS_(CANNOT_RESOLVE_HOSTNAME|FAILED_CONNECT_TO_HOST|CONNECTION_TIMEOUT)|\(10\)$/.test(
+                message,
+            );
+
+        this.setState({
+            status_modal_string: (
+                <>
+                    {relayUnreachable && (
+                        <div class="mb-2">
+                            {__("remote_access.script.http_client_error_10")}
+                        </div>
+                    )}
+                    <div class="text-break">
+                        {prefix} {message}
+                    </div>
+                </>
+            ),
+            status_modal_failed: true,
+        });
+    }
+
+    dismissRegistrationError = () => {
+        if (this.state.status_modal_failed) {
+            this.setState({ status_modal_string: "" });
+        }
+    };
+
     async get_login_salt(
         cfg: util.NoExtraProperties<
             API.getType["remote_access/register"]["config"]
         >,
     ) {
-        this.setState({
-            status_modal_string: __("remote_access.content.prepare_login"),
-        });
-        const getLoginSaltPromise: Promise<string> = new Promise(
-            (resolve, reject) => {
-                this.resolve = resolve;
-                this.reject = reject;
-            },
+        const bs64LoginSalt = await this.runRegistrationStep(
+            __("remote_access.content.prepare_login"),
+            "remote_access/get_login_salt",
+            cfg,
         );
-        await API.call("remote_access/get_login_salt", cfg, () =>
-            __("remote_access.script.save_failed"),
-        );
-
-        const bs64LoginSalt = await getLoginSaltPromise;
         const encodedString =
             "data:application/octet-stream;base64," + bs64LoginSalt;
         const res = await fetch(encodedString);
@@ -273,19 +320,11 @@ export class RemoteAccess extends ConfigComponent<
             API.getType["remote_access/register"]["config"]
         >,
     ) {
-        this.setState({
-            status_modal_string: __("remote_access.content.prepare_encryption"),
-        });
-        const getSecretPromise: Promise<string> = new Promise(
-            (resolve, reject) => {
-                this.resolve = resolve;
-                this.reject = reject;
-            },
+        const bs64Secret = await this.runRegistrationStep(
+            __("remote_access.content.prepare_encryption"),
+            "remote_access/get_secret_salt",
+            cfg,
         );
-        await API.call("remote_access/get_secret_salt", cfg, () =>
-            __("remote_access.script.save_failed"),
-        );
-        const bs64Secret = await getSecretPromise;
         const encodedString =
             "data:application/octet-stream;base64," + bs64Secret;
         const res = await fetch(encodedString);
@@ -293,79 +332,19 @@ export class RemoteAccess extends ConfigComponent<
         return new Uint8Array(await res.arrayBuffer());
     }
 
-    login(data: util.NoExtraProperties<API.getType["remote_access/register"]>) {
-        this.setState({
-            status_modal_string: __("remote_access.content.logging_in"),
-        });
-        const loginPromise: Promise<void> = new Promise((resolve, reject) => {
-            this.resolve = resolve;
-            this.reject = reject;
-        });
-
-        API.call("remote_access/login", data, () =>
-            __("remote_access.script.save_failed"),
-        );
-        return loginPromise;
-    }
-
-    showLoginFailure(err: unknown) {
-        console.error("Failed to log in:", err);
-        util.add_alert(
-            "registration",
-            "danger",
-            () => __("remote_access.content.login_failed"),
-            () => err instanceof Error ? err.message : String(err),
-        );
-        this.setState({ status_modal_string: "" });
-    }
-
-    async runRegistration(
-        cfg: util.NoExtraProperties<API.getType["remote_access/register"]>,
-    ) {
-        this.setState({
-            status_modal_string: __("remote_access.content.registration"),
-        });
-        const registrationPromise: Promise<void> = new Promise(
-            (resolve, reject) => {
-                this.resolve = resolve;
-                this.reject = reject;
-            },
-        );
-
-        await API.call("remote_access/register", cfg, () =>
-            __("remote_access.script.save_failed"),
-        );
-        await registrationPromise;
-
-        this.setState({ status_modal_string: "" });
-    }
-
     async runServiceTokenRegister() {
-        this.setState({
-            status_modal_string: __("remote_access.content.service_token_register_in_progress"),
-        });
-        const registrationPromise: Promise<void> = new Promise(
-            (resolve, reject) => {
-                this.resolve = resolve;
-                this.reject = reject;
-            },
-        );
-
-        await API.call("remote_access/service_token_register", {}, () =>
-            __("remote_access.script.save_failed"),
-        );
         try {
-            await registrationPromise;
-        } catch (err) {
-            util.add_alert(
-                "service_token_register",
-                "danger",
-                () => __("remote_access.content.service_token_register_failed"),
-                () => err as string,
+            await this.runRegistrationStep(
+                __("remote_access.content.service_token_register_in_progress"),
+                "remote_access/service_token_register",
+                {},
             );
-            throw err;
-        } finally {
             this.setState({ status_modal_string: "" });
+        } catch (err) {
+            this.showRegistrationError(
+                err,
+                __("remote_access.content.service_token_register_failed"),
+            );
         }
     }
 
@@ -373,7 +352,7 @@ export class RemoteAccess extends ConfigComponent<
         cfg: util.NoExtraProperties<
             API.getType["remote_access/register"]["config"]
         >,
-    ) {
+    ): Promise<boolean> {
         if (!cfg.enable) {
             const registration_data: util.NoExtraProperties<
                 API.getType["remote_access/register"]
@@ -391,72 +370,63 @@ export class RemoteAccess extends ConfigComponent<
                 undefined,
                 10000,
             );
-            return;
+            return true;
         }
 
         let secret_key_string = undefined;
         if (this.state.addUser.auth_token === "") {
-            let loginSalt: Uint8Array;
             try {
-                loginSalt = await this.get_login_salt(cfg);
-            } catch (err) {
-                this.showLoginFailure(err);
-                return;
-            }
-
-            const loginHash = await hash({
-                pass: this.state.addUser.password,
-                salt: loginSalt,
-                time: 2,
-                mem: 19 * 1024,
-                hashLen: 24,
-                parallelism: 1,
-                type: ArgonType.Argon2id,
-            });
-            const loginKey = await util.blobToBase64(
-                new Blob([loginHash.hash]),
-            );
-
-            try {
-                await this.login({
-                    config: cfg,
-                    note: "",
-                    login_key: loginKey,
-                    secret_key: "",
+                const loginSalt = await this.get_login_salt(cfg);
+                const loginHash = await hash({
+                    pass: this.state.addUser.password,
+                    salt: loginSalt,
+                    time: 2,
+                    mem: 19 * 1024,
+                    hashLen: 24,
+                    parallelism: 1,
+                    type: ArgonType.Argon2id,
                 });
-            } catch (err) {
-                this.showLoginFailure(err);
-                return;
-            }
-
-            let secretSalt: Uint8Array;
-            try {
-                secretSalt = await this.get_secret_salt(cfg);
-            } catch (err) {
-                console.error(`Failed to get secret salt: ${err}`);
-                util.add_alert(
-                    "registration",
-                    "danger",
-                    () => "Failed to get secret-salt:",
-                    () => err,
+                const loginKey = await util.blobToBase64(
+                    new Blob([loginHash.hash]),
                 );
-                this.setState({ status_modal_string: "" });
-                return;
+
+                await this.runRegistrationStep(
+                    __("remote_access.content.logging_in"),
+                    "remote_access/login",
+                    {
+                        config: cfg,
+                        note: "",
+                        login_key: loginKey,
+                        secret_key: "",
+                    },
+                );
+            } catch (err) {
+                this.showRegistrationError(
+                    err,
+                    __("remote_access.content.login_failed"),
+                );
+                return false;
             }
 
-            const secret_key = await hash({
-                pass: this.state.addUser.password,
-                salt: secretSalt,
-                // Takes about 1.5 seconds on a Nexus 4
-                time: 2, // the number of iterations
-                mem: 19 * 1024, // used memory, in KiB
-                hashLen: 32, // desired hash length
-                parallelism: 1, // desired parallelism (it won't be computed in parallel, however)
-                type: ArgonType.Argon2id,
-            });
+            try {
+                const secretSalt = await this.get_secret_salt(cfg);
+                const secret_key = await hash({
+                    pass: this.state.addUser.password,
+                    salt: secretSalt,
+                    // Takes about 1.5 seconds on a Nexus 4
+                    time: 2, // the number of iterations
+                    mem: 19 * 1024, // used memory, in KiB
+                    hashLen: 32, // desired hash length
+                    parallelism: 1, // desired parallelism (it won't be computed in parallel, however)
+                    type: ArgonType.Argon2id,
+                });
 
-            const secret_key_blob = new Blob([secret_key.hash]);
-            secret_key_string = await util.blobToBase64(secret_key_blob);
+                const secret_key_blob = new Blob([secret_key.hash]);
+                secret_key_string = await util.blobToBase64(secret_key_blob);
+            } catch (err) {
+                this.showRegistrationError(err);
+                return false;
+            }
         }
 
         let registration_data: register;
@@ -478,48 +448,20 @@ export class RemoteAccess extends ConfigComponent<
         }
 
         try {
-            await this.runRegistration(registration_data);
-            this.setState({ enable: true });
+            await this.runRegistrationStep(
+                __("remote_access.content.registration"),
+                "remote_access/register",
+                registration_data,
+            );
+            this.setState({ status_modal_string: "", enable: true });
+            return true;
         } catch (err) {
-            const errCode = err.substring(err.lastIndexOf(" ") + 1);
-            if (errCode === "10") {
-                util.add_alert(
-                    "registration",
-                    "danger",
-                    () => __("remote_access.script.http_client_error_10"),
-                    () => "",
-                );
-            } else {
-                util.add_alert(
-                    "registration",
-                    "danger",
-                    () => "Failed to register",
-                    () => err,
-                );
-            }
-            this.setState({ status_modal_string: "" });
+            this.showRegistrationError(err);
+            return false;
         }
     }
-    async runAddUser(user: add_user) {
-        this.setState({
-            status_modal_string: __("remote_access.content.registration"),
-        });
-        const registrationPromise: Promise<void> = new Promise(
-            (resolve, reject) => {
-                this.resolve = resolve;
-                this.reject = reject;
-            },
-        );
 
-        await API.call("remote_access/add_user", user, () =>
-            __("remote_access.script.save_failed"),
-        );
-        await registrationPromise;
-
-        this.setState({ status_modal_string: "" });
-    }
-
-    async addUser() {
+    async addUser(): Promise<boolean> {
         const cfg: util.NoExtraProperties<
             API.getType["remote_access/register"]["config"]
         > = {
@@ -534,64 +476,56 @@ export class RemoteAccess extends ConfigComponent<
         let secret_key_string = undefined;
         let loginKey = undefined;
         if (this.state.addUser.auth_token === "") {
-            let loginSalt: Uint8Array;
             try {
-                loginSalt = await this.get_login_salt(cfg);
-            } catch (err) {
-                this.showLoginFailure(err);
-                return;
-            }
-
-            const loginHash = await hash({
-                pass: this.state.addUser.password,
-                salt: loginSalt,
-                time: 2,
-                mem: 19 * 1024,
-                hashLen: 24,
-                parallelism: 1,
-                type: ArgonType.Argon2id,
-            });
-            loginKey = await util.blobToBase64(new Blob([loginHash.hash]));
-
-            try {
-                await this.login({
-                    config: cfg,
-                    login_key: loginKey,
-                    note: "",
-                    secret_key: "",
+                const loginSalt = await this.get_login_salt(cfg);
+                const loginHash = await hash({
+                    pass: this.state.addUser.password,
+                    salt: loginSalt,
+                    time: 2,
+                    mem: 19 * 1024,
+                    hashLen: 24,
+                    parallelism: 1,
+                    type: ArgonType.Argon2id,
                 });
-            } catch (err) {
-                this.showLoginFailure(err);
-                return;
-            }
+                loginKey = await util.blobToBase64(new Blob([loginHash.hash]));
 
-            let secretSalt: Uint8Array;
-            try {
-                secretSalt = await this.get_secret_salt(cfg);
-            } catch (err) {
-                console.error(`Failed to get secret salt: ${err}`);
-                util.add_alert(
-                    "registration",
-                    "danger",
-                    () => "Failed to get secret-salt:",
-                    err,
+                await this.runRegistrationStep(
+                    __("remote_access.content.logging_in"),
+                    "remote_access/login",
+                    {
+                        config: cfg,
+                        login_key: loginKey,
+                        note: "",
+                        secret_key: "",
+                    },
                 );
-                this.setState({ status_modal_string: "" });
-                return;
+            } catch (err) {
+                this.showRegistrationError(
+                    err,
+                    __("remote_access.content.login_failed"),
+                );
+                return false;
             }
-            const secret_key = await hash({
-                pass: this.state.addUser.password,
-                salt: secretSalt,
-                // Takes about 1.5 seconds on a Nexus 4
-                time: 2, // the number of iterations
-                mem: 19 * 1024, // used memory, in KiB
-                hashLen: 32, // desired hash length
-                parallelism: 1, // desired parallelism (it won't be computed in parallel, however)
-                type: ArgonType.Argon2id,
-            });
 
-            const secret_key_blob = new Blob([secret_key.hash]);
-            secret_key_string = await util.blobToBase64(secret_key_blob);
+            try {
+                const secretSalt = await this.get_secret_salt(cfg);
+                const secret_key = await hash({
+                    pass: this.state.addUser.password,
+                    salt: secretSalt,
+                    // Takes about 1.5 seconds on a Nexus 4
+                    time: 2, // the number of iterations
+                    mem: 19 * 1024, // used memory, in KiB
+                    hashLen: 32, // desired hash length
+                    parallelism: 1, // desired parallelism (it won't be computed in parallel, however)
+                    type: ArgonType.Argon2id,
+                });
+
+                const secret_key_blob = new Blob([secret_key.hash]);
+                secret_key_string = await util.blobToBase64(secret_key_blob);
+            } catch (err) {
+                this.showRegistrationError(err);
+                return false;
+            }
         }
 
         let add_user_data: add_user;
@@ -613,25 +547,16 @@ export class RemoteAccess extends ConfigComponent<
         }
 
         try {
-            await this.runAddUser(add_user_data);
-        } catch (err) {
-            const errCode = err.substring(err.lastIndexOf(" ") + 1);
-            if (errCode === "10") {
-                util.add_alert(
-                    "registration",
-                    "danger",
-                    () => __("remote_access.script.http_client_error_10"),
-                    () => "",
-                );
-            } else {
-                util.add_alert(
-                    "registration",
-                    "danger",
-                    () => "Failed to register",
-                    () => err,
-                );
-            }
+            await this.runRegistrationStep(
+                __("remote_access.content.registration"),
+                "remote_access/add_user",
+                add_user_data,
+            );
             this.setState({ status_modal_string: "" });
+            return true;
+        } catch (err) {
+            this.showRegistrationError(err);
+            return false;
         }
     }
 
@@ -745,22 +670,34 @@ export class RemoteAccess extends ConfigComponent<
                     className="modal-1"
                     backdropClassName="modal-backdrop-1"
                     show={this.state.status_modal_string != ""}
+                    onHide={this.dismissRegistrationError}
                 >
-                    <Modal.Header {...({ closeButton: false } as any)}>
+                    <Modal.Header {...({ closeButton: this.state.status_modal_failed } as any)}>
                         <Modal.Title>
-                            {__("remote_access.content.status_modal_header")}
+                            {this.state.status_modal_failed
+                                ? __("remote_access.content.status_modal_header_failed")
+                                : __("remote_access.content.status_modal_header")}
                         </Modal.Title>
                     </Modal.Header>
                     <Modal.Body>
                         <Container fluid>
-                            <Row className="justify-content-center mb-3">
-                                <Spinner animation="border" variant="primary" />
-                            </Row>
+                            {!this.state.status_modal_failed && (
+                                <Row className="justify-content-center mb-3">
+                                    <Spinner animation="border" variant="primary" />
+                                </Row>
+                            )}
                             <Row className="text-center message-box-body">
                                 <div>{this.state.status_modal_string}</div>
                             </Row>
                         </Container>
                     </Modal.Body>
+                    {this.state.status_modal_failed && (
+                        <Modal.Footer>
+                            <Button variant="primary" onClick={this.dismissRegistrationError}>
+                                {__("component.item_modal.error_button")}
+                            </Button>
+                        </Modal.Footer>
+                    )}
                 </Modal>
                 <SubPage name="remote_access">
                     <ConfigForm
@@ -1035,9 +972,9 @@ export class RemoteAccess extends ConfigComponent<
                                             cert_id: this.state.cert_id,
                                             mtu: this.state.mtu,
                                         };
-                                        await this.registerCharger(config);
+                                        return await this.registerCharger(config);
                                     } else {
-                                        await this.addUser();
+                                        return await this.addUser();
                                     }
                                 }}
                             />
@@ -1058,13 +995,7 @@ export class RemoteAccess extends ConfigComponent<
                                     <Button
                                         className="w-100"
                                         disabled={this.state.relay_host === ""}
-                                        onClick={async () => {
-                                            try {
-                                                await this.runServiceTokenRegister();
-                                            } catch {
-                                                // The alert is already shown by runServiceTokenRegister.
-                                            }
-                                        }}
+                                        onClick={() => this.runServiceTokenRegister()}
                                     >
                                         {this.state.service_token_timestamp_minutes == 0
                                             ? __("remote_access.content.service_token_register")

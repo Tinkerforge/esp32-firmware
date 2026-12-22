@@ -29,6 +29,7 @@ let x = {
             "cert": "TLS-Zertifikat",
             "not_used": "Eingebettetes Zertifikatsbundle",
             "status_modal_header": "Registrierung wird durchgeführt",
+            "status_modal_header_failed": "Registrierung fehlgeschlagen",
             "advanced_settings": "Experteneinstellungen",
             "prepare_login": "Bereite Login vor",
             "logging_in": "Logge Account ein",

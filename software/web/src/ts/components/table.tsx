@@ -65,7 +65,7 @@ export interface TableProps {
     onAddShow?: () => Promise<void>;
     onAddGetChildren?: () => ComponentChildren;
     onAddCheck?: () => Promise<boolean>;
-    onAddSubmit?: () => Promise<void>;
+    onAddSubmit?: () => Promise<void | boolean>; // return false to keep the modal open
     onAddHide?: () => Promise<void>;
     addAdditionalFooterButtons?: ComponentChildren;
     hideSubmitButton?: boolean;
@@ -375,8 +375,10 @@ export class Table extends Component<TableProps, TableState> {
                     }}
                     onSubmit={async () => {
                         if (props.onAddSubmit) {
-                            await props.onAddSubmit();
+                            return await props.onAddSubmit();
                         }
+
+                        return true;
                     }}
                     onHide={async () => {
                         this.setState({showAddModal: false}, async () => {

@@ -29,6 +29,7 @@ let x = {
             "cert": "TLS certificate",
             "not_used": "Embedded certificate bundle",
             "status_modal_header": "Registration progess",
+            "status_modal_header_failed": "Registration failed",
             "advanced_settings": "Advanced settings",
             "prepare_login": "Preparing login",
             "logging_in": "Logging in account",
