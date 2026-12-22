@@ -107,7 +107,7 @@ esp_err_t erase_partition_with_delay(const esp_partition_t *partition, Partition
         }
 
         if (block_size == max_block_size) {
-            vTaskDelay(4);
+            vTaskDelay(5);
         }
 
         offset += block_size;
