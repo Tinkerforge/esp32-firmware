@@ -234,17 +234,17 @@ void ChargeManager::pre_setup()
 
     available_current = ConfigRoot{Config::Object({
         {"current", Config::Uint32(0)},
-    }), [this](const Config &conf, ConfigSource source) -> String {
-        if (source == ConfigSource::API && !this->static_cm) {
-            logger.printfln("Cannot set available_current via the API if the Power Manager is enabled.");
-            return "Cannot set available_current if the Power Manager is enabled.";
+    }), [this](const Config &conf, ConfigSource /*source*/) -> String {
+        if (!this->static_cm) {
+            logger.printfln("Cannot set available_current via API or automation if the Power Manager is enabled.");
+            return "Cannot set available_current via API or automation if the Power Manager is enabled.";
         }
 
         uint32_t max_avail_current = this->get_maximum_available_current();
 
         if (conf.get("current")->asUint() > max_avail_current)
             return "Current too large: maximum available current is configured to " + String(max_avail_current);
-        return "";
+        return {};
     }};
     available_current_update = available_current;
 
