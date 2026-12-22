@@ -14,6 +14,12 @@ table_prototypes = [
             'min': 1,
             'max': 65535,
             'default': 500,  # 0.01 kW
+            'unit': 'kW',
+            'digits': 2,
+            'label': {
+                'en': 'Maximum normal charge power',
+                'de': 'Maximale normale Ladeleistung',
+            },
         },
         {
             'name': 'max_normal_discharge_power',
@@ -21,19 +27,39 @@ table_prototypes = [
             'min': 1,
             'max': 65535,
             'default': 500,  # 0.01 kW
+            'unit': 'kW',
+            'digits': 2,
+            'label': {
+                'en': 'Maximum normal discharge power',
+                'de': 'Maximale normale Entladeleistung',
+            },
         },
         {
             'name': 'force_charge_power',
             'type': 'Uint16',
             'default': 2000,  # W
+            'unit': 'kW',
+            'digits': 3,
+            'label': {
+                'en': 'Force charge power',
+                'de': 'Erzwungene Ladeleistung',
+            },
         },
         {
             'name': 'force_discharge_power',
             'type': 'Uint16',
             'default': 2000,  # W
+            'unit': 'kW',
+            'digits': 3,
+            'label': {
+                'en': 'Force discharge power',
+                'de': 'Erzwungene Entladeleistung',
+            },
         },
     ]),
 ]
+
+warnings = []
 
 default_device_addresses = [
     ('Sungrow Hybrid Inverter', 1),

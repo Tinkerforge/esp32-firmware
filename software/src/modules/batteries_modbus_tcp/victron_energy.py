@@ -18,6 +18,15 @@ table_prototypes = [
             'name': 'grid_draw_setpoint_normal',  # positive = draw, negative = feed
             'type': 'Int32',
             'default': 50,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Grid draw setpoint',
+                'de': 'Sollwert Netzbezug',
+            },
+            'label_muted': {
+                'en': 'normal',
+                'de': 'normal',
+            },
         },
         {
             'name': 'grid_draw_setpoint_force_charge',  # positive = draw
@@ -25,6 +34,15 @@ table_prototypes = [
             'min': 0,
             'max': 2147483647,
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Grid draw setpoint',
+                'de': 'Sollwert Netzbezug',
+            },
+            'label_muted': {
+                'en': 'force charge',
+                'de': 'Laden erzwungen',
+            },
         },
         {
             'name': 'grid_draw_setpoint_force_discharge',  # negative = feed
@@ -32,9 +50,20 @@ table_prototypes = [
             'min': -2147483648,
             'max': 0,
             'default': -2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Grid draw setpoint',
+                'de': 'Sollwert Netzbezug',
+            },
+            'label_muted': {
+                'en': 'force discharge',
+                'de': 'Entladen erzwungen',
+            },
         },
     ]),
 ]
+
+warnings = []
 
 default_device_addresses = [
     ('Victron Energy GX', 100),

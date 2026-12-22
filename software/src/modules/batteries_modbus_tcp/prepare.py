@@ -41,6 +41,10 @@ table_typedefs = []
 table_typenames = []
 table_news = []
 table_imports = []
+table_edit_children = []
+table_extra_values = []
+table_edit_warnings = {}
+table_state_warnings = []
 default_device_addresses = []
 repeat_intervals = {}
 specs = []
@@ -57,14 +61,43 @@ type_ranges = {
     'Int32': (-2147483648, 2147483647),
 }
 
+def add_translation(key, texts):
+    for lang, text in texts.items():
+        if not text.startswith('<'):
+            text = f'"{text}"'
+
+        translation_tables.setdefault(lang, []).append(f'"{key}": {text}')
+
+    return f'__("batteries_modbus_tcp.content.{key}")'
+
 for module in modules:
     for display_name in module.display_names:
         display_names[display_name[0]] = display_name[1]
 
         table_id = util.FlavoredName(display_name[0]).get()
 
-        for lang in display_name[1]:
-            translation_tables.setdefault(lang, []).append(f'"table_{table_id.under}": "{display_name[1][lang]}"')
+        add_translation(f'table_{table_id.under}', display_name[1])
+
+    for warning in module.warnings:
+        table_id = util.FlavoredName(warning[0]).get()
+        table_state_warning = []
+
+        for state, texts in warning[1].items():
+            if state == 'edit':
+                for i, edit_texts in enumerate(texts):
+                    table_edit_warnings.setdefault(table_id, []).append(add_translation(f'table_{table_id.under}_edit_warning_{i}', edit_texts))
+            elif state in ['degraded', 'discovering', 'checking', 'waiting']:
+                table_state_warning.append(f'        case "{state}": return {add_translation(f"table_{table_id.under}_{state}_warning", texts)};\n')
+            else:
+                print(f'Error: Table {table_id.space} has warning for unknown state {state}')
+                sys.exit(1)
+
+        if len(table_state_warning) > 0:
+            table_state_warnings.append(f'    case BatteryModbusTCPTableID.{table_id.camel}:\n'
+                                         '        switch (state) {\n'
+                                        f'{"".join(table_state_warning)}'
+                                         '        default: return undefined;\n'
+                                         '        }\n\n')
 
     for table_prototype in module.table_prototypes:
         table_id = util.FlavoredName(table_prototype[0]).get()
@@ -139,6 +172,15 @@ for module in modules:
         table_new = []
         table_import_type_check = []
         table_import_assignment = []
+        table_edit_child = []
+        table_extra_value = []
+
+        if table_id in table_edit_warnings:
+            table_edit_child.append('            <FormRow>\n'
+                                    '                <Alert variant="warning" className="mb-0">\n'
+                                   f'{"".join([f"                    {{{warning}}}\n" for warning in table_edit_warnings[table_id]])}'
+                                    '                </Alert>\n'
+                                    '            </FormRow>,\n')
 
         if table_prototype[1] == None:
             table_new.append('null')
@@ -168,12 +210,61 @@ for module in modules:
 
                 table_import_assignment.append(f'            {member_name}: table_in[1].{member_name},\r')
 
+                if member_name == 'device_address':
+                    edit_label_attributes = f'label={{__("batteries_modbus_tcp.content.device_address")}} label_muted={{__("batteries_modbus_tcp.content.device_address_muted")(DefaultDeviceAddress.{table_id.camel})}}'
+                    edit_component = 'InputNumber'
+                    edit_digits = ''
+                    edit_min = 0
+                    edit_max = 255
+                    edit_unit = ''
+                else:
+                    for attribute in ['unit', 'label']:
+                        if attribute not in member:
+                            print(f'Error: Table prototype {table_id.space} member {member_name} has no {attribute}')
+                            sys.exit(1)
+
+                    edit_label_attributes = ' '.join([f'{attribute}={{{add_translation(f"table_{table_id.under}_{member_name}_{attribute}", member[attribute])}}}' for attribute in ['label', 'label_muted', 'help'] if attribute in member])
+
+                    if 'digits' in member:
+                        edit_component = 'InputFloat'
+                        edit_digits = f'                    digits={{{member["digits"]}}}\n'
+                    else:
+                        edit_component = 'InputNumber'
+                        edit_digits = ''
+
+                    edit_min = member['min']
+                    edit_max = member['max']
+                    edit_unit = f'                    unit="{member["unit"]}"\n'
+
+                    table_extra_value.append(f'            {member_name}: table[1].{member_name},\n')
+
+                table_edit_child.append(f'            <FormRow {edit_label_attributes}>\n'
+                                        f'                <{edit_component}\n'
+                                         '                    required\n'
+                                        f'{edit_digits}'
+                                        f'                    min={{{edit_min}}}\n'
+                                        f'                    max={{{edit_max}}}\n'
+                                        f'{edit_unit}'
+                                        f'                    value={{table[1].{member_name}}}\n'
+                                        f'                    onValue={{(v) => on_table(util.get_updated_union(table, {{{member_name}: v}}) as TableConfig)}} />\n'
+                                         '            </FormRow>,\n')
+
                 if isinstance(member, dict):
                     all_table_prototypes.setdefault(table_prototype[0], []).append((member['name'], member['type']))
 
         table_typedefs.append('    },\n];\n')
 
         table_typenames.append(f'TableConfig{table_id.camel}')
+
+        table_edit_children.append(f'    case BatteryModbusTCPTableID.{table_id.camel}:\n'
+                                    '        return [\n'
+                                   f'{"".join(table_edit_child)}'
+                                    '        ];\n\n')
+
+        table_extra_values.append(f'    case BatteryModbusTCPTableID.{table_id.camel}:\n'
+                                   '        return {\n'
+                                  f'{"".join(table_extra_value)}'
+                                   '        };\n\n')
 
         table_news.append(f'    case BatteryModbusTCPTableID.{table_id.camel}:\r')
         table_news.append(f'        return [BatteryModbusTCPTableID.{table_id.camel}, {{{", ".join(table_new)}}}];'.replace('{null}', 'null'))
@@ -664,13 +755,6 @@ ts += 'import { BatteryMode } from "../../batteries/generated/battery_mode.enum"
 ts += 'export const enum DefaultDeviceAddress {\n'
 ts += '\n'.join([f'    {util.FlavoredName(name).get().camel} = {value},' for name, value in default_device_addresses]) + '\n'
 ts += '}\n\n'
-ts += 'export function get_default_device_address(table_id: number)\n'
-ts += '{\n'
-ts += '    switch (table_id) {\n'
-ts += '\n'.join([f'    case BatteryModbusTCPTableID.{util.FlavoredName(name).get().camel}: return DefaultDeviceAddress.{util.FlavoredName(name).get().camel};' for name, value in default_device_addresses]) + '\n'
-ts += '    default: return undefined;\n'
-ts += '    }\n'
-ts += '}\n\n'
 ts += 'type TableConfigNone = [\n'
 ts += '    BatteryModbusTCPTableID.None,\n'
 ts += '    {},\n'
@@ -731,6 +815,40 @@ ts += '    return table_out;\n'
 ts += '}\n'
 
 util.write_generated_file('../../../web/src/modules/batteries_modbus_tcp/generated/battery_modbus_tcp_specs.ts', ts)
+
+tsx  = '// WARNING: This file is generated.\n\n'
+tsx += 'import * as util from "../../../ts/util";\n'
+tsx += 'import { h, ComponentChild, VNode } from "preact";\n'
+tsx += 'import { Alert } from "react-bootstrap";\n'
+tsx += 'import { __ } from "../../../ts/translation";\n'
+tsx += 'import { BatteryModbusTCPTableID } from "./battery_modbus_tcp_table_id.enum";\n'
+tsx += 'import { DefaultDeviceAddress, TableConfig } from "./battery_modbus_tcp_specs";\n'
+tsx += 'import { InputNumber } from "../../../ts/components/input_number";\n'
+tsx += 'import { InputFloat } from "../../../ts/components/input_float";\n'
+tsx += 'import { FormRow } from "../../../ts/components/form_row";\n\n'
+tsx += 'export function get_table_edit_children(table: TableConfig, on_table: (table: TableConfig) => void): VNode[] {\n'
+tsx += '    switch (table[0]) {\n'
+tsx += ''.join(table_edit_children)
+tsx += '    default:\n'
+tsx += '        return [];\n'
+tsx += '    }\n'
+tsx += '}\n\n'
+tsx += 'export function get_table_extra_values(table: TableConfig): {[key: string]: number} {\n'
+tsx += '    switch (table[0]) {\n'
+tsx += ''.join(table_extra_values)
+tsx += '    default:\n'
+tsx += '        return undefined;\n'
+tsx += '    }\n'
+tsx += '}\n\n'
+tsx += 'export function get_table_state_warning(table_id: BatteryModbusTCPTableID, state: "degraded" | "discovering" | "checking" | "waiting"): ComponentChild {\n'
+tsx += '    switch (table_id) {\n'
+tsx += ''.join(table_state_warnings)
+tsx += '    default:\n'
+tsx += '        return undefined;\n'
+tsx += '    }\n'
+tsx += '}\n'
+
+util.write_generated_file('../../../web/src/modules/batteries_modbus_tcp/generated/battery_modbus_tcp_edit_children.tsx', tsx)
 
 h  = '// WARNING: This file is generated.\n\n'
 h += '#include "config.h"\n'

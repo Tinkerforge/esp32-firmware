@@ -14,6 +14,11 @@ table_prototypes = [
             'min': 1,
             'max': 100,
             'default': 100,  # %
+            'unit': '%',
+            'label': {
+                'en': 'Force charge rate',
+                'de': 'Erzwungene Laderate',
+            },
         },
         {
             'name': 'force_discharge_rate',
@@ -21,9 +26,16 @@ table_prototypes = [
             'min': 1,
             'max': 100,
             'default': 100,  # %
+            'unit': '%',
+            'label': {
+                'en': 'Force discharge rate',
+                'de': 'Erzwungene Entladerate',
+            },
         },
     ]),
 ]
+
+warnings = []
 
 default_device_addresses = [
     ('Growatt Hybrid Inverter', 1),

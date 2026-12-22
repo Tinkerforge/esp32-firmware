@@ -17,11 +17,23 @@ table_prototypes = [
             'name': 'max_normal_charge_current',
             'type': 'Uint16',
             'default': 500,  # 0.1 A
+            'unit': 'A',
+            'digits': 1,
+            'label': {
+                'en': 'Maximum normal charge current',
+                'de': 'Maximaler normaler Ladestrom',
+            },
         },
         {
             'name': 'max_normal_discharge_current',
             'type': 'Uint16',
             'default': 500,  # 0.1 A
+            'unit': 'A',
+            'digits': 1,
+            'label': {
+                'en': 'Maximum normal discharge current',
+                'de': 'Maximaler normaler Entladestrom',
+            },
         },
         {
             'name': 'force_charge_power',
@@ -29,6 +41,12 @@ table_prototypes = [
             'min': 0,
             'max': 30000,
             'default': 200,  # 0.01 kW
+            'unit': 'kW',
+            'digits': 2,
+            'label': {
+                'en': 'Force charge power',
+                'de': 'Erzwungene Ladeleistung',
+            },
         },
         {
             'name': 'force_discharge_power',
@@ -36,9 +54,17 @@ table_prototypes = [
             'min': 0,
             'max': 30000,
             'default': 200,  # 0.01 kW
+            'unit': 'kW',
+            'digits': 2,
+            'label': {
+                'en': 'Force discharge power',
+                'de': 'Erzwungene Entladeleistung',
+            },
         },
     ]),
 ]
+
+warnings = []
 
 default_device_addresses = [
     ('Solis Hybrid Inverter', 1),

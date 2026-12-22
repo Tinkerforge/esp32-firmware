@@ -18,6 +18,11 @@ table_prototypes = [
             'min': 0,
             'max': 4294967294,  # 4294967295 is NaN
             'default': 5000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Maximum normal charge power',
+                'de': 'Maximale normale Ladeleistung',
+            },
         },
         {
             'name': 'max_normal_discharge_power',
@@ -25,6 +30,11 @@ table_prototypes = [
             'min': 0,
             'max': 4294967294,  # 4294967295 is NaN
             'default': 5000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Maximum normal discharge power',
+                'de': 'Maximale normale Entladeleistung',
+            },
         },
         {
             'name': 'force_charge_power',
@@ -32,6 +42,11 @@ table_prototypes = [
             'min': 0,
             'max': 4294967294,  # 4294967295 is NaN
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Force charge power',
+                'de': 'Erzwungene Ladeleistung',
+            },
         },
         {
             'name': 'force_discharge_power',
@@ -39,8 +54,26 @@ table_prototypes = [
             'min': 0,
             'max': 4294967294,  # 4294967295 is NaN
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Force discharge power',
+                'de': 'Erzwungene Entladeleistung',
+            },
         },
     ]),
+]
+
+warnings = [
+    ('SMA Hybrid Inverter', {
+        'edit': [
+            {
+                'en': '<><p>These SMA inverter series are not supported: Sunny Boy Smart Energy, Sunny Tripower Storage and Sunny Island.</p>'
+                      '<p>SMA\'s own <a href="https://manuals.sma.de/HM-20/en-US/8644254859.html">forecast-based charging</a> might interfere with the battery control. Please ensure that forecast-based charging is disabled in the SMA Sunny Portal.</p></>',
+                'de': '<><p>Diese SMA Wechselrichterserien werden nicht unterstützt: Sunny Boy Smart Energy, Sunny Tripower Storage und Sunny Island.</p>'
+                      '<p>Das SMA eigene <a href="https://manuals.sma.de/HM-20/de-DE/8644254859.html">prognosebasierte Batterieladen</a> kann die Batteriesteuerung beinträchtigen. Bitte sicherstellen, dass das prognosebasierte Batterieladen im SMA Sunny Portal deaktiviert ist.</p></>',
+            },
+        ],
+    }),
 ]
 
 default_device_addresses = [

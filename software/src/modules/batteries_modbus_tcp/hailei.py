@@ -12,6 +12,8 @@ table_prototypes = [
     ('Hailei Hybrid Inverter', deepcopy(alpha_ess.table_prototypes[0][1])),
 ]
 
+warnings = []
+
 default_device_addresses = [
     ('Hailei Hybrid Inverter', alpha_ess.default_device_addresses[0][1]),
 ]

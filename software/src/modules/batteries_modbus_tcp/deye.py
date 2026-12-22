@@ -14,6 +14,11 @@ table_prototypes = [
             'min': 0,
             'max': 185,
             'default': 50,  # A
+            'unit': 'A',
+            'label': {
+                'en': 'Maximum normal charge current',
+                'de': 'Maximaler normaler Ladestrom',
+            },
         },
         {
             'name': 'max_normal_discharge_current',
@@ -21,6 +26,11 @@ table_prototypes = [
             'min': 0,
             'max': 185,
             'default': 50,  # A
+            'unit': 'A',
+            'label': {
+                'en': 'Maximum normal discharge current',
+                'de': 'Maximaler normaler Entladestrom',
+            },
         },
         {
             'name': 'force_charge_current',
@@ -28,6 +38,11 @@ table_prototypes = [
             'min': 0,
             'max': 185,
             'default': 25,  # A
+            'unit': 'A',
+            'label': {
+                'en': 'Force charge current',
+                'de': 'Erzwungener Ladestrom',
+            },
         },
         {
             'name': 'force_discharge_current',
@@ -35,9 +50,16 @@ table_prototypes = [
             'min': 0,
             'max': 185,
             'default': 25,  # A
+            'unit': 'A',
+            'label': {
+                'en': 'Force discharge current',
+                'de': 'Erzwungener Entladestrom',
+            },
         },
     ]),
 ]
+
+warnings = []
 
 default_device_addresses = [
     ('Deye Hybrid Inverter', 1),

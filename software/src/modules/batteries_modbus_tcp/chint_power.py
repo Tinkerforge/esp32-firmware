@@ -14,6 +14,12 @@ table_prototypes = [
             'min': 0,
             'max': 200,
             'default': 20,  # 0.1 kW
+            'unit': 'kW',
+            'digits': 1,
+            'label': {
+                'en': 'Force charge power',
+                'de': 'Erzwungene Ladeleistung',
+            },
         },
         {
             'name': 'force_discharge_power',
@@ -21,9 +27,17 @@ table_prototypes = [
             'min': 0,
             'max': 1500,
             'default': 20,  # 0.1 kW
+            'unit': 'kW',
+            'digits': 1,
+            'label': {
+                'en': 'Force discharge power',
+                'de': 'Erzwungene Entladeleistung',
+            },
         },
     ]),
 ]
+
+warnings = []
 
 default_device_addresses = [
     ('Chint Power Hybrid Inverter', 1),

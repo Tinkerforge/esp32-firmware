@@ -43,6 +43,11 @@ table_prototypes = [
             'min': 0,
             'max': 4600,
             'default': 4600,
+            'unit': 'W',
+            'label': {
+                'en': 'Maximum normal charge power',
+                'de': 'Maximale normale Ladeleistung',
+            },
         },
         {
             'name': 'max_normal_discharge_power',
@@ -50,8 +55,31 @@ table_prototypes = [
             'min': 0,
             'max': 4600,
             'default': 3500,  # W, default to 3500, as this is the upper limit in certain countries
+            'unit': 'W',
+            'label': {
+                'en': 'Maximum normal discharge power',
+                'de': 'Maximale normale Entladeleistung',
+            },
         },
     ]),
+]
+
+degraded_warning = {
+    'en': '<><p>Due to limited controllability of the SAX Power Home battery storage, it is not possible to force charge and force discharge. Instead charge and discharge are left at normal in this cases.</p></>',
+    'de': '<><p>Bedingt durch die limitierte Steuerbarkeit des SAX Power Home Batteriespeichers, können das Laden und Entladen nicht erzwungen werden. Stattdessen wird in diesen Fällen das Laden bzw. Entladen auf normal belassen und das Entladen bzw. Laden blockiert.</p></>',
+}
+
+warnings = [
+    ('SAX Power Home Basic Mode', {
+        'edit': [
+            {
+                'en': '<><p>Please ensure that the Modbus/TCP registers 40044/40045 (43/44) of the SAX Power Home battery storage are enabled.</p></>',
+                'de': '<><p>Bitte sicherstellen, dass die Modbus/TCP-Register 40044/40045 (43/44) beim SAX Power Home Batteriespeicher freigeschaltet sind.</p></>',
+            },
+            degraded_warning,
+        ],
+        'degraded': degraded_warning,
+    }),
 ]
 
 default_device_addresses = [

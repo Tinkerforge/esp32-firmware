@@ -21,20 +21,20 @@ import * as util from "../../ts/util";
 import * as API from "../../ts/api";
 import * as options from "../../options";
 import { h, Fragment, Component, ComponentChild, ComponentChildren } from "preact";
-import { Button, Dropdown, Alert } from "react-bootstrap";
+import { Button, Dropdown } from "react-bootstrap";
 import { __ } from "../../ts/translation";
 import { BatteryClassID } from "../batteries/generated/battery_class_id.enum";
 import { BatteryConfig } from "../batteries/types";
 import { BatteryMode } from "../batteries/generated/battery_mode.enum";
 import { BatteryModbusTCPTableID } from "./generated/battery_modbus_tcp_table_id.enum";
-import { TableConfigCustom, TableConfig, RegisterTable, RegisterBlock, get_default_device_address, new_table_config, import_table_config } from "./generated/battery_modbus_tcp_specs";
+import { TableConfigCustom, TableConfig, RegisterTable, RegisterBlock, new_table_config, import_table_config } from "./generated/battery_modbus_tcp_specs";
+import { get_table_edit_children, get_table_extra_values, get_table_state_warning } from "./generated/battery_modbus_tcp_edit_children";
 import { ModbusFunctionCode } from "../modbus_tcp_client/generated/modbus_function_code.enum";
 import { ModbusRegisterAddressMode } from "../modbus_tcp_client/generated/modbus_register_address_mode.enum";
 import { InputText, InputTextPatterned } from "../../ts/components/input_text";
 import { InputHost } from "../../ts/components/input_host";
 import { CollapsedSection } from "../../ts/components/collapsed_section";
 import { InputNumber } from "../../ts/components/input_number";
-import { InputFloat } from "../../ts/components/input_float";
 import { InputSelect } from "../../ts/components/input_select";
 import { FormRow } from "../../ts/components/form_row";
 import { OutputTextarea } from "../../ts/components/output_textarea";
@@ -1052,40 +1052,38 @@ export function pre_init() {
                 }
 
                 let state_name = __("batteries.content.battery_state_by_mode")(battery_state.effective_mode);
-                let warning = [];
+                let warning: ComponentChild[] = [];
+
+                let push_table_warning = (state: "degraded" | "discovering" | "checking" | "waiting") => {
+                    let table_warning = get_table_state_warning(config[1].table[0], state);
+
+                    if (util.hasValue(table_warning)) {
+                        warning.push(table_warning);
+                    }
+                };
 
                 if (battery_state.active_mode != battery_state.effective_mode) {
-                    if (config[1].table[0] == BatteryModbusTCPTableID.SAXPowerHomeBasicMode) {
-                        warning.push(__("batteries_modbus_tcp.content.sax_power_home_basic_mode_degradation_warning"));
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.Custom) {
+                    if (config[1].table[0] == BatteryModbusTCPTableID.Custom) {
                         warning.push(__("batteries_modbus_tcp.content.custom_mode_degradation_warning"));
+                    }
+                    else {
+                        push_table_warning("degraded");
                     }
                 }
 
                 if (battery_state.discovering) {
                     state_name += ', ' + __("batteries_modbus_tcp.content.discovering");
-
-                    if (config[1].table[0] == BatteryModbusTCPTableID.KostalPlenticorePlusG2
-                     || config[1].table[0] == BatteryModbusTCPTableID.KostalPlenticoreG3) {
-                        warning.push(__("batteries_modbus_tcp.content.kostal_plenticore_discovering_warning"));
-                    }
+                    push_table_warning("discovering");
                 }
 
                 if (battery_state.checking) {
                     state_name += ', ' + __("batteries_modbus_tcp.content.checking");
-
-                    if (config[1].table[0] == BatteryModbusTCPTableID.KostalPlenticorePlusG2) {
-                        warning.push(__("batteries_modbus_tcp.content.kostal_plenticore_watchdog_warning"));
-                    }
+                    push_table_warning("checking");
                 }
 
                 if (battery_state.waiting) {
                     state_name += ', ' + __("batteries_modbus_tcp.content.waiting");
-
-                    if (config[1].table[0] == BatteryModbusTCPTableID.KostalPlenticoreG3) {
-                        warning.push(__("batteries_modbus_tcp.content.kostal_plenticore_watchdog_warning"));
-                    }
+                    push_table_warning("waiting");
                 }
 
                 if (battery_state.testing) {
@@ -1182,544 +1180,7 @@ export function pre_init() {
                  && (
 //#replace "generated/battery_modbus_tcp_specific_table_ids_condition.rpl"
                     )) {
-                    if (config[1].table[0] == BatteryModbusTCPTableID.SMAHybridInverter) {
-                        edit_children.push(
-                            <FormRow>
-                                <Alert variant="warning" className="mb-0">{__("batteries_modbus_tcp.content.sma_hybrid_inverter_warning")}</Alert>
-                            </FormRow>);
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.SAXPowerHomeBasicMode) {
-                        edit_children.push(
-                            <FormRow>
-                                <Alert variant="warning" className="mb-0">
-                                    {__("batteries_modbus_tcp.content.sax_power_home_basic_mode_warning")}
-                                    {__("batteries_modbus_tcp.content.sax_power_home_basic_mode_degradation_warning")}
-                                </Alert>
-                            </FormRow>);
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.KostalPlenticorePlusG2) {
-                        edit_children.push(
-                            <FormRow>
-                                <Alert variant="warning" className="mb-0">
-                                    {__("batteries_modbus_tcp.content.kostal_plenticore_warning")}
-                                </Alert>
-                            </FormRow>);
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.KostalPlenticoreG3) {
-                        edit_children.push(
-                            <FormRow>
-                                <Alert variant="warning" className="mb-0">
-                                    {__("batteries_modbus_tcp.content.kostal_plenticore_g3_firmware_warning")}
-                                    {__("batteries_modbus_tcp.content.kostal_plenticore_warning")}
-                                </Alert>
-                            </FormRow>);
-                    }
-
-                    edit_children.push(
-                        <FormRow label={__("batteries_modbus_tcp.content.device_address")} label_muted={__("batteries_modbus_tcp.content.device_address_muted")(get_default_device_address(config[1].table[0]))}>
-                            <InputNumber
-                                required
-                                min={0}
-                                max={255}
-                                value={config[1].table[1].device_address}
-                                onValue={(v) => {
-                                    on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {device_address: v})}));
-                                }} />
-                        </FormRow>);
-
-                    let extra_values = undefined;
-
-                    if (config[1].table[0] == BatteryModbusTCPTableID.VictronEnergyGX) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.grid_draw_setpoint")} label_muted={__("batteries_modbus_tcp.content.grid_draw_setpoint_muted_normal")}>
-                                <InputNumber
-                                    required
-                                    min={-2147483648}
-                                    max={2147483647}
-                                    unit="W"
-                                    value={config[1].table[1].grid_draw_setpoint_normal}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {grid_draw_setpoint_normal: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.grid_draw_setpoint")} label_muted={__("batteries_modbus_tcp.content.grid_draw_setpoint_muted_force_charge")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={2147483647}
-                                    unit="W"
-                                    value={config[1].table[1].grid_draw_setpoint_force_charge}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {grid_draw_setpoint_force_charge: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.grid_draw_setpoint")} label_muted={__("batteries_modbus_tcp.content.grid_draw_setpoint_muted_force_discharge")}>
-                                <InputNumber
-                                    required
-                                    min={-2147483648}
-                                    max={0}
-                                    unit="W"
-                                    value={config[1].table[1].grid_draw_setpoint_force_discharge}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {grid_draw_setpoint_force_discharge: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            grid_draw_setpoint_normal: config[1].table[1].grid_draw_setpoint_normal,
-                            grid_draw_setpoint_force_charge: config[1].table[1].grid_draw_setpoint_force_charge,
-                            grid_draw_setpoint_force_discharge: config[1].table[1].grid_draw_setpoint_force_discharge,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.DeyeHybridInverter) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.max_normal_charge_current")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={185}
-                                    unit="A"
-                                    value={config[1].table[1].max_normal_charge_current}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {max_normal_charge_current: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.max_normal_discharge_current")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={185}
-                                    unit="A"
-                                    value={config[1].table[1].max_normal_discharge_current}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {max_normal_discharge_current: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_charge_current")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={185}
-                                    unit="A"
-                                    value={config[1].table[1].force_charge_current}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_charge_current: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_discharge_current")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={185}
-                                    unit="A"
-                                    value={config[1].table[1].force_discharge_current}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_discharge_current: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            max_normal_charge_current: config[1].table[1].max_normal_charge_current,
-                            max_normal_discharge_current: config[1].table[1].max_normal_discharge_current,
-                            force_charge_current: config[1].table[1].force_charge_current,
-                            force_discharge_current: config[1].table[1].force_discharge_current,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.AlphaESSHybridInverter
-                          || config[1].table[0] == BatteryModbusTCPTableID.HaileiHybridInverter) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.force_charge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={32000}
-                                    unit="W"
-                                    value={config[1].table[1].force_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_discharge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={33534}
-                                    unit="W"
-                                    value={config[1].table[1].force_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_discharge_power: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            force_charge_power: config[1].table[1].force_charge_power,
-                            force_discharge_power: config[1].table[1].force_discharge_power,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.SungrowHybridInverter) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.max_normal_charge_power")}>
-                                <InputFloat
-                                    required
-                                    digits={2}
-                                    min={1}
-                                    max={65535}
-                                    unit="kW"
-                                    value={config[1].table[1].max_normal_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {max_normal_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.max_normal_discharge_power")}>
-                                <InputFloat
-                                    required
-                                    digits={2}
-                                    min={1}
-                                    max={65535}
-                                    unit="kW"
-                                    value={config[1].table[1].max_normal_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {max_normal_discharge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_charge_power")}>
-                                <InputFloat
-                                    required
-                                    digits={3}
-                                    min={0}
-                                    max={65535}
-                                    unit="kW"
-                                    value={config[1].table[1].force_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_discharge_power")}>
-                                <InputFloat
-                                    required
-                                    digits={3}
-                                    min={0}
-                                    max={65535}
-                                    unit="kW"
-                                    value={config[1].table[1].force_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_discharge_power: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            max_normal_charge_power: config[1].table[1].max_normal_charge_power,
-                            max_normal_discharge_power: config[1].table[1].max_normal_discharge_power,
-                            force_charge_power: config[1].table[1].force_charge_power,
-                            force_discharge_power: config[1].table[1].force_discharge_power,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.SMAHybridInverter) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.max_normal_charge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={4294967294}
-                                    unit="W"
-                                    value={config[1].table[1].max_normal_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {max_normal_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.max_normal_discharge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={4294967294}
-                                    unit="W"
-                                    value={config[1].table[1].max_normal_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {max_normal_discharge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_charge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={4294967294}
-                                    unit="W"
-                                    value={config[1].table[1].force_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_discharge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={4294967294}
-                                    unit="W"
-                                    value={config[1].table[1].force_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_discharge_power: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            max_normal_charge_power: config[1].table[1].max_normal_charge_power,
-                            max_normal_discharge_power: config[1].table[1].max_normal_discharge_power,
-                            force_charge_power: config[1].table[1].force_charge_power,
-                            force_discharge_power: config[1].table[1].force_discharge_power,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.SolisHybridInverter) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.max_normal_charge_current")}>
-                                <InputFloat
-                                    required
-                                    digits={1}
-                                    min={0}
-                                    max={65535}
-                                    unit="A"
-                                    value={config[1].table[1].max_normal_charge_current}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {max_normal_charge_current: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.max_normal_discharge_current")}>
-                                <InputFloat
-                                    required
-                                    digits={1}
-                                    min={0}
-                                    max={65535}
-                                    unit="A"
-                                    value={config[1].table[1].max_normal_discharge_current}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {max_normal_discharge_current: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_charge_power")}>
-                                <InputFloat
-                                    required
-                                    digits={2}
-                                    min={0}
-                                    max={30000}
-                                    unit="kW"
-                                    value={config[1].table[1].force_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_discharge_power")}>
-                                <InputFloat
-                                    required
-                                    digits={2}
-                                    min={0}
-                                    max={30000}
-                                    unit="kW"
-                                    value={config[1].table[1].force_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_discharge_power: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            max_normal_charge_current: config[1].table[1].max_normal_charge_current,
-                            max_normal_discharge_current: config[1].table[1].max_normal_discharge_current,
-                            force_charge_power: config[1].table[1].force_charge_power,
-                            force_discharge_power: config[1].table[1].force_discharge_power,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.SAXPowerHomeBasicMode) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.max_normal_charge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={4600}
-                                    unit="W"
-                                    value={config[1].table[1].max_normal_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {max_normal_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.max_normal_discharge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={4600}
-                                    unit="W"
-                                    value={config[1].table[1].max_normal_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {max_normal_discharge_power: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            max_normal_charge_power: config[1].table[1].max_normal_charge_power,
-                            max_normal_discharge_power: config[1].table[1].max_normal_discharge_power,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.GrowattHybridInverter) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.force_charge_rate")}>
-                                <InputNumber
-                                    required
-                                    min={1}
-                                    max={100}
-                                    unit="%"
-                                    value={config[1].table[1].force_charge_rate}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_charge_rate: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_discharge_rate")}>
-                                <InputNumber
-                                    required
-                                    min={1}
-                                    max={100}
-                                    unit="%"
-                                    value={config[1].table[1].force_discharge_rate}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_discharge_rate: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            force_charge_rate: config[1].table[1].force_charge_rate,
-                            force_discharge_rate: config[1].table[1].force_discharge_rate,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.KostalPlenticorePlusG2) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.force_charge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={2147483647}
-                                    unit="W"
-                                    value={config[1].table[1].force_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_discharge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={2147483647}
-                                    unit="W"
-                                    value={config[1].table[1].force_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_discharge_power: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            force_charge_power: config[1].table[1].force_charge_power,
-                            force_discharge_power: config[1].table[1].force_discharge_power,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.KostalPlenticoreG3) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.force_charge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={2147483647}
-                                    unit="W"
-                                    value={config[1].table[1].force_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_discharge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={2147483647}
-                                    unit="W"
-                                    value={config[1].table[1].force_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_discharge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.kostal_plenticore_watchdog_timeout")} help={__("batteries_modbus_tcp.content.kostal_plenticore_watchdog_timeout_help")}>
-                                <InputNumber
-                                    required
-                                    min={30}
-                                    max={65535}
-                                    unit="s"
-                                    value={config[1].table[1].watchdog_timeout}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {watchdog_timeout: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            force_charge_power: config[1].table[1].force_charge_power,
-                            force_discharge_power: config[1].table[1].force_discharge_power,
-                            watchdog_timeout: config[1].table[1].watchdog_timeout,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.ChintPowerHybridInverter) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.force_charge_power")}>
-                                <InputFloat
-                                    required
-                                    digits={1}
-                                    min={0}
-                                    max={200}
-                                    unit="kW"
-                                    value={config[1].table[1].force_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_discharge_power")}>
-                                <InputFloat
-                                    required
-                                    digits={1}
-                                    min={0}
-                                    max={1500}
-                                    unit="kW"
-                                    value={config[1].table[1].force_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_discharge_power: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            force_charge_power: config[1].table[1].force_charge_power,
-                            force_discharge_power: config[1].table[1].force_discharge_power,
-                        };
-                    }
-                    else if (config[1].table[0] == BatteryModbusTCPTableID.SolaredgeHybridInverter) {
-                        edit_children.push(
-                            <FormRow label={__("batteries_modbus_tcp.content.force_charge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={2147483647}
-                                    unit="W"
-                                    value={config[1].table[1].force_charge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_charge_power: v})}));
-                                    }} />
-                            </FormRow>,
-                            <FormRow label={__("batteries_modbus_tcp.content.force_discharge_power")}>
-                                <InputNumber
-                                    required
-                                    min={0}
-                                    max={2147483647}
-                                    unit="W"
-                                    value={config[1].table[1].force_discharge_power}
-                                    onValue={(v) => {
-                                        on_config(util.get_updated_union(config, {table: util.get_updated_union(config[1].table, {force_discharge_power: v})}));
-                                    }} />
-                            </FormRow>);
-
-                        extra_values = {
-                            force_charge_power: config[1].table[1].force_charge_power,
-                            force_discharge_power: config[1].table[1].force_discharge_power,
-                        };
-                    }
+                    edit_children.push(...get_table_edit_children(config[1].table, (table) => on_config(util.get_updated_union(config, {table: table}))));
 
                     edit_children.push(
                         <TestRunner
@@ -1729,7 +1190,7 @@ export function pre_init() {
                             table_id={config[1].table[0]}
                             device_address={config[1].table[1].device_address}
                             modes={battery_mode_items as [number, string][]}
-                            extra_values={extra_values} />);
+                            extra_values={get_table_extra_values(config[1].table)} />);
                 }
                 else if (util.hasValue(config[1].table)
                       && config[1].table[0] == BatteryModbusTCPTableID.Custom) {

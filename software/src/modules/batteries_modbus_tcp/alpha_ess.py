@@ -14,6 +14,11 @@ table_prototypes = [
             'min': 0,
             'max': 32000,
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Force charge power',
+                'de': 'Erzwungene Ladeleistung',
+            },
         },
         {
             'name': 'force_discharge_power',
@@ -21,9 +26,16 @@ table_prototypes = [
             'min': 0,
             'max': 33534,  # 32000 + 33535 = 65535 means "not set" in dispatch mode 32, avoid it in mode 2 as well
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Force discharge power',
+                'de': 'Erzwungene Entladeleistung',
+            },
         },
     ]),
 ]
+
+warnings = []
 
 default_device_addresses = [
     ('Alpha ESS Hybrid Inverter', 85),

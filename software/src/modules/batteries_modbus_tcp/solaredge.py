@@ -18,6 +18,11 @@ table_prototypes = [
             'min': 0,
             'max': 2147483647,
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Force charge power',
+                'de': 'Erzwungene Ladeleistung',
+            },
         },
         {
             'name': 'force_discharge_power',
@@ -25,9 +30,16 @@ table_prototypes = [
             'min': 0,
             'max': 2147483647,
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Force discharge power',
+                'de': 'Erzwungene Entladeleistung',
+            },
         },
     ]),
 ]
+
+warnings = []
 
 default_device_addresses = [
     ('Solaredge Hybrid Inverter', 1),

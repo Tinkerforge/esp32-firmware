@@ -29,6 +29,11 @@ table_prototypes = [
             'min': 0,
             'max': 2147483647,
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Force charge power',
+                'de': 'Erzwungene Ladeleistung',
+            },
         },
         {
             'name': 'force_discharge_power',
@@ -36,6 +41,11 @@ table_prototypes = [
             'min': 0,
             'max': 2147483647,
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Force discharge power',
+                'de': 'Erzwungene Entladeleistung',
+            },
         },
     ]),
     ('Kostal Plenticore G3', [
@@ -46,6 +56,11 @@ table_prototypes = [
             'min': 0,
             'max': 2147483647,
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Force charge power',
+                'de': 'Erzwungene Ladeleistung',
+            },
         },
         {
             'name': 'force_discharge_power',
@@ -53,6 +68,11 @@ table_prototypes = [
             'min': 0,
             'max': 2147483647,
             'default': 2000,  # W
+            'unit': 'W',
+            'label': {
+                'en': 'Force discharge power',
+                'de': 'Erzwungene Entladeleistung',
+            },
         },
         {
             'name': 'watchdog_timeout',
@@ -61,8 +81,57 @@ table_prototypes = [
             'max': 65535,
             'default_backend': 30,  # seconds
             'default_frontend': 'null',  # force user to specify value
+            'unit': 's',
+            'label': {
+                'en': 'KOSTAL battery control timeout',
+                'de': 'KOSTAL Batteriesteuerungs-Timeout',
+            },
+            'help': {
+                'en': '<><p>KOSTAL inverters have a setting named "Timeout for ext. battery control [s]". This is the duration for which the "force charge" and "force discharge" modes still applies after the battery control has stopped sending this mode. The battery control needs to wait for at least this duration when the modes "force charge" and "force discharge" are left, before switching to another mode.</p>'
+                      '<p>It is not possible to automatically read this setting from the KOSTAL inverter. This value has to be set to the value of the "Timeout for ext. battery control [s]" setting of the KOSTAL inverter.</p></>',
+                'de': '<><p>KOSTAL Wechselrichter haben eine Einstellung namens "Timeout ext. Batteriesteuerung [s]". Dies ist die Dauer für die der "Laden erzwingen" und "Entladen erzwingen" Modus weiter anliegt nachdem die Batteriesteuerung aufgehört hat diesen Modus zu senden. Die Batteriesteuerung muss mindestens diese Dauer abwarten, wenn die Modi "Laden erzwingen" und "Entladen erzwingen" verlassen werden, bevor in einen anderen Modus gewechselt werden kann.</p>'
+                      '<p>Es ist nicht möglich diese Einstellung automatisch aus dem KOSTAL Wechselrichter auszulesen. Dieser Wert muss auf den Wert der "Timeout ext. Batteriesteuerung [s]" Einstellung des KOSTAL Wechselrichters eingestellt werden.</p></>',
+            },
         },
     ]),
+]
+
+plenticore_warning = {
+    'en': '<><p>Please ensure that the KOSTAL inverter battery control is set to "External via protocol (Modbus TCP)". For optimal response time of the battery, please ensure that the "Timeout for ext. battery control [s]" of the inverter is configured as short as possible, but not less than 30 seconds.</p>'
+          '<p>Due to the specific battery control behaviour of KOSTAL inverters, the switch between different modes can be delayed by "Timeout for ext. battery control [s]".</p></>',
+    'de': '<><p>Bitte sicherstellen, dass die "Batteriesteuerung" im KOSTAL Wechselrichter auf "Extern über Protokoll (Modbus TCP)" konfiguriert ist. Für eine optimale Reaktionszeit der Batterie, bitte sicherstellen, dass der "Timeout ext. Batteriesteuerung [s]" des Wechselrichters so kurz wie möglich, aber nicht kürzer als 30 Sekunden, konfiguriert ist.</p>'
+          '<p>Bedingt durch das Verhalten der externen Batteriesteuerung von KOSTAL Wechselrichtern kann der Wechsel zwischen den verschiedenen Modi um den "Timeout ext. Batteriesteuerung [s]" verzögert sein.</p></>',
+}
+
+plenticore_discovering_warning = {
+    'en': '<><p>Discovering the Modbus/TCP byte order of the KOSTAL inverter. If this status persist longer than a few seconds then most likely there is a Modbus/TCP communication problem with the inverter.</p></>',
+    'de': '<><p>Die Modbus/TCP-Byte-Reihenfolge des KOSTAL Wechselrichters wird ermittelt. Sollte dieser Zustand mehr als ein paar Sekunden anhalten, dann liegt vermutlich ein Kommunikationsproblem mit dem Wechselrichter vor.</p></>',
+}
+
+plenticore_watchdog_warning = {
+    'en': '<><p>Due to the specific battery control behaviour of KOSTAL inverters, it is necessary to pause the battery control until the "Timeout for ext. battery control [s]" of the inverter has expired, when the modes "force charge" and "force discharge" are left. Only afterwards the battery control can switch to another mode.</p></>',
+    'de': '<><p>Bedingt durch das Verhalten der externen Batteriesteuerung von KOSTAL Wechselrichtern, muss beim Verlassen der Modi "Laden erzwingen" und "Entladen erzwingen" die Batteriesteuerung pausiert werden bis der "Timeout ext. Batteriesteuerung [s]" des Wechselrichters abgelaufen ist. Erst danach kann die Batteriesteuerung in einen anderen Modus wechseln.</p></>',
+}
+
+warnings = [
+    ('Kostal Plenticore Plus G2', {
+        'edit': [
+            plenticore_warning,
+        ],
+        'discovering': plenticore_discovering_warning,
+        'checking': plenticore_watchdog_warning,
+    }),
+    ('Kostal Plenticore G3', {
+        'edit': [
+            {
+                'en': '<><p>Please ensure that software version 03.05.xxxxx or newer is installed on the inverter.</p></>',
+                'de': '<><p>Bitte sicherstellen, das mindestens Software Version 03.05.xxxxx auf dem Wechselrichter installiert ist.</p></>',
+            },
+            plenticore_warning,
+        ],
+        'discovering': plenticore_discovering_warning,
+        'waiting': plenticore_watchdog_warning,
+    }),
 ]
 
 default_device_addresses = [
