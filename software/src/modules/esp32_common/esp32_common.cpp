@@ -749,19 +749,16 @@ bool ESP32Common::fill_missing_master_key()
     return true;
 }
 
-[[gnu::const]]
 bool ESP32Common::is_encrypted()
 {
     return efuse_hal_flash_encryption_enabled();
 }
 
-[[gnu::const]]
 bool ESP32Common::initHAL()
 {
     return false;
 }
 
-[[gnu::const]]
 bool ESP32Common::destroyHAL() {
     return false;
 }

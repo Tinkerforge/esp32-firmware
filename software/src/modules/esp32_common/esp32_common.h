@@ -38,14 +38,14 @@ public:
     void setup() override;
     void register_urls() override;
 
-    [[gnu::const]] inline uint32_t get_uid_num() {return uid_num;};
-    [[gnu::const]] const char *get_uid_cstr() {return uid_str->c_str();};
-    [[gnu::const]] inline const String &get_uid_str() {return *uid_str;};
-    [[gnu::const]] String get_base58_uid_str();
-    [[gnu::const]] String get_default_name(char separator = '-');
-    [[gnu::const]] String get_default_wifi_passphrase();
+    inline uint32_t get_uid_num() {return uid_num;};
+    const char *get_uid_cstr() {return uid_str->c_str();};
+    inline const String &get_uid_str() {return *uid_str;};
+    String get_base58_uid_str();
+    String get_default_name(char separator = '-');
+    String get_default_wifi_passphrase();
 
-    [[gnu::const]] static bool is_encrypted();
+    static bool is_encrypted();
 #ifdef CONFIG_SECURE_BOOT
     static bool is_locked_and_encrypted();
 #else

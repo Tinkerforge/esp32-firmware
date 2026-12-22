@@ -327,7 +327,6 @@ static_assert(__cplusplus == 202002L);
 #pragma GCC diagnostic error "-Wstrict-flex-arrays"
 #pragma GCC diagnostic error "-Wstrict-null-sentinel"
 #pragma GCC diagnostic error "-Wstrict-overflow=2"
-#pragma GCC diagnostic error "-Wsuggest-attribute=const"
 #pragma GCC diagnostic error "-Wsuggest-attribute=format"
 #pragma GCC diagnostic error "-Wsuggest-attribute=malloc"
 #pragma GCC diagnostic error "-Wsuggest-final-types"
