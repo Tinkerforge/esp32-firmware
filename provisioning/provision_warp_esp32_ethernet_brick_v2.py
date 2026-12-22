@@ -415,8 +415,11 @@ class P:
         print("Testing PLC modem connection")
         P.set_iso15118_enabled(ethernet_ip, True)
 
-        if not json.loads(P.api_get(ethernet_ip, "iso15118/state_slac/modem_found")):
-            fatal_error("PLC modem not found!")
+        start = time.monotonic()
+        while not json.loads(P.api_get(ethernet_ip, "iso15118/state_slac/modem_found")):
+            if time.monotonic() - start > 5:
+                fatal_error("PLC modem not found!")
+            time.sleep(0.05)
 
         result["plc_modem_found"] = True
 
