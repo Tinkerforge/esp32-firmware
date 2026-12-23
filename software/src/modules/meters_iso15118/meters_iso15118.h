@@ -35,7 +35,7 @@ public:
     [[gnu::const]] MeterClassID get_class() const override;
     IMeter *new_meter(uint32_t slot, Config *state, Config *errors) override;
     [[gnu::const]] const Config *get_config_prototype() override;
-    [[gnu::const]] const Config *get_state_prototype() override;
+    const Config *get_state_prototype() override;
     [[gnu::const]] const Config *get_errors_prototype() override;
 
     void update_values(float soc, float capacity, float power, EVDataSource source);

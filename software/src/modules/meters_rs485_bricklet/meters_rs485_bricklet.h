@@ -56,16 +56,16 @@ public:
     [[gnu::const]] MeterClassID get_class() const override;
     virtual IMeter *new_meter(uint32_t slot, Config *state, Config *errors) override;
     [[gnu::const]] virtual const Config *get_config_prototype() override;
-    [[gnu::const]] virtual const Config *get_state_prototype()  override;
-    [[gnu::const]] virtual const Config *get_errors_prototype() override;
+    virtual const Config *get_state_prototype()  override;
+    virtual const Config *get_errors_prototype() override;
 
     void setupRS485();
     void checkRS485State();
 
 private:
-    ConfigRoot config_prototype;
-    ConfigRoot state_prototype;
-    ConfigRoot errors_prototype;
+    Config config_prototype;
+    Config state_prototype;
+    Config errors_prototype;
     ConfigRoot sdm630_reset_prototype;
 
     MeterRS485Bricklet *meter_instance = nullptr;

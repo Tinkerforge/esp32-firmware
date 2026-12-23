@@ -70,10 +70,6 @@ void MetersModbusTCP::pre_setup()
             static_cast<uint8_t>(table_prototypes.size())
         )},
     });
-
-    errors_prototype = Config::Object({
-        {"timeout", Config::Uint32(0)},
-    });
 }
 
 [[gnu::const]]
@@ -99,6 +95,12 @@ const Config *MetersModbusTCP::get_state_prototype()
 
 const Config *MetersModbusTCP::get_errors_prototype()
 {
+    if (errors_prototype.is_null()) {
+        errors_prototype = Config::Object({
+            {"timeout", Config::Uint32(0)},
+        });
+    }
+
     return &errors_prototype;
 }
 

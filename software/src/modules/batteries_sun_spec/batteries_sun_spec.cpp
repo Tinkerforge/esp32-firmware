@@ -58,12 +58,6 @@ void BatteriesSunSpec::pre_setup()
         {"force_discharge_rate", Config::Uint8(100, 100)},
     });
 
-    state_prototype = Config::Object({
-        {"mode", Config::Enum(BatteryMode::None)},
-        {"resolving", Config::Bool(false)},
-        {"testing", Config::Bool(false)},
-    });
-
     /*errors_prototype = Config::Object({
         {"timeout", Config::Uint32(0)},
     });*/
@@ -435,6 +429,14 @@ const Config *BatteriesSunSpec::get_config_prototype()
 
 const Config *BatteriesSunSpec::get_state_prototype()
 {
+    if (state_prototype.is_null()) {
+        state_prototype = Config::Object({
+            {"mode", Config::Enum(BatteryMode::None)},
+            {"resolving", Config::Bool(false)},
+            {"testing", Config::Bool(false)},
+        });
+    }
+
     return &state_prototype;
 }
 

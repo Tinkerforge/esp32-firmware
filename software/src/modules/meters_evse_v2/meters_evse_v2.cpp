@@ -34,19 +34,6 @@ void MetersEVSEV2::pre_setup()
         {"location", Config::Enum(MeterLocation::Charger)},
         {"excluded", Config::Bool(false)},
     });
-
-    state_prototype = Config::Object({
-        {"type", Config::Uint8(0)} // 0 - not available, 1 - sdm72, 2 - sdm630, 3 - sdm72v2, ... see meter.h
-    });
-
-    errors_prototype = Config::Object({
-        {"local_timeout",        Config::Uint32(0)},
-        {"global_timeout",       Config::Uint32(0)},
-        {"illegal_function",     Config::Uint32(0)},
-        {"illegal_data_access",  Config::Uint32(0)},
-        {"illegal_data_value",   Config::Uint32(0)},
-        {"slave_device_failure", Config::Uint32(0)},
-    });
 }
 
 [[gnu::const]]
@@ -71,14 +58,30 @@ const Config *MetersEVSEV2::get_config_prototype()
     return &config_prototype;
 }
 
-[[gnu::const]]
 const Config *MetersEVSEV2::get_state_prototype()
 {
+    if (state_prototype.is_null()) {
+        state_prototype = Config::Object({
+            {"type", Config::Uint8(0)} // 0 - not available, 1 - sdm72, 2 - sdm630, 3 - sdm72v2, ... see meter.h
+        });
+    }
+
     return &state_prototype;
 }
 
 const Config *MetersEVSEV2::get_errors_prototype()
 {
+    if (errors_prototype.is_null()) {
+        errors_prototype = Config::Object({
+            {"local_timeout",        Config::Uint32(0)},
+            {"global_timeout",       Config::Uint32(0)},
+            {"illegal_function",     Config::Uint32(0)},
+            {"illegal_data_access",  Config::Uint32(0)},
+            {"illegal_data_value",   Config::Uint32(0)},
+            {"slave_device_failure", Config::Uint32(0)},
+        });
+    }
+
     return &errors_prototype;
 }
 

@@ -49,11 +49,6 @@ void MetersSunSpec::pre_setup()
         {"model_instance", Config::Uint16(0)},
         {"dc_port_type", Config::Enum(DCPortType::NotImplemented)},
     });
-
-    errors_prototype = Config::Object({
-        {"timeout", Config::Uint32(0)},
-        {"inconsistency", Config::Uint32(0)},
-    });
 }
 
 [[gnu::const]]
@@ -79,9 +74,15 @@ const Config *MetersSunSpec::get_state_prototype()
     return Config::Null();
 }
 
-[[gnu::const]]
 const Config *MetersSunSpec::get_errors_prototype()
 {
+    if (errors_prototype.is_null()) {
+        errors_prototype = Config::Object({
+            {"timeout", Config::Uint32(0)},
+            {"inconsistency", Config::Uint32(0)},
+        });
+    }
+
     return &errors_prototype;
 }
 

@@ -48,7 +48,7 @@ public:
     [[gnu::const]] BatteryClassID get_class() const override;
     virtual IBattery *new_battery(uint32_t slot, Config *state, Config *errors) override;
     [[gnu::const]] virtual const Config *get_config_prototype() override;
-    [[gnu::const]] virtual const Config *get_state_prototype() override;
+    virtual const Config *get_state_prototype() override;
     [[gnu::const]] virtual const Config *get_errors_prototype() override;
 
     void trace_timestamp();

@@ -63,16 +63,6 @@ void MetersRS485Bricklet::pre_setup()
         {"type_override", Config::Uint8(METER_TYPE_AUTO_DETECT)}
     });
 
-    state_prototype = Config::Object({
-        {"type", Config::Uint8(0)} // 0 - not available, 1 - sdm72, 2 - sdm630, 3 - sdm72v2, ... see meter.h
-    });
-
-    errors_prototype = Config::Object({
-        {"meter", Config::Uint32(0)},
-        {"bricklet", Config::Uint32(0)},
-        {"bricklet_reset", Config::Uint32(0)},
-    });
-
     sdm630_reset_prototype = Config::Object({
         {"energy_total", Config::Float(0)},
         {"energy_import", Config::Float(0)},
@@ -192,14 +182,26 @@ const Config *MetersRS485Bricklet::get_config_prototype()
     return &config_prototype;
 }
 
-[[gnu::const]]
 const Config *MetersRS485Bricklet::get_state_prototype()
 {
+    if (state_prototype.is_null()) {
+        state_prototype = Config::Object({
+            {"type", Config::Uint8(0)} // 0 - not available, 1 - sdm72, 2 - sdm630, 3 - sdm72v2, ... see meter.h
+        });
+    }
+
     return &state_prototype;
 }
 
-[[gnu::const]]
 const Config *MetersRS485Bricklet::get_errors_prototype()
 {
+    if (errors_prototype.is_null()) {
+        errors_prototype = Config::Object({
+            {"meter", Config::Uint32(0)},
+            {"bricklet", Config::Uint32(0)},
+            {"bricklet_reset", Config::Uint32(0)},
+        });
+    }
+
     return &errors_prototype;
 }

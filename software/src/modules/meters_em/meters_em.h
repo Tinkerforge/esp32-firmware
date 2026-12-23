@@ -41,8 +41,8 @@ public:
     [[gnu::const]] MeterClassID get_class() const override;
     virtual IMeter *new_meter(uint32_t slot, Config *state, Config *errors) override;
     [[gnu::const]] virtual const Config *get_config_prototype() override;
-    [[gnu::const]] virtual const Config *get_state_prototype()  override;
-    [[gnu::const]] virtual const Config *get_errors_prototype() override;
+    virtual const Config *get_state_prototype()  override;
+    virtual const Config *get_errors_prototype() override;
 
     void update_from_em_all_data(const EMAllDataCommon &all_data);
     void energy_meter_all_values_callback(const float *all_values);

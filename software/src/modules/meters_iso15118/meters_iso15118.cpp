@@ -32,10 +32,6 @@ void MetersISO15118::pre_setup()
         {"location", Config::Enum(MeterLocation::Vehicle)},
         {"excluded", Config::Bool(false)},
     });
-
-    state_prototype = Config::Object({
-        {"source", Config::Enum(EVDataSource::None)}
-    });
 }
 
 [[gnu::const]]
@@ -60,9 +56,14 @@ const Config *MetersISO15118::get_config_prototype()
     return &config_prototype;
 }
 
-[[gnu::const]]
 const Config *MetersISO15118::get_state_prototype()
 {
+    if (state_prototype.is_null()) {
+        state_prototype = Config::Object({
+            {"source", Config::Enum(EVDataSource::None)}
+        });
+    }
+
     return &state_prototype;
 }
 

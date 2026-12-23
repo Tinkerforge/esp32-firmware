@@ -137,15 +137,6 @@ void BatteriesModbusTCP::pre_setup()
         )},
     });
 
-    state_prototype = Config::Object({
-        {"active_mode", Config::Enum(BatteryMode::None)},
-        {"effective_mode", Config::Enum(BatteryMode::None)},
-        {"discovering", Config::Bool(false)},
-        {"checking", Config::Bool(false)},
-        {"waiting", Config::Bool(false)},
-        {"testing", Config::Bool(false)},
-    });
-
     /*errors_prototype = Config::Object({
         {"timeout", Config::Uint32(0)},
     });*/
@@ -580,6 +571,17 @@ const Config *BatteriesModbusTCP::get_config_prototype()
 
 const Config *BatteriesModbusTCP::get_state_prototype()
 {
+    if (state_prototype.is_null()) {
+        state_prototype = Config::Object({
+            {"active_mode", Config::Enum(BatteryMode::None)},
+            {"effective_mode", Config::Enum(BatteryMode::None)},
+            {"discovering", Config::Bool(false)},
+            {"checking", Config::Bool(false)},
+            {"waiting", Config::Bool(false)},
+            {"testing", Config::Bool(false)},
+        });
+    }
+
     return &state_prototype;
 }
 

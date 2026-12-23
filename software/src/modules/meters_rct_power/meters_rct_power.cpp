@@ -36,11 +36,6 @@ void MetersRCTPower::pre_setup()
         {"port",           Config::Uint16(8899)},
         {"virtual_meter",  Config::Enum(VirtualMeter::None)},
     });
-
-    errors_prototype = Config::Object({
-        {"timeout",           Config::Uint32(0)},
-        {"checksum_mismatch", Config::Uint32(0)},
-    });
 }
 
 MeterClassID MetersRCTPower::get_class() const
@@ -65,5 +60,12 @@ const Config *MetersRCTPower::get_state_prototype()
 
 const Config *MetersRCTPower::get_errors_prototype()
 {
+    if (errors_prototype.is_null()) {
+        errors_prototype = Config::Object({
+            {"timeout",           Config::Uint32(0)},
+            {"checksum_mismatch", Config::Uint32(0)},
+        });
+    }
+
     return &errors_prototype;
 }

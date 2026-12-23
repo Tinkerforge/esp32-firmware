@@ -43,7 +43,7 @@ public:
     virtual IMeter *new_meter(uint32_t slot, Config *state, Config *errors) override;
     [[gnu::const]] virtual const Config *get_config_prototype() override;
     [[gnu::const]] virtual const Config *get_state_prototype()  override;
-    [[gnu::const]] virtual const Config *get_errors_prototype() override;
+    virtual const Config *get_errors_prototype() override;
 
     void trace_timestamp();
 
