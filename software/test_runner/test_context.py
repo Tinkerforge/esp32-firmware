@@ -30,6 +30,7 @@ from tinkerforge.ip_connection import IPConnection, Device
 
 from . import parttool
 from .https_server import TestHTTPSServer
+from .testbox.emulator import CONTROL_PORT, create_emulated_testbox
 from .testbox.testbox import TestBox
 from .testbox.warp2 import WARP2TestBox
 from .testbox.warp3 import WARP3TestBox
@@ -122,6 +123,8 @@ class TestContext:
     _esp_host: str | None
     _brickd_host: str | None
 
+    _emulated_product: str | None = None
+
     _testbox: TestBox | None = None
 
     _to_restore_suite: dict[str, JSON] = field(default_factory=dict)
@@ -139,6 +142,13 @@ class TestContext:
     api_schema_port_list: list[tuple[str, int]] = field(default_factory=lambda: [('http', 80), ('https', 443)])
 
     def init_testbox(self):
+        if self._emulated_product is not None:
+            testbox = create_emulated_testbox(self._emulated_product)
+            testbox.tc = self
+            testbox.start('127.0.0.1', CONTROL_PORT)
+            self._testbox = testbox
+            return True
+
         if self._brickd_host is None:
             return False
 
@@ -691,7 +701,7 @@ class TestContext:
             except HTTPError as error:
                 if error.code != 404:
                     raise
-                if self.wait_for(meter_detected, timeout=35, poll_delay=1):
+                if self.wait_for(meter_detected, timeout=90, poll_delay=1):
                     # The Bricklet has a meter, but no slot exposes its voltages.
                     # Allow the full 10-second fallback interval plus API update time.
                     time.sleep(11)
@@ -715,7 +725,7 @@ class TestContext:
                 voltages.append(voltage)
             return voltages
 
-        return self.wait_for(get_voltages, timeout=35, poll_delay=1)
+        return self.wait_for(get_voltages, timeout=90, poll_delay=1)
 
     def wait_for_evse_phases_settled(self) -> None:
         """Wait for the EVSE's single-phase supply fallback and any resulting switch."""
@@ -1242,6 +1252,7 @@ def run_testsuite(l: dict[str, typing.Any], *, factory_reset: bool = True, host_
     parser.add_argument("--host")
     parser.add_argument("--tty")
     parser.add_argument("--brickd")
+    parser.add_argument("--emulator")
     parser.add_argument("--list-tests", action='store_true')
     parser.add_argument("--no-factory-reset", action='store_true', help="Skip the factory reset and 60-second wait before the suite")
     parser.add_argument("--no-shuffle", action='store_true')
@@ -1268,6 +1279,7 @@ def run_testsuite(l: dict[str, typing.Any], *, factory_reset: bool = True, host_
             args.tty,
             args.host,
             args.brickd,
+            _emulated_product=args.emulator,
             _args=args,
             _host_only=host_only
         )

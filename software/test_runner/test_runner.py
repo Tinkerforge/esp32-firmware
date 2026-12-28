@@ -107,6 +107,7 @@ def main():
     parser.add_argument("--host",                            help="ESP under test. Also used to determine which tests to run if no test filter is given")
     parser.add_argument("--tty",                             help="Path to the serial device of the ESP under test.")
     parser.add_argument("--brickd",                          help="Host of the brick daemon that controls the testbox hardware")
+    parser.add_argument("--emulator",                        help="Product that is emulated by emulator.py. Used instead of --brickd")
     parser.add_argument("--list-tests", action='store_true', help="Skip all tests that would be executed, only print their names")
     parser.add_argument("--no-factory-reset", action='store_true', help="Skip the factory reset and 60-second wait before each suite")
     parser.add_argument("--no-shuffle", action='store_true', help="Don't shuffle test suites and tests")
@@ -210,6 +211,8 @@ def main():
                 proc_args += ['--tty', args.tty]
             if args.brickd is not None:
                 proc_args += ['--brickd', args.brickd]
+            if args.emulator is not None:
+                proc_args += ['--emulator', args.emulator]
             if args.list_tests:
                 proc_args += ['--list-tests']
             if args.no_factory_reset:
