@@ -48,6 +48,7 @@ public:
         static_assert(BLOCK_SIZE % sizeof(T) == 0);
 
         size_t blocks = this->used_blocks();
+        size_t skipped = 0;
 
         for (size_t block_idx = 0; block_idx < blocks; ++block_idx) {
             size_t block_len;
@@ -56,10 +57,12 @@ public:
 
             for (size_t i = 0; i < block_len / sizeof(T); ++i) {
                 if (block[i] == needle) {
-                    start = mod_buf_size(start + block_idx * BLOCK_SIZE + i * sizeof(T) + 1);
+                    start = mod_buf_size(start + skipped + i * sizeof(T) + 1);
                     return;
                 }
             }
+
+            skipped += block_len;
         }
 
         // If we don't find the needle, drop everything.
