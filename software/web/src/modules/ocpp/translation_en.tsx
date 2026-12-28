@@ -97,7 +97,7 @@ let x = {
             "connector_state_2": "Connected, not authorized",
             "connector_state_3": "Not connected, authorizing",
             "connector_state_4": "Plug detected, authorizing",
-            "connector_state_5": "Angeschlossen, authorizing",
+            "connector_state_5": "Connected, authorizing",
             "connector_state_6": "Not connected, authorized",
             "connector_state_7": "Plug detected, authorized",
             "connector_state_8": "Transaction in progress",
