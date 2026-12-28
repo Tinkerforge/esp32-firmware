@@ -1212,6 +1212,9 @@ class Stage3:
             ap = self.get_iso15118_attenuation_profile_function()
             result['iso15118_attenuation_profile'] = ap
 
+            if 0 in ap:
+                fatal_error(f"ISO 15118 attenuation profile was not measured!\nProfile: {",".join([str(x) for x in ap])}")
+
             for i, v in enumerate(ap[:-1]):
                 if v >= (ATTENUATION_PROFILE_THRESHOLD[i] + 10): # temporary +10 until we have more data
                     fatal_error(f"ISO 15118 attenuation profile entry {i} out of range: {v} >= {ATTENUATION_PROFILE_THRESHOLD[i]}!\nProfile: {",".join([str(x) for x in ap])}")
