@@ -347,7 +347,6 @@ de_hyph = [
     "Au-then-ti-fi-zie-rung",
     "Au-then-ti-fi-zie-rungs-ge-heim-nis",
     "Fehler-zähler",
-    "Inter-faces",
     "Ty-pi-scher-wei-se",
     "Zugangs-daten",
     "un-be-kann-tes",
@@ -1737,6 +1736,23 @@ de_hyph = [
     "un-ter-nimmt",
     "Ent-hal-te-ne",
     "über-prüft",
+    "Au-tho-ri-za-tion",
+    "Au-tho-rize",
+    "Heart-beat",
+    "Iden-ti-fi-er",
+    "In-di-ca-tion",
+    "Pro-duc-tion",
+    "Re-gis-ter",
+    "Solar-Edge",
+    "Status-Notifications",
+    "Web-Socket",
+    "Wire-Guard",
+    "au-then-ti-ca-tion",
+    "com-plet-ed",
+    "dis-cov-ery",
+    "ini-tial-i-za-tion",
+    "se-lec-tion",
+    "tinker-forge",
 ]
 
 en_hyph = [
@@ -2345,9 +2361,15 @@ en_hyph = [
     "es-ti-mates",
     "re-port-ing",
     "au-to-ma-tion",
+    "In-stal-la-tion",
+    "In-ter-faces",
+    "Pass-phrase",
 ]
 
-hyphenations = [(x.replace("-", ""), x.replace("-", "\u00AD")) for x in de_hyph + en_hyph]
+hyphenations = {
+    "de": {x.replace("-", ""): x.replace("-", "\u00AD") for x in de_hyph},
+    "en": {x.replace("-", ""): x.replace("-", "\u00AD") for x in en_hyph},
+}
 
 allowed_missing = set([
     "1716882142",

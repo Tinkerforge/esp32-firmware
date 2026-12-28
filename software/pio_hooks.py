@@ -442,17 +442,18 @@ def hyphenate(text, lang):
 
     def repl(m: re.Match):
         word = m.group(0)
+        replacement = hyphenations[lang].get(word)
 
-        for left, right in hyphenations:
-            if word == left:
-                return right
-        else:
-            if len(word) > HYPHENATE_THRESHOLD and word not in allowed_missing:
-                missing_hyphenation = missing_hyphenations.setdefault(lang, [])
+        if replacement != None:
+            return replacement
 
-                if word not in missing_hyphenation:
-                    missing_hyphenation.append(word)
-            return word
+        if len(word) > HYPHENATE_THRESHOLD and word not in allowed_missing:
+            missing_hyphenation = missing_hyphenations.setdefault(lang, [])
+
+            if word not in missing_hyphenation:
+                missing_hyphenation.append(word)
+
+        return word
 
     return re.sub(r'\w+', repl, text)
 
