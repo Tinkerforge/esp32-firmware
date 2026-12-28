@@ -457,6 +457,78 @@ def hyphenate(text, lang):
 
     return re.sub(r'\w+', repl, text)
 
+def print_missing_hyphenations():
+    dicts = {
+        # pyphen ignores the two-level format (NEXTLEVEL) of its bundled de_DE dictionary, use a single-level dictionary instead
+        'de': Pyphen(filename='hyph_de_1996.dic'),
+        'en': Pyphen(lang='en_US'),
+    }
+    missing_en = set(x.lower() for x in missing_hyphenations.get('en', []))
+    identifiers = []
+
+    def find_existing_hyphenation(word, lang):
+        candidates = [v.replace('\u00AD', '-') for k, v in hyphenations[lang].items() if k.lower() == word.lower()]
+
+        if len(candidates) == 0:
+            return None
+
+        return max(candidates, key=lambda x: x.count('-'))
+
+    def apply_hyphenation(word, hyphenation):
+        letters = iter(word)
+
+        return ''.join(x if x == '-' else next(letters) for x in hyphenation)
+
+    def print_suggestion(suggestion, comment):
+        line = '    "{}",'.format(suggestion)
+
+        print('{:<40} # {}'.format(line, comment) if comment != None else line)
+
+    print("Missing hyphenations detected. Add those to hyphenations.py!")
+
+    for lang, words in missing_hyphenations.items():
+        print("  {}".format(lang))
+
+        for word in words:
+            existing = find_existing_hyphenation(word, lang)
+
+            if existing != None:
+                print_suggestion(apply_hyphenation(word, existing), 'from existing "{}"'.format(existing))
+                continue
+
+            if re.search(r'[_\d]|\w[A-Z]', word) != None:
+                if word not in identifiers:
+                    identifiers.append(word)
+
+                continue
+
+            suggestion = dicts[lang].inserted(word)
+            comment = None
+
+            # The German dictionary produces wrong hyphenations for English words. If a word
+            # is also used in the English translation then show the English hyphenation as well
+            if lang == 'de':
+                english = find_existing_hyphenation(word, 'en')
+
+                if english != None:
+                    english = apply_hyphenation(word, english)
+                elif word.lower() in missing_en:
+                    english = dicts['en'].inserted(word)
+
+                if english != None and english != suggestion:
+                    comment = 'en: "{}"'.format(english)
+
+            print_suggestion(suggestion, comment)
+
+    if len(identifiers) > 0:
+        print("  identifiers (?)")
+
+        for word in identifiers:
+            hyphenated = re.sub(r'(?<=[a-zäöüß])(?=[A-ZÄÖÜ])', '-', word)
+            has_alternative = hyphenated != word and re.search(r'[_\d]', word) == None
+
+            print_suggestion(word, 'or "{}"'.format(hyphenated) if has_alternative else None)
+
 def hyphenate_translation(translation, language):
     translation = translation.encode('utf-8')
     translation_rows = translation.split(b'\n')
@@ -2126,23 +2198,8 @@ def main():
         '{{{translation}}}': translation_str,
     })
 
-    global missing_hyphenations
     if len(missing_hyphenations) > 0:
-        print("Missing hyphenations detected. Add those to hyphenations.py!")
-        dicts = None
-        langs = {
-            'de': 'de_DE',
-            'en': 'en_US'
-        }
-        dicts = {k: Pyphen(lang=langs[k]) for k in missing_hyphenations.keys()}
-
-        for lang, lst in missing_hyphenations.items():
-            print("  {}".format(lang))
-            for x in lst:
-                if dicts is None:
-                    print("    {}".format(x))
-                else:
-                    print('    "{}",'.format(dicts[lang].inserted(x)))
+        print_missing_hyphenations()
 
     # Generate enums
     def generate_enums(directory, backend_module):
