@@ -32,6 +32,7 @@
 #include "generated/module_dependencies.h"
 
 #include <ETH.h>
+#include <esp_mac.h>
 #include <esp_netif.h>
 #include <lwip/tcpip.h>
 
@@ -46,6 +47,9 @@
 #include "gcc_warnings.h"
 
 constexpr size_t EMAC_TASK_STACK_SIZE = 2560;
+
+// Set by test_runner/emulator.py. No real ESP32 has this prefix.
+static constexpr uint8_t EMULATOR_MAC_PREFIX[3] = {0x02, 0x42, 0x23};
 
 static constexpr uint8_t IGMP_MAC[6] = {0x01, 0x00, 0x5e, 0x00, 0x00, 0x01};
 
@@ -192,12 +196,25 @@ void Ethernet::print_con_duration()
     }
 }
 
+static bool eth_begin()
+{
+    uint8_t factory_mac[6] = {};
+    esp_efuse_mac_get_default(factory_mac);
+
+    if (memcmp(factory_mac, EMULATOR_MAC_PREFIX, sizeof(EMULATOR_MAC_PREFIX)) != 0) {
+        return ETH.begin();
+    }
+
+    logger.printfln("Running in esp-emulator. Using generic PHY.");
+    return ETH.begin(ETH_PHY_GENERIC, ETH_PHY_ADDR, ETH_PHY_MDC, ETH_PHY_MDIO, ETH_PHY_POWER, ETH_CLK_MODE);
+}
+
 static void eth_async_begin(void *arg)
 {
     const uint32_t my_generation = reinterpret_cast<uintptr_t>(arg);
 
     if (eth_begin_generation.load() == my_generation) {
-        if (!ETH.begin()) {
+        if (!eth_begin()) {
             logger.printfln("Async start failed. PHY broken?");
         }
     } else {
@@ -854,7 +871,7 @@ void Ethernet::apply_config()
             const BaseType_t ret = xTaskCreatePinnedToCore(eth_async_begin, "eth_async_begin", 2560, reinterpret_cast<void *>(gen), uxTaskPriorityGet(nullptr) + 1, nullptr, 1);
             if (ret != pdPASS) {
                 logger.printfln("eth_async_begin task could not be created: %s (0x%lx)", esp_err_to_name(ret), static_cast<uint32_t>(ret));
-                if (!ETH.begin()) {
+                if (!eth_begin()) {
                     logger.printfln("Start failed. PHY broken?");
                 }
             }
