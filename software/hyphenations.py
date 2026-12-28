@@ -31,7 +31,6 @@ de_hyph = [
     'aus-geführt',
     'aus-gelesen',
     'aus-ge-wählten',
-    'auto-ma-tion',
     'Auto-ma-tisch',
     'auto-matisch',
     'auto-matische',
@@ -1741,6 +1740,10 @@ de_hyph = [
     "La-de-ab-lauf",
     "Kom-mu-ni-ka-ti-ons-pro-to-koll",
     "schei-tert",
+    "Stan-dard-mä-ßig",
+    "un-ter-nimmt",
+    "Ent-hal-te-ne",
+    "über-prüft",
 ]
 
 en_hyph = [
@@ -2330,10 +2333,6 @@ en_hyph = [
     "Lim-i-ta-tion",
     "Re-quest-ed",
     "au-to-charge",
-    "Stan-dard-mä-ßig",
-    "un-ter-nimmt",
-    "Ent-hal-te-ne",
-    "über-prüft",
     "un-plugged",
     "Ver-i-fy-ing",
     "pa-ram-e-ters",
@@ -2354,6 +2353,7 @@ en_hyph = [
     "through-out",
     "es-ti-mates",
     "re-port-ing",
+    "au-to-ma-tion",
 ]
 
 hyphenations = [(x.replace("-", ""), x.replace("-", "\u00AD")) for x in de_hyph + en_hyph]
