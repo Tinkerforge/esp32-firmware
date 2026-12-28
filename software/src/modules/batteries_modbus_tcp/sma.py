@@ -70,7 +70,7 @@ warnings = [
                 'en': '<><p>These SMA inverter series are not supported: Sunny Boy Smart Energy, Sunny Tripower Storage and Sunny Island.</p>'
                       '<p>SMA\'s own <a href="https://manuals.sma.de/HM-20/en-US/8644254859.html">forecast-based charging</a> might interfere with the battery control. Please ensure that forecast-based charging is disabled in the SMA Sunny Portal.</p></>',
                 'de': '<><p>Diese SMA Wechselrichterserien werden nicht unterstützt: Sunny Boy Smart Energy, Sunny Tripower Storage und Sunny Island.</p>'
-                      '<p>Das SMA eigene <a href="https://manuals.sma.de/HM-20/de-DE/8644254859.html">prognosebasierte Batterieladen</a> kann die Batteriesteuerung beinträchtigen. Bitte sicherstellen, dass das prognosebasierte Batterieladen im SMA Sunny Portal deaktiviert ist.</p></>',
+                      '<p>Das SMA eigene <a href="https://manuals.sma.de/HM-20/de-DE/8644254859.html">prognosebasierte Batterieladen</a> kann die Batteriesteuerung beeinträchtigen. Bitte sicherstellen, dass das prognosebasierte Batterieladen im SMA Sunny Portal deaktiviert ist.</p></>',
             },
         ],
     }),

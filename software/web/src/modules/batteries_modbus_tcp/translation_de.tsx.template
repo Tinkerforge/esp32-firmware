@@ -30,7 +30,7 @@ let x = {
             "device_address": "Geräteadresse",
             "device_address_muted": /*SFN*/(device_address: number) => "typischerweise " + device_address/*NF*/,
             "repeat_interval": "Wiederholungs-Interval",
-            "repeat_interval_muted": "0 deaktivert Wiederholung",
+            "repeat_interval_muted": "0 deaktiviert Wiederholung",
             "register_title": /*SFN*/(mode: string, mode_long: string) => "Speichermodus: " + mode + " (" + mode_long + ")"/*NF*/,
             "register_address_mode": "Adressmodus",
             "register_address_mode_address": "Registeradresse (beginnt bei 0)",

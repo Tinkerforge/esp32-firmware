@@ -283,7 +283,7 @@ let x = {
             "led_indication_on": "An",
             "led_indication_blinking": "Bestätigendes Blinken",
             "led_indication_flickering": "Ablehnendes Blinken",
-            "led_indication_breathing": "Auffordendes Blinken",
+            "led_indication_breathing": "Aufforderndes Blinken",
             "led_indication_error": /*SFN*/(count: number) => {
                 return "Blinken (" + count + "x)";
             }/*NF*/,
