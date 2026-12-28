@@ -143,7 +143,8 @@ def test_local_and_simulated_charger(tc: TestContext):
         tc.override_config(cleanup, "power_manager/charge_mode", {"mode": ConfigChargeMode.FAST})
 
         tc.reboot()
-        tc.wait_for(lambda: tc.assert_(all(c["lu"] != 0 for c in tc.api("charge_manager/state")["chargers"])), timeout=60, poll_delay=1)
+        # The supported current is 0 while require_meter waits for its first meter check after a factory reset.
+        tc.wait_for(lambda: tc.assert_(all(c["lu"] != 0 and c["sc"] != 0 for c in tc.api("charge_manager/state")["chargers"])), timeout=60, poll_delay=1)
 
         cleanup.callback(unplug_test_vehicle, tc, testbox)
         testbox.set_cp("B")

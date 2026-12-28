@@ -84,13 +84,24 @@ def suite_teardown(tc: TestContext):
 
     cfg(tc, _old_config)
 
+def is_meter_required_by_default(tc: TestContext) -> bool:
+    if tc.device_type().is_eltako():
+        return True
+
+    if not tc.api('info/modules').get('factory_data'):
+        return False
+
+    from software.src.modules.factory_data.generated.sku_model_enum import SKUModel
+
+    return tc.api('factory_data/state/sku_model') in (SKUModel.PRO, SKUModel.EICHRECHT)
+
 def test_default(tc: TestContext):
     tc.api('config/reset', 'require_meter/config')
     tc.get_testbox().connect_meter('none')
     tc.api('evse/reset', None)
     tc.reboot()
 
-    if tc.device_type().is_eltako():
+    if is_meter_required_by_default(tc):
         # Without a meter, charging is only blocked after the boot grace period of 90 s, so only check that it is enabled.
         tc.wait_for(lambda: tc.assert_eq(PRO_ENABLED, cfg(tc)), timeout=SETTLE_TIMEOUT)
         tc.wait_for(lambda: tc.assert_true(tc.api('evse/slots/13')['active']), timeout=SETTLE_TIMEOUT)
