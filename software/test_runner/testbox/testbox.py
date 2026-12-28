@@ -102,6 +102,7 @@ class TestBox(Protocol):
     def get_gpio_index(self, gpio: GPIO) -> int: self.__not_implemented()
 
     def set_emulated_card_id(self, tag_id: list[int] | None) -> None: self.__not_implemented()
+    def wait_for_emulated_card_contact(self, timeout: float) -> None: self.__not_implemented()
 
     def is_secure_boot_enabled(self) -> bool: raise NotImplementedError()
 

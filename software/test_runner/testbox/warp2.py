@@ -200,6 +200,10 @@ class WARP2TestBox(TestBox):
         self.H.cardemu_set_tag_id(7, tag_id)
         self.H.set_mode(self.H.MODE_CARDEMU)
 
+    def wait_for_emulated_card_contact(self, timeout: float):
+        self.tc.wait_for(lambda: self.tc.assert_eq(self.H.CARDEMU_STATE_DISCOVER_READY, self.H.cardemu_get_state().state),
+                         timeout=timeout)
+
     def is_secure_boot_enabled(self):
         return False
 

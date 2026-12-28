@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --group tests --script
 
 from collections.abc import Generator
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from time import sleep
 from urllib.error import HTTPError
 from uuid import uuid4
@@ -11,8 +11,7 @@ import tinkerforge_util as tfutil
 
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext, random_nfc_tag_id
-from software.test_runner.testbox.warp2 import WARP2TestBox
-from software.test_runner.testbox.warp4 import WARP4TestBox
+from software.test_runner.testbox.testbox import TestBox
 
 
 RESCAN_WINDOW_MS = 2000
@@ -135,25 +134,17 @@ def test_empty_tag_id_is_ignored(tc: TestContext) -> None:
 
 
 @contextmanager
-def emulate_type4_tag(tc: TestContext, uid: bytes) -> Generator[BrickletNFC, None, None]:
+def emulate_type4_tag(tc: TestContext, uid: bytes) -> Generator[TestBox, None, None]:
     if 'nfc' not in tc.api('info/features'):
         tc.skip('The charger has no NFC reader')
 
     box = tc.get_testbox()
-    if not isinstance(box, (WARP2TestBox, WARP4TestBox)) or box.H is None:
-        tc.skip('A WARP2 or WARP4 testbox with an NFC Bricklet is required')
-    bricklet = box.H
+    box.set_emulated_card_id(list(uid))
 
-    original_mode = bricklet.get_mode()
-    original_tag = bricklet.cardemu_get_tag_id()
-
-    with ExitStack() as cleanup:
-        cleanup.callback(bricklet.set_mode, original_mode)
-        cleanup.callback(bricklet.cardemu_set_tag_id, original_tag.tag_id_length, original_tag.tag_id_data)
-        cleanup.callback(box.set_emulated_card_id, None)
-        box.set_emulated_card_id(list(uid))
-
-        yield bricklet
+    try:
+        yield box
+    finally:
+        box.set_emulated_card_id(None)
 
 
 def test_emulated_type4_tag_is_seen(tc: TestContext) -> None:
@@ -166,9 +157,8 @@ def test_emulated_four_byte_type4_tag_is_ignored(tc: TestContext) -> None:
     uid = b'\x04' + uuid4().bytes[:3]
     tag_id = uid.hex(':').upper()
 
-    with emulate_type4_tag(tc, uid) as bricklet:
-        tc.wait_for(lambda: tc.assert_eq(BrickletNFC.CARDEMU_STATE_DISCOVER_READY, bricklet.cardemu_get_state().state),
-                    timeout=WAIT_TIMEOUT_S)
+    with emulate_type4_tag(tc, uid) as box:
+        box.wait_for_emulated_card_contact(WAIT_TIMEOUT_S)
         # Discovery confirms RF contact; allow time for the asynchronous reader callback.
         sleep(2)
         for path in ('nfc/seen_tags', 'nfc/seen_tags_at'):
