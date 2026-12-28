@@ -70,10 +70,8 @@ table_prototypes = [
 ]
 
 table_lookup_extras = [
-    ('Carlo Gavazzi EM24 DIN', 'max_register_count = 11;'),
     ('Carlo Gavazzi EM100', '''
         carlo_gavazzi_em100.phase = ephemeral_table_config->get("phase")->asEnum<CarloGavazziPhase>();
-        max_register_count = 50;
 
         switch (carlo_gavazzi_em100.phase) {
         case CarloGavazziPhase::None:
@@ -99,7 +97,6 @@ table_lookup_extras = [
     ),
     ('Carlo Gavazzi ET100', '''
         carlo_gavazzi_et100.phase = ephemeral_table_config->get("phase")->asEnum<CarloGavazziPhase>();
-        max_register_count = 50;
 
         switch (carlo_gavazzi_et100.phase) {
         case CarloGavazziPhase::None:
@@ -123,14 +120,8 @@ table_lookup_extras = [
             break;
         }'''
     ),
-    ('Carlo Gavazzi EM210', 'max_register_count = 61;'),
-    ('Carlo Gavazzi EM270', 'max_register_count = 18;'),
-    ('Carlo Gavazzi EM280', 'max_register_count = 18;'),
-    ('Carlo Gavazzi EM300', 'max_register_count = 50;'),
-    ('Carlo Gavazzi ET300', 'max_register_count = 50;'),
     ('Carlo Gavazzi EM510', '''
         carlo_gavazzi_em510.phase = ephemeral_table_config->get("phase")->asEnum<CarloGavazziPhase>();
-        max_register_count = 50;
 
         switch (carlo_gavazzi_em510.phase) {
         case CarloGavazziPhase::None:
@@ -154,6 +145,18 @@ table_lookup_extras = [
             break;
         }'''
     )
+]
+
+max_register_counts = [
+    ('Carlo Gavazzi EM24 DIN', 11),
+    ('Carlo Gavazzi EM100', 50),
+    ('Carlo Gavazzi ET100', 50),
+    ('Carlo Gavazzi EM210', 61),
+    ('Carlo Gavazzi EM270', 18),
+    ('Carlo Gavazzi EM280', 18),
+    ('Carlo Gavazzi EM300', 50),
+    ('Carlo Gavazzi ET300', 50),
+    ('Carlo Gavazzi EM510', 50),
 ]
 
 default_device_addresses = [

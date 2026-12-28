@@ -85,6 +85,7 @@ table_typenames = []
 table_news = []
 table_lookup_extras = {}
 table_lookup_cases = []
+max_register_counts = {}
 default_device_addresses = []
 specs = []
 virtual_meters = collections.OrderedDict()
@@ -100,8 +101,8 @@ with open('meter_modbus_tcp.h', 'r') as f:
             METER_MODBUS_TCP_REGISTER_BUFFER_SIZE = int(m.group(1))
             break
 
-# value indices are stored as uint8_t, the values 0xFC to 0xFF are reserved for special markers
-VALUE_INDEX_MAX = 0xFB
+# value indices are stored as uint8_t, the values 0xFD to 0xFF are reserved for special markers
+VALUE_INDEX_MAX = 0xFC
 
 if meters_max_values_per_meter - 1 > VALUE_INDEX_MAX:
     print(f'Error: meters_max_values_per_meter {meters_max_values_per_meter} is too big for uint8_t value indices')
@@ -123,6 +124,9 @@ for module in modules:
             extra += '\n'
 
         table_lookup_extras[table_lookup_extra[0]] = extra
+
+    for max_register_count in getattr(module, 'max_register_counts', []):
+        max_register_counts[util.FlavoredName(max_register_count[0]).get().space] = max_register_count[1]
 
     for table_prototype in module.table_prototypes:
         table_id = util.FlavoredName(table_prototype[0]).get()
@@ -304,13 +308,8 @@ for spec in specs:
         last_register_count = 0
         adjacent_register_count = 0
         unconfirmed_gap_filler_addresses = []
-        max_register_count = METER_MODBUS_TCP_REGISTER_BUFFER_SIZE
-
-        if table_id.space in table_lookup_extras:
-            m = re.search(r'max_register_count = (\d+);', table_lookup_extras[table_id.space].replace('\n', ' '))
-
-            if m != None:
-                max_register_count = min(max_register_count, int(m.group(1)))
+        max_register_count = min(METER_MODBUS_TCP_REGISTER_BUFFER_SIZE, max_register_counts.get(table_id.space, METER_MODBUS_TCP_REGISTER_BUFFER_SIZE))
+        read_blocks = []
 
         for i, value in enumerate(spec_values):
             if value['name'] in value_names:
@@ -439,12 +438,43 @@ for spec in specs:
                 last_start_address = start_address
                 last_register_count = register_count
 
+                register_type = value.get('register_type', spec['register_type'])
+                read_block = read_blocks[-1] if len(read_blocks) > 0 else None
+
+                is_adjacent = read_block != None \
+                              and register_type == read_block['register_type'] \
+                              and start_address >= read_block['start_address'] \
+                              and start_address <= read_block['adjacent_end_address']
+
+                if value['value_id'] == 'VALUE_ID_GAP_FILLER':
+                    if is_adjacent:
+                        read_block['adjacent_end_address'] = max(read_block['adjacent_end_address'], start_address + register_count)
+                elif is_adjacent and start_address + register_count - read_block['start_address'] <= max_register_count:
+                    read_block['adjacent_end_address'] = max(read_block['adjacent_end_address'], start_address + register_count)
+                    read_block['register_count'] = max(read_block['register_count'], start_address + register_count - read_block['start_address'])
+                else:
+                    read_blocks.append({
+                        'register_type': register_type,
+                        'start_address': start_address,
+                        'adjacent_end_address': start_address + register_count,
+                        'register_count': register_count,
+                        'specs_length': 0,
+                    })
+
             value['_address_name'] = address_name
+
+            if value['value_id'] == 'VALUE_ID_GAP_FILLER':
+                value_addresses.append(f'    // [{address_name.replace(" ", "")}] = {start_address} /* {register_count} */')
+                value_addresses[-1] += f'{" " * (84 - len(value_addresses[-1]))} //      confirmed'
+                continue
 
             value_addresses.append(f'    {address_name.replace(" ", "")} = {start_address} /* {register_count} */,')
 
-            if value['value_id'] == 'VALUE_ID_GAP_FILLER':
-                value_addresses[-1] += f'{" " * (84 - len(value_addresses[-1]))} //      confirmed'
+            if len(read_blocks) == 0:
+                print(f'Error: Virtual value {spec_name.space} / {value["name"]} has no non-virtual value before it')
+                sys.exit(1)
+
+            read_blocks[-1]['specs_length'] += 1
 
             scale_factor = value.get('scale_factor', 1.0)
 
@@ -465,9 +495,6 @@ for spec in specs:
                 value_index_is_identity = False
             elif value['value_id'] == 'VALUE_ID_DEBUG':
                 value_index.append('    VALUE_INDEX_DEBUG,')
-                value_index_is_identity = False
-            elif value['value_id'] == 'VALUE_ID_GAP_FILLER':
-                value_index.append('    VALUE_INDEX_GAP_FILLER,')
                 value_index_is_identity = False
             else:
                 if value['value_id'] in value_ids_raw:
@@ -509,6 +536,9 @@ for spec in specs:
 
         specs_cpp.append(f'static const MeterModbusTCP::ValueSpec {spec_name.under}_specs[] = {{\n{"\n".join(value_specs)}\n}};')
 
+        specs_cpp.append(f'static const MeterModbusTCP::ReadBlock {spec_name.under}_blocks[] = {{\n'
+                         f'{"\n".join(["    {{{0}, {1}}},".format(read_block["register_count"], read_block["specs_length"]) for read_block in read_blocks])}\n}};')
+
         if len(value_ids) > 0:
             specs_cpp.append(f'static const MeterValueID {spec_name.under}_ids[] = {{\n{"\n".join(value_ids)}\n}};')
 
@@ -516,7 +546,8 @@ for spec in specs:
             specs_cpp.append(f'static const uint8_t {spec_name.under}_index[] = {{\n{"\n".join(value_index)}\n}};')
 
         specs_cpp.append(f'extern const MeterModbusTCP::TableSpec {spec_name.under}_table = {{\n'
-                         f'    {spec_name.under}_specs,\r')
+                         f'    {spec_name.under}_specs,\n'
+                         f'    {spec_name.under}_blocks,\r')
 
         if len(value_ids) > 0:
             specs_cpp.append(f'    {spec_name.under}_ids,\r')
@@ -528,7 +559,7 @@ for spec in specs:
         else:
             specs_cpp.append(f'    {spec_name.under}_index,\r')
 
-        specs_cpp.append(f'    ARRAY_SIZE({spec_name.under}_specs),\r')
+        specs_cpp.append(f'    ARRAY_SIZE({spec_name.under}_blocks),\r')
 
         if len(value_ids) > 0:
             specs_cpp.append(f'    ARRAY_SIZE({spec_name.under}_ids),\r')
@@ -668,10 +699,9 @@ h += '#pragma once\n\n'
 h += '#include "config.h"\n'
 h += '#include "../meter_modbus_tcp.h"\n'
 h += '#include "meter_modbus_tcp_table_id.enum.h"\n\n'
-h += '#define VALUE_INDEX_META       0xFEu\n'
-h += '#define VALUE_INDEX_DEBUG      0xFDu\n'
-h += '#define VALUE_INDEX_GAP_FILLER 0xFCu\n'
-h += '#define VALUE_INDEX_CUT_OFF    VALUE_INDEX_GAP_FILLER\n\n'
+h += '#define VALUE_INDEX_META    0xFEu\n'
+h += '#define VALUE_INDEX_DEBUG   0xFDu\n'
+h += '#define VALUE_INDEX_CUT_OFF VALUE_INDEX_DEBUG\n\n'
 h += f'#define START_ADDRESS_VIRTUAL_BASE {START_ADDRESS_VIRTUAL_BASE}\n\n'
 h += 'void get_meter_modbus_tcp_table_prototypes(std::vector<ConfUnionPrototype<MeterModbusTCPTableID>> *table_prototypes);\n\n'
 h += '\n\n'.join(specs_h).replace('\r\n', '') + '\n'

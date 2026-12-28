@@ -56,11 +56,17 @@ public:
         float scale_factor;
     };
 
+    struct ReadBlock {
+        uint8_t register_count;
+        uint8_t specs_length;
+    };
+
     struct TableSpec {
         const ValueSpec *specs;
+        const ReadBlock *blocks;
         const MeterValueID *ids;
         const uint8_t *index; // nullptr means identity mapping
-        uint16_t specs_length;
+        uint16_t blocks_length;
         uint16_t ids_length;
         MeterLocation fixed_location;
         bool f32_negative_max_as_nan;
@@ -95,8 +101,8 @@ private:
 
     const TableSpec *table = nullptr;
     const TableSpec *primary_table = nullptr;
-    size_t read_index = 0;
-    size_t max_register_count = METER_MODBUS_TCP_REGISTER_BUFFER_SIZE;
+    size_t spec_index = 0;
+    size_t block_index = 0;
     uint16_t register_buffer[METER_MODBUS_TCP_REGISTER_BUFFER_SIZE];
     MeterModbusTCPTableID table_id;
 #include "generated/meter_modbus_tcp_virtual_meter_union.inc"

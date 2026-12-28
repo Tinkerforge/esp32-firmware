@@ -9,8 +9,8 @@ table_prototypes = [
     ('Solis Hybrid Inverter', ['device_address', 'virtual_meter']),
 ]
 
-table_lookup_extras = [
-    ('Solis Hybrid Inverter', 'max_register_count = 50;'),
+max_register_counts = [
+    ('Solis Hybrid Inverter', 50),
 ]
 
 default_device_addresses = [

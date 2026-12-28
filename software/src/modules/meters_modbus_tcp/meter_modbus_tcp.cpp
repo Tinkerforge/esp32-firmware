@@ -32,6 +32,7 @@
 #include "tools/sun_spec.h"
 #include "tools/hexdump.h"
 
+#include "options.h"
 #include "gcc_warnings.h"
 
 // Pro V1 and Pro V2 read the same registers, just with different scale factors
@@ -98,6 +99,10 @@ static const FoxESSH3ProVersionTables fox_ess_h3_pro_version_tables[] = {
 #define trace(fmt, ...) do {} while (0)
 #endif
 
+// ReadBlock stores its register and spec counts as uint8_t
+static_assert(METER_MODBUS_TCP_REGISTER_BUFFER_SIZE <= UINT8_MAX);
+static_assert(OPTIONS_METERS_MODBUS_TCP_MAX_CUSTOM_REGISTERS() <= UINT8_MAX);
+
 MeterClassID MeterModbusTCP::get_class() const
 {
     return MeterClassID::ModbusTCP;
@@ -125,6 +130,9 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
             // FIXME: leaking this, because as of right now meter instances don't get destroyed
             TableSpec *custom_table = new TableSpec;
             ValueSpec *custom_specs = new ValueSpec[registers_count];
+            ReadBlock blocks[OPTIONS_METERS_MODBUS_TCP_MAX_CUSTOM_REGISTERS()]; // worst case is one block per register
+            uint16_t blocks_length = 0;
+            size_t block_start_address = 0;
             MeterValueID *custom_ids = new MeterValueID[registers_count];
 
             for (size_t i = 0; i < registers_count; ++i) {
@@ -138,11 +146,36 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
                 custom_specs[i].scale_factor = register_->get("scale")->asFloat();
 
                 custom_ids[i] = register_->get("id")->asEnum<MeterValueID>();
+
+                size_t start_address = custom_specs[i].start_address;
+                size_t register_count = MODBUS_VALUE_TYPE_TO_REGISTER_COUNT(custom_specs[i].value_type);
+
+                if (blocks_length > 0 && custom_specs[i].register_type == custom_specs[i - 1].register_type) {
+                    ReadBlock *block = &blocks[blocks_length - 1];
+                    size_t block_register_count = block->register_count;
+
+                    if (start_address >= block_start_address
+                     && start_address <= block_start_address + block_register_count
+                     && start_address + register_count - block_start_address <= METER_MODBUS_TCP_REGISTER_BUFFER_SIZE) {
+                        block->register_count = static_cast<uint8_t>(std::max(block_register_count, start_address + register_count - block_start_address));
+                        ++block->specs_length;
+                        continue;
+                    }
+                }
+
+                block_start_address = start_address;
+                blocks[blocks_length].register_count = static_cast<uint8_t>(register_count);
+                blocks[blocks_length].specs_length = 1;
+                ++blocks_length;
             }
+
+            ReadBlock *custom_blocks = new ReadBlock[blocks_length];
+            memcpy(custom_blocks, blocks, sizeof(ReadBlock) * blocks_length);
 
             custom_table->fixed_location = MeterLocation::Unknown;
             custom_table->specs = custom_specs;
-            custom_table->specs_length = registers_count;
+            custom_table->blocks = custom_blocks;
+            custom_table->blocks_length = blocks_length;
             custom_table->ids = custom_ids;
             custom_table->ids_length = registers_count;
             custom_table->index = nullptr; // identity mapping
@@ -165,7 +198,6 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
     }
 
     primary_table = table;
-    max_register_count = std::min(static_cast<size_t>(METER_MODBUS_TCP_REGISTER_BUFFER_SIZE), max_register_count);
 
     if (table->fixed_location != MeterLocation::Unknown) {
         ephemeral_config->get("location")->updateEnum(table->fixed_location);
@@ -175,7 +207,7 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
         meters.declare_value_ids(slot, table->ids, table->ids_length);
     }
 
-    if (table->specs_length > 0) {
+    if (table->blocks_length > 0) {
         task_scheduler.scheduleUncancelable([this]() {
             if (read_allowed) {
                 read_allowed = false;
@@ -187,7 +219,7 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
 
 void MeterModbusTCP::register_events()
 {
-    if (table == nullptr || table->specs_length == 0) {
+    if (table == nullptr || table->blocks_length == 0) {
         return;
     }
 
@@ -225,7 +257,9 @@ void MeterModbusTCP::connect_callback(TFGenericTCPClientConnectResult result, TF
         table = primary_table;
     }
 
-    read_index = 0;
+    spec_index = 0;
+    block_index = 0;
+
     read_next();
 }
 
@@ -238,47 +272,12 @@ void MeterModbusTCP::disconnect_callback(TFGenericTCPClientDisconnectReason reas
 
 void MeterModbusTCP::read_next()
 {
-    while (table->specs[read_index].start_address >= START_ADDRESS_VIRTUAL_BASE) {
-        read_index = (read_index + 1) % table->specs_length;
-
-        if (read_index == 0) {
-            meters.finish_update(slot);
-            read_allowed = true;
-            return; // make a little pause after each round trip
-        }
-    }
-
-    const ValueSpec *spec = &table->specs[read_index];
+    const ValueSpec *spec = &table->specs[spec_index];
+    const ReadBlock *block = &table->blocks[block_index];
 
     generic_read_request.register_type = spec->register_type;
     generic_read_request.start_address = spec->start_address;
-    generic_read_request.register_count = MODBUS_VALUE_TYPE_TO_REGISTER_COUNT(spec->value_type);
-
-    for (size_t i = read_index + 1; i < table->specs_length; ++i) {
-        spec = &table->specs[i];
-
-        size_t start_address = spec->start_address;
-
-        if (start_address >= START_ADDRESS_VIRTUAL_BASE) {
-            continue;
-        }
-
-        if (spec->register_type == generic_read_request.register_type
-         && start_address >= generic_read_request.start_address
-         && start_address <= generic_read_request.start_address + generic_read_request.register_count) {
-            size_t register_count = start_address + MODBUS_VALUE_TYPE_TO_REGISTER_COUNT(spec->value_type) - generic_read_request.start_address;
-
-            if (register_count <= max_register_count) {
-                if (register_count > generic_read_request.register_count) {
-                    generic_read_request.register_count = register_count;
-                }
-
-                continue;
-            }
-        }
-
-        break;
-    }
+    generic_read_request.register_count = block->register_count;
 
     start_generic_read();
 }
@@ -309,7 +308,8 @@ void MeterModbusTCP::read_done()
             logger.printfln_meter("Goodwe inverter with 32-bit grid energy registers detected (reading 64-bit grid energy register returns error)");
 
             table = &goodwe_inverter_grid_32bit_energy_table;
-            read_index = 0;
+            spec_index = 0;
+            block_index = 0;
 
             meters.declare_value_ids(slot, table->ids, table->ids_length);
         }
@@ -331,33 +331,25 @@ void MeterModbusTCP::read_done()
     logger.trace_plain(meters_modbus_tcp.trace_buffer_index, data_buf, data_buf_used);
 #endif
 
-    while (true) {
+    size_t specs_length = table->blocks[block_index].specs_length;
+
+    for (size_t i = 0; i < specs_length; ++i) {
         if (!parse()) {
-            read_index = 0;
+            spec_index = 0;
+            block_index = 0;
             return; // make a little pause after each restart
         }
 
-        read_index = (read_index + 1) % table->specs_length;
+        ++spec_index;
+    }
 
-        if (read_index == 0) {
-            meters.finish_update(slot);
-            return; // make a little pause after each round trip
-        }
+    ++block_index;
 
-        const ValueSpec *spec = &table->specs[read_index];
-        size_t start_address = spec->start_address;
-
-        if (start_address >= START_ADDRESS_VIRTUAL_BASE) {
-            continue;
-        }
-
-        if (spec->register_type == generic_read_request.register_type
-         && start_address >= generic_read_request.start_address
-         && start_address + MODBUS_VALUE_TYPE_TO_REGISTER_COUNT(spec->value_type) <= generic_read_request.start_address + generic_read_request.register_count) {
-            continue;
-        }
-
-        break;
+    if (block_index >= table->blocks_length) {
+        spec_index = 0;
+        block_index = 0;
+        meters.finish_update(slot);
+        return; // make a little pause after each round trip
     }
 
     read_allowed = false;
@@ -386,26 +378,16 @@ bool MeterModbusTCP::parse()
         uint16_t r[4];
     } c64;
 
-    const ValueSpec *spec = &table->specs[read_index];
+    const ValueSpec *spec = &table->specs[spec_index];
     size_t start_address = spec->start_address;
     ModbusValueType value_type = spec->value_type;
     size_t register_count = MODBUS_VALUE_TYPE_TO_REGISTER_COUNT(value_type);
     [[maybe_unused]] const char *endian = "?";
     size_t register_buffer_index = 0;
-    uint8_t value_index = table->index != nullptr ? table->index[read_index] : static_cast<uint8_t>(read_index);
+    uint8_t value_index = table->index != nullptr ? table->index[spec_index] : static_cast<uint8_t>(spec_index);
 
     if (start_address < START_ADDRESS_VIRTUAL_BASE) {
         register_buffer_index = start_address - generic_read_request.start_address;
-    }
-
-    if (value_index == VALUE_INDEX_GAP_FILLER) {
-        trace("m%lu i%zu a%zu o%zu gf",
-              slot,
-              read_index,
-              start_address,
-              register_buffer_index);
-
-        return true;
     }
 
     switch (register_count) {
@@ -462,7 +444,7 @@ bool MeterModbusTCP::parse()
     case ModbusValueType::U16:
         trace("m%lu i%zu a%zu o%zu u16 %u",
               slot,
-              read_index,
+              spec_index,
               start_address,
               register_buffer_index,
               c16.u);
@@ -473,7 +455,7 @@ bool MeterModbusTCP::parse()
     case ModbusValueType::S16:
         trace("m%lu i%zu a%zu o%zu s16 %d",
               slot,
-              read_index,
+              spec_index,
               start_address,
               register_buffer_index,
               static_cast<int16_t>(c16.u));
@@ -485,7 +467,7 @@ bool MeterModbusTCP::parse()
     case ModbusValueType::U32LE:
         trace("m%lu i%zu a%zu o%zu u32%s %lu",
               slot,
-              read_index,
+              spec_index,
               start_address,
               register_buffer_index,
               endian,
@@ -498,7 +480,7 @@ bool MeterModbusTCP::parse()
     case ModbusValueType::S32LE:
         trace("m%lu i%zu a%zu o%zu s32%s %ld",
               slot,
-              read_index,
+              spec_index,
               start_address,
               register_buffer_index,
               endian,
@@ -511,7 +493,7 @@ bool MeterModbusTCP::parse()
     case ModbusValueType::F32LE:
         trace("m%lu i%zu a%zu o%zu f32%s %f",
               slot,
-              read_index,
+              spec_index,
               start_address,
               register_buffer_index,
               endian,
@@ -527,7 +509,7 @@ bool MeterModbusTCP::parse()
     case ModbusValueType::U64LE:
         trace("m%lu i%zu a%zu o%zu u64%s %llu",
               slot,
-              read_index,
+              spec_index,
               start_address,
               register_buffer_index,
               endian,
@@ -540,7 +522,7 @@ bool MeterModbusTCP::parse()
     case ModbusValueType::S64LE:
         trace("m%lu i%zu a%zu o%zu s64%s %lld",
               slot,
-              read_index,
+              spec_index,
               start_address,
               register_buffer_index,
               endian,
@@ -553,7 +535,7 @@ bool MeterModbusTCP::parse()
     case ModbusValueType::F64LE:
         trace("m%lu i%zu a%zu o%zu f64%s %f",
               slot,
-              read_index,
+              spec_index,
               start_address,
               register_buffer_index,
               endian,
@@ -2240,7 +2222,7 @@ bool MeterModbusTCP::parse()
     if (start_address >= START_ADDRESS_VIRTUAL_BASE) {
         trace("m%lu i%zu v %f",
               slot,
-              read_index,
+              spec_index,
               static_cast<double>(value));
     }
 
