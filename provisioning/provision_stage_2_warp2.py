@@ -693,7 +693,7 @@ def set_iso15118_enabled(enable: bool):
 def get_iso15118_ev_mac():
     try:
         with urllib.request.urlopen("http://{}/iso15118/state_slac/pev_mac".format(host), timeout=5) as f:
-            return ":".join([hex(x)[2:] for x in json.loads(f.read())])
+            return ":".join(["{:02x}".format(x) for x in json.loads(f.read())])
     except urllib.error.HTTPError as e:
         fatal_error("Failed to get ISO 15118 EV MAC address: {} {}".format(e, e.read()), other_exception=e)
     except Exception as e:
