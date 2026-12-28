@@ -57,7 +57,7 @@ public:
 
             for (size_t i = 0; i < block_len / sizeof(T); ++i) {
                 if (block[i] == needle) {
-                    start = mod_buf_size(start + skipped + i * sizeof(T) + 1);
+                    start = mod_buf_size(start + skipped + (i + 1) * sizeof(T));
                     return;
                 }
             }
