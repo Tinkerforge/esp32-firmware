@@ -74,6 +74,11 @@ private:
         micros_t blocked_since = 0_us;
         // Since when the vehicle does not take the offered current anymore. 0 if it does or nothing is offered.
         micros_t stopped_since = 0_us;
+        // Since when the charger reports one phase while more than one phase carries current. 0 if it does not.
+        micros_t phase_mismatch_since = 0_us;
+        // Latched until reboot if that lasted too long: Phase switching has no effect, for example because
+        // the contactor is missing or broken. The charger is then handled as a fixed three-phase charger.
+        bool phase_switch_ineffective = false;
     };
 
     void update_state(size_t charger_index);

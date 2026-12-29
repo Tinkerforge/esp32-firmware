@@ -354,7 +354,7 @@ void CMModbusTCP::apply_allocation(size_t charger_index, bool ignore_allocation,
 
     client->set_current(allocated_current);
 
-    if (allocated_phases == 1 || allocated_phases == 3) {
+    if (!chargers[charger_index].phase_switch_ineffective && (allocated_phases == 1 || allocated_phases == 3)) {
         client->set_phases(static_cast<uint8_t>(allocated_phases));
     }
 }
@@ -375,6 +375,10 @@ static constexpr uint32_t CURRENT_ROUNDING_TOLERANCE_MA = 100;
 
 // Phase currents below this are not considered as "this phase is in use".
 static constexpr uint32_t ACTIVE_PHASE_THRESHOLD_MA = 300;
+
+// How long more than one phase may carry current while the charger reports to be switched to one phase,
+// before phase switching is considered as not working.
+static constexpr micros_t PHASE_MISMATCH_TIME = 20_s;
 
 void CMModbusTCP::update_manager(size_t charger_index)
 {
@@ -508,12 +512,45 @@ void CMModbusTCP::update_manager(size_t charger_index)
         v1.charger_state = static_cast<uint8_t>(keba::ChargerState::Error);
     }
 
-    const uint8_t phases = client->get_phases();
+    uint8_t phases = client->get_phases();
     const uint32_t currents_ma[3] = {
         client->get_value(KebaValue::CurrentL1),
         client->get_value(KebaValue::CurrentL2),
         client->get_value(KebaValue::CurrentL3),
     };
+
+    // The charger only reports to which phase count it switched its contactor output, not what the contactor did.
+    // Underestimating the phases would make the charge manager allocate more current than is available.
+    size_t active_phases = 0;
+
+    for (size_t i = 0; i < 3; ++i) {
+        if (currents_ma[i] >= ACTIVE_PHASE_THRESHOLD_MA) {
+            ++active_phases;
+        }
+    }
+
+    if (!charger.phase_switch_ineffective) {
+        if (has_meter && phases == 1 && active_phases > 1 && !client->is_switching_phases()) {
+            if (charger.phase_mismatch_since == 0_us) {
+                charger.phase_mismatch_since = now;
+            }
+            else if (deadline_elapsed(charger.phase_mismatch_since + PHASE_MISMATCH_TIME)) {
+                charger.phase_switch_ineffective = true;
+
+                logger.printfln("%sCharger reports to be switched to one phase, but %zu phases carry current. "
+                                "Is the phase switching contactor missing or broken? "
+                                "Handling this charger as three-phase only until the next reboot.",
+                                charger.log_prefix, active_phases);
+            }
+        }
+        else {
+            charger.phase_mismatch_since = 0_us;
+        }
+    }
+
+    if (charger.phase_switch_ineffective) {
+        phases = 3;
+    }
 
     v1.state_flags = CM_STATE_FLAGS_MANAGED_MASK | CM_STATE_FLAGS_L1_CONNECTED_MASK;
 
@@ -554,11 +591,11 @@ void CMModbusTCP::update_manager(size_t charger_index)
     memset(&v3, 0, sizeof(v3));
     v3.phases = phases & CM_STATE_V3_PHASES_CONNECTED_MASK;
 
-    if (client->can_switch_phases_now()) {
+    if (!charger.phase_switch_ineffective && client->can_switch_phases_now()) {
         v3.phases |= CM_STATE_V3_CAN_PHASE_SWITCH_MASK;
     }
 
-    if (client->is_switching_phases()) {
+    if (!charger.phase_switch_ineffective && client->is_switching_phases()) {
         v3.phases |= CM_STATE_V3_CURRENTLY_SWITCHING_MASK;
     }
 
