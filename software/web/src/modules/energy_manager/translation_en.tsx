@@ -27,7 +27,7 @@ let x = {
             "relay_state_open": "Open",
             "relay_state_closed": "Closed",
             "relay_action_text": /*FFN*/(index: number, state: boolean) => {
-                const index_text = index >= 0 ? " " + index.toString() : "";
+                const index_text = index >= 0 ? " " + (index+1).toString() : "";
                 let ret = state ? <><b>close</b></> : <><b>open</b></>
                 return <>{ret} relay{index_text}.</>
             }/*NF*/
