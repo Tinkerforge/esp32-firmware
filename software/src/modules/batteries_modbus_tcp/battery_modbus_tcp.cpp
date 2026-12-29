@@ -30,6 +30,7 @@
 #include "tools.h"
 #include "tools/memory.h"
 #include "tools/hexdump.h"
+#include "tools/printf.h"
 #include "modules/modbus_tcp_client/modbus_tcp_tools.h"
 
 #include "gcc_warnings.h"
@@ -770,24 +771,27 @@ static void next_writer_step(BatteryModbusTCP::WriterContext *ctx)
             return;
         }
 
-        trace("b%lu t%d ww m%c em%c i%zu/%zu%s f%u a%u c%u",
-              ctx->slot,
-              ctx->test ? 1 : 0,
-              get_battery_mode_as_char(ctx->mode),
-              get_battery_mode_as_char(ctx->table->effective_mode),
-              ctx->index + 1,
-              ctx->table->register_blocks_count,
-              has_step2 ? " s1/2" : "",
-              static_cast<uint8_t>(function_code),
-              start_address,
-              data_count);
+#if defined(BOARD_HAS_PSRAM)
+        char trace_buf[96 + 125 * 4 + 1]; // header plus 4 nibble per register for 125 registers plus \n
+        size_t trace_buf_used = snprintf_u(trace_buf, ARRAY_SIZE(trace_buf), "b%lu t%d ww m%c em%c i%zu/%zu%s f%u a%u c%u ",
+                                           ctx->slot,
+                                           ctx->test ? 1 : 0,
+                                           get_battery_mode_as_char(ctx->mode),
+                                           get_battery_mode_as_char(ctx->table->effective_mode),
+                                           ctx->index + 1,
+                                           ctx->table->register_blocks_count,
+                                           has_step2 ? " s1/2" : "",
+                                           static_cast<uint8_t>(function_code),
+                                           start_address,
+                                           data_count);
 
-        char data_buf[125 * 4 + 1]; // 4 nibble per register for 125 registers plus \n
-        size_t data_buf_used = hexdump(static_cast<const uint8_t *>(buffer), buffer_len, data_buf, ARRAY_SIZE(data_buf), HexdumpCase::Lower);
-        data_buf[data_buf_used] = '\n';
-        ++data_buf_used;
+        trace_buf_used += hexdump(static_cast<const uint8_t *>(buffer), buffer_len, &trace_buf[trace_buf_used], ARRAY_SIZE(trace_buf) - trace_buf_used, HexdumpCase::Lower);
+        trace_buf[trace_buf_used] = '\n';
+        ++trace_buf_used;
 
-        logger.trace_plain(batteries_modbus_tcp.trace_buffer_index, data_buf, data_buf_used);
+        batteries_modbus_tcp.trace_timestamp();
+        logger.trace_plain(batteries_modbus_tcp.trace_buffer_index, trace_buf, trace_buf_used);
+#endif
 
         if (buffer_to_check != nullptr) {
             ctx->precondition_met = memcmp(buffer, buffer_to_check, buffer_len) == 0;
@@ -972,23 +976,26 @@ static void next_writer_step(BatteryModbusTCP::WriterContext *ctx)
                         return;
                     }
 
-                    trace("b%lu t%d ww m%c em%c i%zu/%zu s2/2 f%u a%u c%u",
-                          ctx->slot,
-                          ctx->test ? 1 : 0,
-                          get_battery_mode_as_char(ctx->mode),
-                          get_battery_mode_as_char(ctx->table->effective_mode),
-                          ctx->index + 1,
-                          ctx->table->register_blocks_count,
-                          static_cast<uint8_t>(step2_function_code),
-                          step2_start_address,
-                          step2_data_count);
+#if defined(BOARD_HAS_PSRAM)
+                    char step2_trace_buf[96 + 125 * 4 + 1]; // header plus 4 nibble per register for 125 registers plus \n
+                    size_t step2_trace_buf_used = snprintf_u(step2_trace_buf, ARRAY_SIZE(step2_trace_buf), "b%lu t%d ww m%c em%c i%zu/%zu s2/2 f%u a%u c%u ",
+                                                             ctx->slot,
+                                                             ctx->test ? 1 : 0,
+                                                             get_battery_mode_as_char(ctx->mode),
+                                                             get_battery_mode_as_char(ctx->table->effective_mode),
+                                                             ctx->index + 1,
+                                                             ctx->table->register_blocks_count,
+                                                             static_cast<uint8_t>(step2_function_code),
+                                                             step2_start_address,
+                                                             step2_data_count);
 
-                    char step2_data_buf[125 * 4 + 1]; // 4 nibble per register for 125 registers plus \n
-                    size_t step2_data_buf_used = hexdump(static_cast<uint8_t *>(step2_buffer), step2_buffer_len, step2_data_buf, ARRAY_SIZE(step2_data_buf), HexdumpCase::Lower);
-                    step2_data_buf[step2_data_buf_used] = '\n';
-                    ++step2_data_buf_used;
+                    step2_trace_buf_used += hexdump(static_cast<uint8_t *>(step2_buffer), step2_buffer_len, &step2_trace_buf[step2_trace_buf_used], ARRAY_SIZE(step2_trace_buf) - step2_trace_buf_used, HexdumpCase::Lower);
+                    step2_trace_buf[step2_trace_buf_used] = '\n';
+                    ++step2_trace_buf_used;
 
-                    logger.trace_plain(batteries_modbus_tcp.trace_buffer_index, step2_data_buf, step2_data_buf_used);
+                    batteries_modbus_tcp.trace_timestamp();
+                    logger.trace_plain(batteries_modbus_tcp.trace_buffer_index, step2_trace_buf, step2_trace_buf_used);
+#endif
 
                     ++ctx->index;
                     ctx->transact_pending = false;

@@ -31,6 +31,7 @@
 #include "tools/float.h"
 #include "tools/sun_spec.h"
 #include "tools/hexdump.h"
+#include "tools/printf.h"
 
 #include "options.h"
 #include "gcc_warnings.h"
@@ -414,18 +415,19 @@ void MeterModbusTCP::read_done()
         return; // make a little pause after each error or restart
     }
 
-    trace("m%lu a%zu c%zu",
-          slot,
-          generic_read_request.start_address,
-          generic_read_request.register_count);
-
 #if defined(BOARD_HAS_PSRAM)
-    char data_buf[METER_MODBUS_TCP_REGISTER_BUFFER_SIZE * 4 + 1]; // 4 nibble per register plus \n
-    size_t data_buf_used = hexdump(generic_read_request.data, generic_read_request.register_count, data_buf, ARRAY_SIZE(data_buf), HexdumpCase::Lower);
-    data_buf[data_buf_used] = '\n';
-    ++data_buf_used;
+    char trace_buf[64 + METER_MODBUS_TCP_REGISTER_BUFFER_SIZE * 4 + 1]; // header plus 4 nibble per register plus \n
+    size_t trace_buf_used = snprintf_u(trace_buf, ARRAY_SIZE(trace_buf), "m%lu a%zu c%zu ",
+                                       slot,
+                                       generic_read_request.start_address,
+                                       generic_read_request.register_count);
 
-    logger.trace_plain(meters_modbus_tcp.trace_buffer_index, data_buf, data_buf_used);
+    trace_buf_used += hexdump(generic_read_request.data, generic_read_request.register_count, &trace_buf[trace_buf_used], ARRAY_SIZE(trace_buf) - trace_buf_used, HexdumpCase::Lower);
+    trace_buf[trace_buf_used] = '\n';
+    ++trace_buf_used;
+
+    meters_modbus_tcp.trace_timestamp();
+    logger.trace_plain(meters_modbus_tcp.trace_buffer_index, trace_buf, trace_buf_used);
 #endif
 
     size_t specs_length = table->blocks[block_index].specs_length;
@@ -2222,7 +2224,6 @@ bool MeterModbusTCP::parse()
     size_t start_address = spec->start_address;
     ModbusValueType value_type = spec->value_type;
     size_t register_count = MODBUS_VALUE_TYPE_TO_REGISTER_COUNT(value_type);
-    [[maybe_unused]] const char *endian = "?";
     size_t register_buffer_index = 0;
     uint8_t value_index = table->index != nullptr ? table->index[spec_index] : static_cast<uint8_t>(spec_index);
 
@@ -2240,12 +2241,10 @@ bool MeterModbusTCP::parse()
 
     case 2:
         if (MODBUS_VALUE_TYPE_TO_REGISTER_ORDER_LE(value_type)) {
-            endian = "le";
             ctx.c32.r[0] = register_buffer[register_buffer_index + 0];
             ctx.c32.r[1] = register_buffer[register_buffer_index + 1];
         }
         else {
-            endian = "be";
             ctx.c32.r[0] = register_buffer[register_buffer_index + 1];
             ctx.c32.r[1] = register_buffer[register_buffer_index + 0];
         }
@@ -2254,14 +2253,12 @@ bool MeterModbusTCP::parse()
 
     case 4:
         if (MODBUS_VALUE_TYPE_TO_REGISTER_ORDER_LE(value_type)) {
-            endian = "le";
             ctx.c64.r[0] = register_buffer[register_buffer_index + 0];
             ctx.c64.r[1] = register_buffer[register_buffer_index + 1];
             ctx.c64.r[2] = register_buffer[register_buffer_index + 2];
             ctx.c64.r[3] = register_buffer[register_buffer_index + 3];
         }
         else {
-            endian = "be";
             ctx.c64.r[0] = register_buffer[register_buffer_index + 3];
             ctx.c64.r[1] = register_buffer[register_buffer_index + 2];
             ctx.c64.r[2] = register_buffer[register_buffer_index + 1];
@@ -2282,63 +2279,25 @@ bool MeterModbusTCP::parse()
         break;
 
     case ModbusValueType::U16:
-        trace("m%lu i%zu a%zu o%zu u16 %u",
-              slot,
-              spec_index,
-              start_address,
-              register_buffer_index,
-              ctx.c16.u);
-
         value_f32 = static_cast<float>(ctx.c16.u);
         break;
 
     case ModbusValueType::S16:
-        trace("m%lu i%zu a%zu o%zu s16 %d",
-              slot,
-              spec_index,
-              start_address,
-              register_buffer_index,
-              static_cast<int16_t>(ctx.c16.u));
-
         value_f32 = static_cast<float>(static_cast<int16_t>(ctx.c16.u));
         break;
 
     case ModbusValueType::U32BE:
     case ModbusValueType::U32LE:
-        trace("m%lu i%zu a%zu o%zu u32%s %lu",
-              slot,
-              spec_index,
-              start_address,
-              register_buffer_index,
-              endian,
-              ctx.c32.u);
-
         value_f32 = static_cast<float>(ctx.c32.u);
         break;
 
     case ModbusValueType::S32BE:
     case ModbusValueType::S32LE:
-        trace("m%lu i%zu a%zu o%zu s32%s %ld",
-              slot,
-              spec_index,
-              start_address,
-              register_buffer_index,
-              endian,
-              static_cast<int32_t>(ctx.c32.u));
-
         value_f32 = static_cast<float>(static_cast<int32_t>(ctx.c32.u));
         break;
 
     case ModbusValueType::F32BE:
     case ModbusValueType::F32LE:
-        trace("m%lu i%zu a%zu o%zu f32%s %f",
-              slot,
-              spec_index,
-              start_address,
-              register_buffer_index,
-              endian,
-              static_cast<double>(ctx.c32.f));
-
         if (!table->f32_negative_max_as_nan || !is_exactly_equal(ctx.c32.f, -FLT_MAX)) {
             value_f32 = ctx.c32.f;
         }
@@ -2347,40 +2306,16 @@ bool MeterModbusTCP::parse()
 
     case ModbusValueType::U64BE:
     case ModbusValueType::U64LE:
-        trace("m%lu i%zu a%zu o%zu u64%s %llu",
-              slot,
-              spec_index,
-              start_address,
-              register_buffer_index,
-              endian,
-              ctx.c64.u);
-
         value_f64 = static_cast<double>(ctx.c64.u);
         break;
 
     case ModbusValueType::S64BE:
     case ModbusValueType::S64LE:
-        trace("m%lu i%zu a%zu o%zu s64%s %lld",
-              slot,
-              spec_index,
-              start_address,
-              register_buffer_index,
-              endian,
-              static_cast<int64_t>(ctx.c64.u));
-
         value_f64 = static_cast<double>(static_cast<int64_t>(ctx.c64.u));
         break;
 
     case ModbusValueType::F64BE:
     case ModbusValueType::F64LE:
-        trace("m%lu i%zu a%zu o%zu f64%s %f",
-              slot,
-              spec_index,
-              start_address,
-              register_buffer_index,
-              endian,
-              ctx.c64.f);
-
         value_f64 = ctx.c64.f;
         break;
 
@@ -2430,13 +2365,6 @@ bool MeterModbusTCP::parse()
 
     if (parse_function != nullptr && !(this->*parse_function)(&ctx)) {
         return false;
-    }
-
-    if (start_address >= START_ADDRESS_VIRTUAL_BASE) {
-        trace("m%lu i%zu v %f",
-              slot,
-              spec_index,
-              static_cast<double>(ctx.value));
     }
 
     if (value_index < VALUE_INDEX_CUT_OFF) {

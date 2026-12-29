@@ -24,6 +24,7 @@
 #include "models/model_001.h"
 #include "tools/semantic_version.h"
 #include "tools/hexdump.h"
+#include "tools/printf.h"
 
 #include "options.h"
 #include "gcc_warnings.h"
@@ -251,18 +252,19 @@ void MeterSunSpec::read_done()
         return;
     }
 
-    trace("m%lu a%zu c%zu",
-          slot,
-          generic_read_request.start_address,
-          generic_read_request.register_count);
-
 #if defined(BOARD_HAS_PSRAM)
-    char data_buf[125 * 4 + 1]; // 4 nibble per register for 125 registers plus \n
-    size_t data_buf_used = hexdump(generic_read_request.data, generic_read_request.register_count, data_buf, ARRAY_SIZE(data_buf), HexdumpCase::Lower);
-    data_buf[data_buf_used] = '\n';
-    ++data_buf_used;
+    char trace_buf[64 + 125 * 4 + 1]; // header plus 4 nibble per register for 125 registers plus \n
+    size_t trace_buf_used = snprintf_u(trace_buf, ARRAY_SIZE(trace_buf), "m%lu a%zu c%zu ",
+                                       slot,
+                                       generic_read_request.start_address,
+                                       generic_read_request.register_count);
 
-    logger.trace_plain(meters_sun_spec.trace_buffer_index, data_buf, data_buf_used);
+    trace_buf_used += hexdump(generic_read_request.data, generic_read_request.register_count, &trace_buf[trace_buf_used], ARRAY_SIZE(trace_buf) - trace_buf_used, HexdumpCase::Lower);
+    trace_buf[trace_buf_used] = '\n';
+    ++trace_buf_used;
+
+    meters_sun_spec.trace_timestamp();
+    logger.trace_plain(meters_sun_spec.trace_buffer_index, trace_buf, trace_buf_used);
 #endif
 
     if (!values_declared) {

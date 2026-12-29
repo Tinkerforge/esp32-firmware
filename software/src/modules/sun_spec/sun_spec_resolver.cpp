@@ -22,6 +22,7 @@
 #include "event_log_prefix.h"
 #include "generated/module_dependencies.h"
 #include "tools/hexdump.h"
+#include "tools/printf.h"
 #include "modules/modbus_tcp_client/modbus_tcp_tools.h"
 
 #include "gcc_warnings.h"
@@ -243,16 +244,16 @@ void SunSpecResolver::read()
             return;
         }
 
-        char data_buf[ARRAY_SIZE(buffer) * 4 + 1]; // 4 nibble per register plus \n
-        size_t data_buf_used;
+#if defined(BOARD_HAS_PSRAM)
+        char trace_buf[64 + ARRAY_SIZE(buffer) * 4 + 1]; // header plus 4 nibble per register plus \n
+        size_t trace_buf_used = snprintf_u(trace_buf, ARRAY_SIZE(trace_buf), "%sa%u c%u ", trace_prefix, start_address, data_count);
 
-        trace("a%u c%u", start_address, data_count);
+        trace_buf_used += hexdump(buffer, data_count, &trace_buf[trace_buf_used], ARRAY_SIZE(trace_buf) - trace_buf_used, HexdumpCase::Lower);
+        trace_buf[trace_buf_used] = '\n';
+        ++trace_buf_used;
 
-        data_buf_used = hexdump(buffer, data_count, data_buf, ARRAY_SIZE(data_buf), HexdumpCase::Lower);
-        data_buf[data_buf_used] = '\n';
-        ++data_buf_used;
-
-        trace_plain_callback(data_buf, data_buf_used);
+        trace_plain_callback(trace_buf, trace_buf_used);
+#endif
 
         next();
     });
