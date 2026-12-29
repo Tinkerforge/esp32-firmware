@@ -144,6 +144,8 @@ private:
     void update_supported_charge_modes(bool pv, bool eco);
 
     bool send_client_packet(uint8_t i);
+    void handle_client_update(uint8_t client_id, cm_state_v1 *v1, cm_state_v2 *v2, cm_state_v3 *v3, cm_state_v4 *v4, cm_state_v5 *v5, cm_state_v6 *v6);
+    void notify_charger_unresponsive(uint8_t charger_idx);
 
     void run_allocator();
 
@@ -222,6 +224,10 @@ private:
     bool watchdog_triggered = false;
 
     std::unique_ptr<const char *[]> hosts;
+#if MODULE_CM_MODBUS_TCP_AVAILABLE()
+    // Index of the charger in the CM Modbus TCP module if it is a third-party charger, -1 if it is controlled via CM Networking.
+    std::unique_ptr<int8_t[]> external_chargers;
+#endif
     uint16_t requested_current_threshold;
     uint16_t requested_current_margin;
 

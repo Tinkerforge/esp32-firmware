@@ -19,12 +19,14 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <stdint.h>
 
 #include "config.h"
 #include "module.h"
 #include "keba_client.h"
+#include "modules/cm_networking/cm_networking_defs.h"
 #include "generated/cm_modbus_tcp_charger_type.enum.h"
 
 #if defined(__GNUC__)
@@ -45,13 +47,34 @@ public:
     size_t get_charger_count() const {return charger_count;}
     KebaClient *get_client(size_t charger_index);
 
+    // Interface for the charge manager. A charger is only ever written to after register_manager was called for it.
+    typedef std::function<void(cm_state_v1 *, cm_state_v2 *, cm_state_v3 *)> ManagerUpdateCallback;
+
+    // Returns the index of the charger configured with this host or -1.
+    int find_charger(const char *host);
+    void register_manager(size_t charger_index, ManagerUpdateCallback &&callback);
+    void apply_allocation(size_t charger_index, bool ignore_allocation, uint16_t allocated_current, int8_t allocated_phases);
+
 private:
     struct Charger {
         char log_prefix[16];
         std::unique_ptr<KebaClient> client;
+
+        ManagerUpdateCallback manager_callback;
+
+        // State that the charger does not report itself, but the charge manager expects.
+        uint8_t last_charger_state = 0;
+        micros_t last_state_change = 0_us;
+        // Not 0 if the vehicle stopped charging on its own since it was plugged in.
+        uint32_t car_stopped_charging = 0;
+        // Since when the charger refuses to charge even though a current limit is set. 0 if it does not.
+        micros_t not_ready_since = 0_us;
+        // Latched if the charger refused for too long: Blocked by something else, for example missing authorization.
+        bool blocked = false;
     };
 
     void update_state(size_t charger_index);
+    void update_manager(size_t charger_index);
 
     ConfigRoot config;
     Config config_chargers_prototype;

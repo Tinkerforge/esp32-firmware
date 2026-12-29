@@ -51,6 +51,7 @@ static constexpr micros_t PHASE_SWITCH_COOLDOWN_P40 = 1_min;
 static constexpr micros_t PHASE_SWITCH_TIMEOUT = 1_min;
 
 static constexpr uint32_t MAX_CONSECUTIVE_ERRORS = 5;
+static constexpr uint32_t MAX_INCOMPLETE_CYCLES = 3;
 
 enum class Group : uint8_t {
     Fast,   // Every poll cycle
@@ -176,6 +177,7 @@ void KebaClient::connect_callback(TFGenericTCPClientConnectResult result, TFGene
     valid_mask = 0;
     unsupported_mask = 0;
     consecutive_errors = 0;
+    incomplete_cycles = 0;
     last_successful_transaction = now_us();
 
     // The charger might have been rebooted: Write everything again.
@@ -325,7 +327,7 @@ void KebaClient::read_done(size_t i, TFModbusTCPClientTransactionResult result, 
     valid_mask |= 1u << i;
 
     if (static_cast<KebaValue>(i) == KebaValue::PhaseSwitchState && phase_switch_pending) {
-        if (keba::phases_from_phase_switch_state(model, values[i]) == requested_phases) {
+        if (keba::phases_from_phase_switch_state(model, values[i]) == pending_phases) {
             phase_switch_pending = false;
 
             // The P30 x-series is known to forget the external enable shortly after switching phases.
@@ -361,6 +363,26 @@ void KebaClient::cycle_done()
     }
 
     if (!complete_data) {
+        // Every register has to be read once before the values are handed out: A lost response
+        // in the first cycle must not leave, for example, the serial number at 0 for minutes.
+        for (size_t i = 0; i < KEBA_VALUE_COUNT; ++i) {
+            if (!pollable(i) || has_value(static_cast<KebaValue>(i))) {
+                continue;
+            }
+
+            if (incomplete_cycles < MAX_INCOMPLETE_CYCLES) {
+                ++incomplete_cycles;
+                static_pos = STATIC_BEGIN;
+                static_due = true;
+                first_cycle = true;
+                return;
+            }
+
+            // Don't wait forever for a register that never answers.
+            logger.printfln_client("Register %u could not be read, continuing without it", register_table[i].address);
+            unsupported_mask |= 1u << i;
+        }
+
         char firmware[16];
         keba::format_firmware(model, get_value(KebaValue::Firmware), firmware, sizeof(firmware));
 
@@ -397,7 +419,11 @@ void KebaClient::handle_transaction_error(TFModbusTCPClientTransactionResult /*r
 
     // We are inside a callback of the Modbus client here: Reconnecting has to be done from the main task.
     task_scheduler.scheduleOnce([this]() {
-        this->force_reconnect();
+        // If the connection is already gone the connector reconnects on its own.
+        // Forcing a reconnect then would cancel that and never connect again.
+        if (shared_client != nullptr) {
+            this->force_reconnect();
+        }
     });
 }
 
@@ -416,6 +442,7 @@ void KebaClient::set_control_enabled(bool enabled)
 void KebaClient::set_current(uint16_t current_ma)
 {
     requested_current = keba::sanitize_current(model, current_ma);
+    current_requested = true;
 }
 
 void KebaClient::set_failsafe(uint16_t timeout_s, uint16_t current_ma)
@@ -500,20 +527,34 @@ micros_t KebaClient::current_keepalive_interval() const
 
 KebaClient::WriteKind KebaClient::next_write()
 {
-    if (written_current == UINT16_MAX || requested_current < written_current) {
-        // Never written or the limit was lowered: Don't wait.
-        return WriteKind::Current;
+    if (!current_requested) {
+        return WriteKind::None;
     }
 
-    if (requested_current != written_current && deadline_elapsed(last_current_write + CURRENT_WRITE_MIN_INTERVAL)) {
-        return WriteKind::Current;
+    if (deadline_elapsed(current_write_blocked_until)) {
+        if (written_current == UINT16_MAX || requested_current < written_current) {
+            // Never written or the limit was lowered: Don't wait.
+            return WriteKind::Current;
+        }
+
+        if (requested_current != written_current && deadline_elapsed(last_current_write + CURRENT_WRITE_MIN_INTERVAL)) {
+            return WriteKind::Current;
+        }
+
+        if (deadline_elapsed(last_current_write + current_keepalive_interval())) {
+            return WriteKind::Current;
+        }
     }
 
-    if (deadline_elapsed(last_current_write + current_keepalive_interval())) {
-        return WriteKind::Current;
+    if (written_current == UINT16_MAX) {
+        // Nothing else is written before the current limit is in place.
+        return WriteKind::None;
     }
 
-    // Only enable the charger after the current limit is in place.
+    if (!deadline_elapsed(setup_write_blocked_until)) {
+        return WriteKind::None;
+    }
+
     if (model == keba::Model::P30 && !enable_written) {
         return WriteKind::Enable;
     }
@@ -572,6 +613,10 @@ void KebaClient::start_write(WriteKind kind)
     transaction_pending = true;
     write_buffer = value;
 
+    if (kind == WriteKind::Phases) {
+        pending_phases = requested_phases;
+    }
+
     static_cast<TFModbusTCPSharedClient *>(shared_client)->transact(device_address,
                                                                     TFModbusTCPFunctionCode::WriteSingleRegister,
                                                                     address,
@@ -600,6 +645,11 @@ void KebaClient::write_done(WriteKind kind, uint16_t value, TFModbusTCPClientTra
                                error_message != nullptr ? " / " : "",
                                error_message != nullptr ? error_message : "");
 
+        if (kind != WriteKind::Current) {
+            // Don't retry with every tick: That would starve the reads.
+            setup_write_blocked_until = now + CURRENT_WRITE_MIN_INTERVAL;
+        }
+
         const bool rejected = result == TFModbusTCPClientTransactionResult::ModbusIllegalDataAddress
                            || result == TFModbusTCPClientTransactionResult::ModbusIllegalFunction
                            || result == TFModbusTCPClientTransactionResult::ModbusIllegalDataValue;
@@ -607,9 +657,12 @@ void KebaClient::write_done(WriteKind kind, uint16_t value, TFModbusTCPClientTra
         switch (kind) {
             case WriteKind::Current:
                 // Retry, but not with every tick.
-                last_current_write = now - current_keepalive_interval() + CURRENT_WRITE_MIN_INTERVAL;
-                if (written_current == UINT16_MAX) {
-                    written_current = UINT16_MAX - 1; // Unknown, but tried.
+                current_write_blocked_until = now + CURRENT_WRITE_MIN_INTERVAL;
+
+                if (!rejected) {
+                    // The charger might have applied the value even though we did not see the response.
+                    // Forget what was written, so that a following reduction is not skipped.
+                    written_current = UINT16_MAX;
                 }
                 break;
 

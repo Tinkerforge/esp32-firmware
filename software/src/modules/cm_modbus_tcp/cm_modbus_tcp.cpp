@@ -74,7 +74,7 @@ void CMModbusTCP::pre_setup()
             const uint32_t failsafe_timeout = charger->get("failsafe_timeout")->asUint();
 
             if (failsafe_timeout != 0 && failsafe_timeout < keba::FAILSAFE_TIMEOUT_MIN_S) {
-                return "Failsafe timeout has to be 0 or at least 5 seconds";
+                return "Failsafe timeout has to be 0 or at least 15 seconds";
             }
 
             const uint32_t failsafe_current = charger->get("failsafe_current")->asUint();
@@ -97,6 +97,8 @@ void CMModbusTCP::pre_setup()
     }};
 
     state_chargers_prototype = Config::Object({
+        // Name as configured when the device was started.
+        {"name", Config::Str("", 0, 32)},
         {"connected", Config::Bool(false)},
         // True if the values below are complete and up to date.
         {"valid", Config::Bool(false)},
@@ -168,6 +170,8 @@ void CMModbusTCP::setup()
 
         snprintf(charger.log_prefix, sizeof(charger.log_prefix), "Charger %u: ", static_cast<uint8_t>(i));
 
+        state.get("chargers")->get(i)->get("name")->updateString(charger_conf->get("name")->asString());
+
         charger.client = std::make_unique<KebaClient>(static_cast<uint8_t>(i), charger.log_prefix, modbus_tcp_client.get_pool());
 
         charger.client->setup(charger_conf->get("host")->asEphemeralCStr(),
@@ -180,6 +184,7 @@ void CMModbusTCP::setup()
 
         charger.client->set_update_callback([this, i]() {
             this->update_state(i);
+            this->update_manager(i);
         });
     }
 
@@ -301,4 +306,201 @@ void CMModbusTCP::update_state(size_t charger_index)
     char firmware_str[16];
     keba::format_firmware(model, firmware, firmware_str, sizeof(firmware_str));
     s->get("firmware")->updateString(firmware_str);
+}
+
+int CMModbusTCP::find_charger(const char *host)
+{
+    const Config *chargers_conf = static_cast<const Config *>(config.get("chargers"));
+
+    for (size_t i = 0; i < charger_count; ++i) {
+        if (chargers_conf->get(i)->get("host")->asString().equalsIgnoreCase(host)) {
+            return static_cast<int>(i);
+        }
+    }
+
+    return -1;
+}
+
+void CMModbusTCP::register_manager(size_t charger_index, ManagerUpdateCallback &&callback)
+{
+    if (charger_index >= charger_count) {
+        return;
+    }
+
+    chargers[charger_index].manager_callback = std::move(callback);
+    chargers[charger_index].client->set_control_enabled(true);
+}
+
+void CMModbusTCP::apply_allocation(size_t charger_index, bool ignore_allocation, uint16_t allocated_current, int8_t allocated_phases)
+{
+    if (charger_index >= charger_count || ignore_allocation) {
+        // "Ignore allocation" is sent while the charge manager does not know the state of all chargers yet,
+        // for example directly after a reboot: Leave the charger alone, as managed WARP Chargers do.
+        return;
+    }
+
+    KebaClient *client = chargers[charger_index].client.get();
+
+    client->set_current(allocated_current);
+
+    if (allocated_phases == 1 || allocated_phases == 3) {
+        client->set_phases(static_cast<uint8_t>(allocated_phases));
+    }
+}
+
+// How long the charger may stay "not ready" with a current limit set before
+// we assume that something else blocks it, for example a missing authorization.
+static constexpr micros_t NOT_READY_GRACE_TIME = 20_s;
+
+// Phase currents below this are not considered as "this phase is in use".
+static constexpr uint32_t ACTIVE_PHASE_THRESHOLD_MA = 300;
+
+void CMModbusTCP::update_manager(size_t charger_index)
+{
+    Charger &charger = chargers[charger_index];
+
+    if (!charger.manager_callback) {
+        return;
+    }
+
+    const KebaClient *client = charger.client.get();
+
+    if (!client->is_fresh()
+     || !client->has_value(KebaValue::ChargingState)
+     || !client->has_value(KebaValue::CableState)
+     || !client->has_value(KebaValue::MaxSupportedCurrent)) {
+        // Without updates the charge manager will consider this charger as unreachable.
+        return;
+    }
+
+    const micros_t now = now_us();
+    const keba::Model model = client->get_model();
+    const uint32_t charging_state = client->get_value(KebaValue::ChargingState);
+    const uint32_t cable_state = client->get_value(KebaValue::CableState);
+    const uint8_t charger_state = static_cast<uint8_t>(keba::charger_state(charging_state, cable_state));
+    const uint16_t written_current = client->get_written_current();
+    const bool current_offered = written_current != UINT16_MAX && written_current >= keba::CURRENT_MIN_MA;
+
+    if (charger_state != charger.last_charger_state || charger.last_state_change == 0_us) {
+        if (charger_state == static_cast<uint8_t>(keba::ChargerState::NotConnected)) {
+            charger.car_stopped_charging = 0;
+        }
+        else if (charger.last_charger_state == static_cast<uint8_t>(keba::ChargerState::Charging)
+              && charger_state == static_cast<uint8_t>(keba::ChargerState::ReadyToCharge)) {
+            // Current is still offered, but the vehicle does not take it anymore.
+            charger.car_stopped_charging = std::max<uint32_t>(1, now.to<millis_t>().as<uint32_t>());
+        }
+        else if (charger_state == static_cast<uint8_t>(keba::ChargerState::Charging)) {
+            charger.car_stopped_charging = 0;
+        }
+
+        charger.last_charger_state = charger_state;
+        charger.last_state_change = now;
+    }
+
+    // "Not ready" with a vehicle connected and a current limit set means that the charger itself refuses to charge.
+    // The charger reports "suspended" instead if it only waits for us to set a current limit.
+    if (keba::vehicle_connected(cable_state) && charging_state == keba::CHARGING_STATE_NOT_READY) {
+        if (current_offered) {
+            if (charger.not_ready_since == 0_us) {
+                charger.not_ready_since = now;
+            }
+            else if (deadline_elapsed(charger.not_ready_since + NOT_READY_GRACE_TIME)) {
+                charger.blocked = true;
+            }
+        }
+    }
+    else {
+        charger.not_ready_since = 0_us;
+        charger.blocked = false;
+    }
+
+    cm_state_v1 v1;
+    memset(&v1, 0, sizeof(v1));
+
+    const bool has_meter = client->has_value(KebaValue::Product) && keba::product_has_energy_meter(model, client->get_value(KebaValue::Product));
+
+    v1.feature_flags = CM_FEATURE_FLAGS_EVSE_MASK;
+
+    if (has_meter) {
+        v1.feature_flags |= CM_FEATURE_FLAGS_METER_MASK | CM_FEATURE_FLAGS_METER_PHASES_MASK | CM_FEATURE_FLAGS_METER_ALL_VALUES_MASK;
+    }
+
+    if (client->phase_switch_supported()) {
+        v1.feature_flags |= CM_FEATURE_FLAGS_PHASE_SWITCH_MASK;
+    }
+
+    // The charge manager identifies chargers by a 32 bit UID. Fall back to something stable if the serial number is not known.
+    const uint32_t serial = client->get_value(KebaValue::SerialNumber);
+    v1.esp32_uid = serial != 0 ? serial : 0x4B450000u + static_cast<uint32_t>(charger_index);
+
+    // Has to change with every update, or the charge manager considers the update as stale.
+    v1.evse_uptime = now.to<millis_t>().as<uint32_t>();
+    v1.car_stopped_charging = charger.car_stopped_charging;
+
+    const uint32_t max_supported = std::min<uint32_t>(client->get_value(KebaValue::MaxSupportedCurrent), 32000);
+    const bool fast_charging = client->has_value(KebaValue::FastChargingState) && client->get_value(KebaValue::FastChargingState) != 0;
+
+    // A supported current of 0 tells the charge manager that this charger is blocked by something else.
+    v1.supported_current = charger.blocked ? 0 : static_cast<uint16_t>(max_supported);
+    v1.allowed_charging_current = static_cast<uint16_t>(std::min<uint32_t>(client->get_value(KebaValue::MaxChargingCurrent), 32000));
+
+    v1.iec61851_state = static_cast<uint8_t>(keba::iec_state(charging_state, cable_state));
+    v1.charger_state = charger_state;
+    // P40 only: While fast charging is active the current limit is ignored by the charger. Report this as charger error.
+    v1.error_state = 0;
+
+    if (fast_charging) {
+        v1.charger_state = static_cast<uint8_t>(keba::ChargerState::Error);
+    }
+
+    const uint8_t phases = client->get_phases();
+    const uint32_t currents_ma[3] = {
+        client->get_value(KebaValue::CurrentL1),
+        client->get_value(KebaValue::CurrentL2),
+        client->get_value(KebaValue::CurrentL3),
+    };
+
+    v1.state_flags = CM_STATE_FLAGS_MANAGED_MASK | CM_STATE_FLAGS_L1_CONNECTED_MASK;
+
+    if (phases == 3) {
+        v1.state_flags |= CM_STATE_FLAGS_L2_CONNECTED_MASK | CM_STATE_FLAGS_L3_CONNECTED_MASK;
+    }
+
+    if (currents_ma[0] >= ACTIVE_PHASE_THRESHOLD_MA) v1.state_flags |= CM_STATE_FLAGS_L1_ACTIVE_MASK;
+    if (currents_ma[1] >= ACTIVE_PHASE_THRESHOLD_MA) v1.state_flags |= CM_STATE_FLAGS_L2_ACTIVE_MASK;
+    if (currents_ma[2] >= ACTIVE_PHASE_THRESHOLD_MA) v1.state_flags |= CM_STATE_FLAGS_L3_ACTIVE_MASK;
+
+    static const KebaValue voltage_values[3] = {KebaValue::VoltageL1, KebaValue::VoltageL2, KebaValue::VoltageL3};
+    static const KebaValue current_values[3] = {KebaValue::CurrentL1, KebaValue::CurrentL2, KebaValue::CurrentL3};
+    const float power_factor = has_meter ? value_or_nan(client, KebaValue::PowerFactor, 0.001f) : NAN;
+
+    for (size_t i = 0; i < 3; ++i) {
+        v1.line_voltages[i] = has_meter ? value_or_nan(client, voltage_values[i], 1.0f) : NAN;
+        v1.line_currents[i] = has_meter ? value_or_nan(client, current_values[i], 0.001f) : NAN;
+        v1.line_power_factors[i] = power_factor;
+    }
+
+    v1.power_total = has_meter ? value_or_nan(client, KebaValue::ActivePower, 0.001f) : NAN;
+    v1.energy_rel = NAN;
+    v1.energy_abs = (has_meter && client->has_value(KebaValue::TotalEnergy))
+                    ? keba::energy_kwh(model, client->get_value(KebaValue::Firmware), client->get_value(KebaValue::TotalEnergy))
+                    : NAN;
+
+    cm_state_v2 v2;
+    v2.time_since_state_change = (now - charger.last_state_change).to<millis_t>().as<uint32_t>();
+
+    cm_state_v3 v3;
+    memset(&v3, 0, sizeof(v3));
+    v3.phases = phases & CM_STATE_V3_PHASES_CONNECTED_MASK;
+
+    if (client->can_switch_phases_now()) {
+        v3.phases |= CM_STATE_V3_CAN_PHASE_SWITCH_MASK;
+    }
+
+    if (client->is_switching_phases()) {
+        v3.phases |= CM_STATE_V3_CURRENTLY_SWITCHING_MASK;
+    }
+
+    charger.manager_callback(&v1, &v2, &v3);
 }

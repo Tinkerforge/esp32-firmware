@@ -90,7 +90,9 @@ constexpr uint16_t CURRENT_MIN_MA             = 6000;
 constexpr uint16_t CURRENT_MAX_MA_P30         = 63000;
 constexpr uint16_t CURRENT_MAX_MA_P40         = 32000;
 
-constexpr uint16_t FAILSAFE_TIMEOUT_MIN_S     = 5;
+// The charger accepts 5 s, but the current limit must not be written more often than every 5 s.
+// Require enough room for a lost keep-alive.
+constexpr uint16_t FAILSAFE_TIMEOUT_MIN_S     = 15;
 constexpr uint16_t FAILSAFE_TIMEOUT_MAX_S     = 600;
 
 // Software releases of the P40 below 1.2.1 report the energy registers in Wh instead of 0.1 Wh.

@@ -185,14 +185,23 @@ private:
     uint32_t read_error_count = 0;
     uint32_t write_error_count = 0;
     uint32_t consecutive_errors = 0;
+    uint32_t incomplete_cycles = 0;
 
     bool control_enabled = false;
 
+    // False until set_current was called: Don't write a current limit that nobody asked for.
+    bool current_requested = false;
     uint16_t requested_current = 0;
     uint16_t written_current = UINT16_MAX;
     micros_t last_current_write = 0_us;
+    // After a failed write: Don't retry before this.
+    micros_t current_write_blocked_until = 0_us;
 
     bool enable_written = false;
+    // After a failed write of anything but the current limit: Don't retry before this.
+    micros_t setup_write_blocked_until = 0_us;
+    // Phases that were requested from the charger with the last phase switch write.
+    uint8_t pending_phases = 0;
 
     uint8_t requested_phases = 0; // 0: No request
     bool phase_switch_pending = false;

@@ -826,6 +826,14 @@ bool ChargeManager::send_client_packet(uint8_t i) {
     }
 #endif
 
+#if MODULE_CM_MODBUS_TCP_AVAILABLE()
+    if (this->external_chargers[i] >= 0) {
+        // Third-party chargers only understand a current limit and a number of phases.
+        cm_modbus_tcp.apply_allocation(static_cast<size_t>(this->external_chargers[i]), ignore_allocation, current, phases);
+        return true;
+    }
+#endif
+
     return cm_networking.send_manager_update(i,
                                              ignore_allocation,
                                              current,
@@ -842,6 +850,86 @@ bool ChargeManager::send_client_packet(uint8_t i) {
 
 // three auths @ ~ 100 bytes max. No need to be exact here.
 constexpr const size_t MAX_AUTH_INFO_LEN_PER_CHARGER = 512;
+
+void ChargeManager::handle_client_update(uint8_t client_id, cm_state_v1 *v1, cm_state_v2 *v2, cm_state_v3 *v3, cm_state_v4 *v4, cm_state_v5 *v5, cm_state_v6 *v6)
+{
+    auto get_charger_name_fn = [this](uint8_t i){ return this->get_charger_name(i);};
+
+    if (client_id >= this->charger_count)
+        return;
+
+    auto &target = this->charger_state[client_id];
+
+    if (is_packet_stale(
+            client_id,
+            v1,
+            target,
+            this->charger_allocation_state,
+            this->hosts.get(),
+            get_charger_name_fn))
+        return;
+
+    update_uid(client_id, v1, &this->config, target);
+
+    update_charge_mode(client_id, v1, v4, target);
+
+    update_soc(v6, target);
+
+    auto auth_info_changed = update_authentication(client_id, v1, v5, this->ca_config, target);
+
+    if (auth_info_changed) {
+        constexpr const size_t prefix_len = constexpr_strlen("charge_manager/chargers/123/auth_info");
+        char path_buf[prefix_len + 1 /*\0*/];
+        snprintf(path_buf, std::size(path_buf), "charge_manager/chargers/%u/auth_info", client_id);
+
+        StringBuilder sb;
+
+        if (ws.pushRawStateUpdateBegin(&sb, MAX_AUTH_INFO_LEN_PER_CHARGER, path_buf, strlen(path_buf))) {
+            this->build_auth_info_json(&sb, client_id);
+            ws.pushRawStateUpdateEnd(&sb);
+        }
+    }
+
+    update_charge_tracking(v1, this->ca_config, target, client_id, this->charge_tracker_cache);
+
+    update_from_client_packet(
+            client_id,
+            v1,
+            v2,
+            v3,
+            this->ca_config,
+            target,
+            this->charger_allocation_state,
+            this->hosts.get(),
+            get_charger_name_fn
+            );
+
+    update_charger_state_config(client_id);
+
+    if (CM_FEATURE_FLAGS_URGENT_IS_SET(v1->feature_flags) && !this->charger_state[client_id].last_send_was_urgent) {
+        this->charger_state[client_id].last_send_was_urgent = true;
+        this->override_next_client_send = client_id;
+        // This task will run directly after the one that is rescheduled in trigger_allocator_run.
+        // Multiple rescheduleNow calls are executed backwards.
+        task_scheduler.rescheduleNow(this->send_client_task_id);
+    }
+
+    if (CM_FEATURE_FLAGS_REQUEST_REALLOCATION_IS_SET(v1->feature_flags)) {
+        trigger_allocator_run(false);
+    }
+}
+
+void ChargeManager::notify_charger_unresponsive(uint8_t charger_idx)
+{
+#if MODULE_CM_MODBUS_TCP_AVAILABLE()
+    if (this->external_chargers[charger_idx] >= 0) {
+        // The CM Modbus TCP module reconnects on its own.
+        return;
+    }
+#endif
+
+    cm_networking.notify_charger_unresponsive(charger_idx);
+}
 
 void ChargeManager::start_manager_task()
 {
@@ -867,69 +955,8 @@ void ChargeManager::start_manager_task()
         });
     }
 
-    cm_networking.register_manager(this->hosts.get(), charger_count, [this, get_charger_name_fn](uint8_t client_id, cm_state_v1 *v1, cm_state_v2 *v2, cm_state_v3 *v3, cm_state_v4 *v4, cm_state_v5 *v5, cm_state_v6 *v6) mutable {
-            if (client_id >= this->charger_count)
-                return;
-
-            auto &target = this->charger_state[client_id];
-
-            if (is_packet_stale(
-                    client_id,
-                    v1,
-                    target,
-                    this->charger_allocation_state,
-                    this->hosts.get(),
-                    get_charger_name_fn))
-                return;
-
-            update_uid(client_id, v1, &this->config, target);
-
-            update_charge_mode(client_id, v1, v4, target);
-
-            update_soc(v6, target);
-
-            auto auth_info_changed = update_authentication(client_id, v1, v5, this->ca_config, target);
-
-            if (auth_info_changed) {
-                constexpr const size_t prefix_len = constexpr_strlen("charge_manager/chargers/123/auth_info");
-                char path_buf[prefix_len + 1 /*\0*/];
-                snprintf(path_buf, std::size(path_buf), "charge_manager/chargers/%u/auth_info", client_id);
-
-                StringBuilder sb;
-
-                if (ws.pushRawStateUpdateBegin(&sb, MAX_AUTH_INFO_LEN_PER_CHARGER, path_buf, strlen(path_buf))) {
-                    this->build_auth_info_json(&sb, client_id);
-                    ws.pushRawStateUpdateEnd(&sb);
-                }
-            }
-
-            update_charge_tracking(v1, this->ca_config, target, client_id, this->charge_tracker_cache);
-
-            update_from_client_packet(
-                    client_id,
-                    v1,
-                    v2,
-                    v3,
-                    this->ca_config,
-                    target,
-                    this->charger_allocation_state,
-                    this->hosts.get(),
-                    get_charger_name_fn
-                    );
-
-            update_charger_state_config(client_id);
-
-            if (CM_FEATURE_FLAGS_URGENT_IS_SET(v1->feature_flags) && !this->charger_state[client_id].last_send_was_urgent) {
-                this->charger_state[client_id].last_send_was_urgent = true;
-                this->override_next_client_send = client_id;
-                // This task will run directly after the one that is rescheduled in trigger_allocator_run.
-                // Multiple rescheduleNow calls are executed backwards.
-                task_scheduler.rescheduleNow(this->send_client_task_id);
-            }
-
-            if (CM_FEATURE_FLAGS_REQUEST_REALLOCATION_IS_SET(v1->feature_flags)) {
-                trigger_allocator_run(false);
-            }
+    cm_networking.register_manager(this->hosts.get(), charger_count, [this](uint8_t client_id, cm_state_v1 *v1, cm_state_v2 *v2, cm_state_v3 *v3, cm_state_v4 *v4, cm_state_v5 *v5, cm_state_v6 *v6) {
+        this->handle_client_update(client_id, v1, v2, v3, v4, v5, v6);
     }, [this](uint8_t client_id, ClientError error){
         static_assert(std::is_same_v<std::underlying_type_t<ClientError>, std::underlying_type_t<CASError>>);
         static_assert(ClientError::_min == ClientError::OK);
@@ -1164,6 +1191,28 @@ void ChargeManager::setup()
 
     reset_limits();
 
+#if MODULE_CM_MODBUS_TCP_AVAILABLE()
+    // A charger whose host is also configured as third-party charger is not a WARP Charger:
+    // It is controlled by the CM Modbus TCP module instead of CM Networking.
+    this->external_chargers = heap_alloc_array<int8_t>(charger_count);
+
+    for (size_t i = 0; i < charger_count; ++i) {
+        int external_index = cm_modbus_tcp.find_charger(hosts[i]);
+
+        this->external_chargers[i] = static_cast<int8_t>(external_index);
+
+        if (external_index < 0) {
+            continue;
+        }
+
+        logger.printfln("Charger %zu (%s) is controlled via Modbus TCP", i, hosts[i]);
+
+        cm_modbus_tcp.register_manager(static_cast<size_t>(external_index), [this, i](cm_state_v1 *v1, cm_state_v2 *v2, cm_state_v3 *v3) {
+            this->handle_client_update(static_cast<uint8_t>(i), v1, v2, v3, nullptr, nullptr, nullptr);
+        });
+    }
+#endif
+
     start_manager_task();
 
     task_scheduler.scheduleUncancelable([this](){
@@ -1193,7 +1242,7 @@ void ChargeManager::setup()
 
             for (size_t i = 0; i < charger_count; ++i) {
                 if (this->charger_state[i].last_update == 0_us)
-                    cm_networking.notify_charger_unresponsive(i);
+                    this->notify_charger_unresponsive(i);
 
                 auto allocd_current = this->charger_state[i].allowed_current;
                 auto allocd_phases = this->charger_state[i].phases;
@@ -1262,7 +1311,7 @@ void ChargeManager::run_allocator()
         this->charger_state,
         this->hosts.get(),
         [this](uint8_t idx) {return this->get_charger_name(idx);},
-        [](uint8_t charger_index) {return cm_networking.notify_charger_unresponsive(charger_index);},
+        [this](uint8_t charger_index) {return this->notify_charger_unresponsive(charger_index);},
 
         this->ca_state,
         this->charger_allocation_state,
