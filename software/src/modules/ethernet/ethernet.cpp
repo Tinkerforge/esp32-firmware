@@ -569,6 +569,9 @@ void Ethernet::register_urls()
 #if OPTIONS_ETHERNET_ENABLE_RESTART_API()
     server.on_HTTPThread("/ethernet/restart", HTTP_GET, [this](WebServerRequest req) {
         task_scheduler.scheduleOnce([this]() {
+#if MODULE_DEBUG_AVAILABLE()
+            debug.deregister_task("emac_rx"); // ETH.end() deletes this task. It is registered again on ETH_START.
+#endif
             ETH.end();
             this->runtime_data->last_connected = now_us();
             ETH.begin();
