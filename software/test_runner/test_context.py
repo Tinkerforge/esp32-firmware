@@ -739,6 +739,19 @@ class TestContext:
         # A phase switch after the contactor was switched on can disconnect CP for about a minute.
         self.wait_for(check, timeout=90, poll_delay=1)
 
+    def wait_for_meter_check(self) -> None:
+        """Wait until require_meter allows charging. It blocks until its first check of a newly detected meter."""
+        if not self.api('info/modules').get('require_meter'):
+            return
+
+        if self.api('evse/hardware_configuration/evse_version') < 20:
+            has_meter = len(self.api('meters/0/value_ids')) > 0
+        else:
+            has_meter = self.api('evse/hardware_configuration/energy_meter_type') != 0
+
+        if has_meter:
+            self.wait_for(lambda: self.assert_gt(0, self.api('evse/slots/13/max_current')), timeout=60, poll_delay=1)
+
     def unplug_test_vehicle(self, testbox: TestBox, *, disconnect_timeout: float = 10) -> None:
         self.require_modules('evse_common', 'charge_tracker')
         testbox.set_cp('A')
@@ -1148,6 +1161,7 @@ def _reset_before_suite(tc: TestContext, suite: TestSuiteInfo) -> bool:
         tc.check_device_health()
         if tc.api("info/modules").get("evse_common", False):
             tc.wait_for_evse_phases_settled()
+            tc.wait_for_meter_check()
 
     except Exception as e:
         tc._notify_test_error(error=str(e), tb=traceback.format_exc())
