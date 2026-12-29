@@ -24,19 +24,6 @@
 #include "gcc_warnings.h"
 
 [[gnu::const]]
-bool is_exactly_equal(float a, float b)
-{
-    #if defined(__GNUC__)
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wfloat-equal"
-#endif
-    return a == b;
-#if defined(__GNUC__)
-    #pragma GCC diagnostic pop
-#endif
-}
-
-[[gnu::const]]
 float nan_safe_sum(float a, float b)
 {
     if (isnan(a)) {
@@ -73,19 +60,6 @@ float zero_safe_negation(float f)
     }
 
     return f;
-}
-
-[[gnu::const]]
-bool is_exactly_equal(double a, double b)
-{
-    #if defined(__GNUC__)
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wfloat-equal"
-#endif
-    return a == b;
-#if defined(__GNUC__)
-    #pragma GCC diagnostic pop
-#endif
 }
 
 [[gnu::const]]
