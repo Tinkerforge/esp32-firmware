@@ -116,7 +116,8 @@ class Wallbox:
         self.three_phase = not self.p30   # P30 guide: 1p default, P40: 3p default
         self.switch_target = None
         self.switch_done = 0.0
-        self.cooldown_end = 0.0
+        # A phase switch that happened before the client connected.
+        self.cooldown_end = time.monotonic() + (args.phase_cooldown_remaining or 0.0)
 
         if args.plugged:
             self.plug()
@@ -503,6 +504,8 @@ def parse_args():
                         help="phase switching available, source = 3 (Modbus)")
     parser.add_argument("--phase-cooldown", type=float, metavar="S",
                         help="default: 300 for p30, 0 for p40")
+    parser.add_argument("--phase-cooldown-remaining", type=float, metavar="S",
+                        help="start within the cool-down of an earlier phase switch")
     parser.add_argument("--readonly", choices=("deny", "ignore"),
                         help="emulate a read-only proxy")
     parser.add_argument("--fw-below-121", action="store_true",

@@ -355,8 +355,11 @@ void KebaClient::cycle_done()
     }
 
     if (phase_switch_pending && deadline_elapsed(last_phase_switch_request + PHASE_SWITCH_TIMEOUT)) {
-        logger.printfln_client("Charger did not switch to %u phase(s) within %lu s. Request was probably rejected.",
-                               requested_phases, PHASE_SWITCH_TIMEOUT.to<seconds_t>().as<uint32_t>());
+        // Seen with a P30: The charger had been switched shortly before this device was rebooted.
+        // The cool-down of the charger was still running, but not known here anymore.
+        // The request is repeated after the cool-down, counted from this request.
+        logger.printfln_client("Charger did not switch to %u phase(s) within %lu s. It ignores requests during the cool-down after a phase switch. Trying again later.",
+                               pending_phases, PHASE_SWITCH_TIMEOUT.to<seconds_t>().as<uint32_t>());
         phase_switch_pending = false;
     }
 

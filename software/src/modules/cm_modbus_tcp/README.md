@@ -64,6 +64,10 @@ Tested with a KeContact P30 x-series (KC-P30ES2400G2-L0R-VF, firmware package
   1552 then reports one phase while all three phases carry current. The module
   detects this (one phase reported, more than one phase carrying current for
   20 s) and handles the charger as three-phase only until the next reboot.
+- **A phase switch request within the cool-down of the charger (5 minutes on
+  the P30) is acknowledged but ignored.** The client keeps track of the
+  cool-down, but does not know it after a reboot of this device. A request that
+  has no effect within 25 s is repeated after the cool-down.
 - The RFID register stays empty for sessions that were authorized remotely.
 - The charger accepts only one Modbus/TCP client at a time.
 
@@ -84,6 +88,7 @@ Tested with a KeContact P30 x-series (KC-P30ES2400G2-L0R-VF, firmware package
 | Reboot of the Energy Manager while charging | OK, see below |
 | Vehicle full: reported as "car stopped charging" after 30 s | OK |
 | Unreachable WARP Charger next to the KEBA in the same charge manager | OK, no interference |
+| Phase switch request ignored during the cool-down after a reboot | OK, repeated after the cool-down |
 | Phase switching with a contactor | not tested, no contactor installed |
 | RFID authorization at the charger | not tested |
 | KeContact P40 | not tested, no hardware |

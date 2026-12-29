@@ -896,6 +896,28 @@ static void d6_phase_request_reverted()
     check(consistent, "is_switching_phases() stays true while the charger is switching, even if the request is reverted");
 }
 
+static void d7_cooldown_unknown_after_restart()
+{
+    // The charger was switched shortly before this client was started: Its cool-down is still running.
+    simulator.start({"--plugged", "--phase-switch", "--phase-cooldown", "20", "--phase-cooldown-remaining", "32"});
+    create_client(keba::Model::P30);
+    client->set_control_enabled(true);
+    start_client();
+    client->set_current(8000);
+    rt(3_s);
+    client->set_phases(3);
+    check(wait_until([]() {return client->is_switching_phases();}, 1_s, true), "request is written");
+    check(wait_until([]() {return !client->is_switching_phases();}, 30_s, true), "gives up waiting for the switch");
+    check(client->get_phases() == 1 && simulator.count("phase switch ignored") == 1, "charger ignored the request");
+    check(!client->can_switch_phases_now(), "can't switch until the cool-down has elapsed");
+    check(writes_to(5052).size() == 1, "request is not repeated right away");
+    rt(8_s); // Rest of the cool-down of the simulator
+    wait_until([]() {return writes_to(5052).size() > 1;}, 6_min, false);
+    const double gap = max_gap(writes_to(5052));
+    check(writes_to(5052).size() == 2 && gap >= 310 && gap < 312, "request is repeated after %.1f s", gap);
+    check(wait_until([]() {return !client->is_switching_phases();}, 20_s, true) && client->get_phases() == 3, "switched to three phases");
+}
+
 static const struct {
     const char *name;
     const char *description;
@@ -918,6 +940,7 @@ static const struct {
     {"d4", "Probe: response to a current write gets lost", d4_lost_write_response},
     {"d5", "Probe: minimum failsafe timeout", d5_failsafe_minimum},
     {"d6", "Probe: phase request reverted while switching", d6_phase_request_reverted},
+    {"d7", "Probe: cool-down of the charger still running at start", d7_cooldown_unknown_after_restart},
 };
 
 int main(int argc, char **argv)
