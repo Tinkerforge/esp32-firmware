@@ -1783,6 +1783,17 @@ de_hyph = [
     "Licht-in-ten-si-tät",
     "Licht-in-ten-si-täts",
     "Spit-zen-leis-tung",
+    "zu-ver-läs-sig",
+    "Zeit-li-mits",
+    "Ka-bel-zu-stand",
+    "ver-rie-gelt",
+    "La-de-zu-stand",
+    "Unter-brochen",
+    "an-ge-hal-ten",
+    "Ge-samt-ener-gie",
+    "un-ter-stütz-ter",
+    "Le-se-feh-ler",
+    "Schreib-feh-ler",
 ]
 
 en_hyph = [
@@ -2408,6 +2419,11 @@ en_hyph = [
     "de-creas-es",
     "Il-lu-mi-nance",
     "il-lu-mi-nance",
+    "man-u-fac-tur-ers",
+    "restart-ed",
+    "oth-er-wise",
+    "Inter-rupted",
+    "Con-trolled",
 ]
 
 hyphenations = {
@@ -2499,4 +2515,6 @@ allowed_missing = set([
     "control_update",
     "Failed_NoNegotiation",
     "SAScheduleList",
+    "eMobility",
+    "KeContact",
 ])
