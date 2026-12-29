@@ -369,10 +369,11 @@ void Wifi::apply_soft_ap_config_and_start()
     if (runtime_ap->channel == 0) {
         if (runtime_ap->scan_start_time_s == 0) {
             logger.printfln("Starting scan to select unoccupied channel for soft AP");
+            discard_scan_results = false;
             WiFi.scanDelete();
             WiFi.scanNetworks(true, true);
             runtime_ap->scan_start_time_s = std::max(now_us().to<seconds_t>().as<uint32_t>(), 1ul);
-            task_scheduler.scheduleOnce([this]() {
+            ap_start_task_id = task_scheduler.scheduleOnce([this]() {
                 this->apply_soft_ap_config_and_start();
             }, 500_ms);
             return;
@@ -380,7 +381,7 @@ void Wifi::apply_soft_ap_config_and_start()
             int16_t network_count = WiFi.scanComplete();
 
             if (network_count == WIFI_SCAN_RUNNING && !deadline_elapsed(seconds_t{runtime_ap->scan_start_time_s + 10})) {
-                task_scheduler.scheduleOnce([this]() {
+                ap_start_task_id = task_scheduler.scheduleOnce([this]() {
                     this->apply_soft_ap_config_and_start();
                 }, 500_ms);
                 return;
@@ -530,6 +531,17 @@ void Wifi::apply_ap_config(bool defer_start)
         task_scheduler.cancel(ap_revert_countdown_task_id);
         state.get("ap_disable_countdown")->updateUint(0);
 
+        // A pending channel scan would start the AP even if the new config is fallback only.
+        if (task_scheduler.cancel(ap_start_task_id) == TaskScheduler::CancelResult::Cancelled) {
+            // The cancelled task can't discard the scan results anymore. If the scan is still running, the scan done handler has to do it.
+            discard_scan_results = true;
+
+            if (WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
+                discard_scan_results = false;
+                WiFi.scanDelete();
+            }
+        }
+
         free(runtime_ap);
         runtime_ap = new_runtime;
 
@@ -537,18 +549,16 @@ void Wifi::apply_ap_config(bool defer_start)
             if (!runtime_ap->ap_fallback_only) {
                 apply_soft_ap_config_and_start();
             } else {
-                // In fallback mode the periodic task (already scheduled in setup()) will
-                // start the AP when needed. Mark it as not running so the task picks it up.
+                // In fallback mode the periodic task will start the AP when needed.
+                // Mark it as not running so the task picks it up.
                 runtime_ap->soft_ap_running = false;
             }
 
             // If the AP was previously disabled (no runtime_ap at boot),
-            // the ap_state update task and event handlers were never set up.
+            // the periodic tasks and event handlers were never set up.
             if (was_disabled) {
                 register_ap_event_handlers();
-                task_scheduler.scheduleUncancelable([this]() {
-                    state.get("ap_state")->updateUint(get_ap_state());
-                }, 5_s, 5_s);
+                schedule_ap_tasks();
             }
         }
     } else if (!defer_start && runtime_ap) {
@@ -752,6 +762,50 @@ void Wifi::apply_sta_config(bool defer_start)
             state.get("sta_disable_countdown")->updateUint(remaining - 1);
         }, 1_s);
     }
+}
+
+void Wifi::schedule_ap_tasks()
+{
+    task_scheduler.scheduleUncancelable([this]() {
+        // The config can be switched between always on and fallback only without a reboot.
+        if (!this->runtime_ap->ap_fallback_only) {
+            return;
+        }
+
+        bool connected = this->state.get("connection_state")->asEnum<WifiState>() == WifiState::Connected;
+
+#if MODULE_ETHERNET_AVAILABLE()
+        connected = connected || ethernet.get_connection_state() == EthernetState::Connected;
+#endif
+
+        // Start softAP immediately, but stop it only if
+        // we got a connection in the first 30 seconds after start-up
+        // or we had a connection for 5 minutes.
+
+        if (connected == this->runtime_ap->soft_ap_running) {
+            if (this->runtime_ap->soft_ap_running) {
+                ++this->runtime_ap->stop_soft_ap_runs;
+                if (now_us() < 30_s || this->runtime_ap->stop_soft_ap_runs > 5 * 6) { // 5 * 6 * 10_s task delay = 5 minutes
+                    logger.printfln("Network connected. Stopping soft AP");
+                    WiFi.softAPdisconnect(true);
+                    this->runtime_ap->soft_ap_running = false;
+                }
+            } else {
+                this->runtime_ap->stop_soft_ap_runs = 0;
+
+                apply_soft_ap_config_and_start();
+            }
+        }
+    },
+    runtime_sta != nullptr // STA enabled
+#if MODULE_ETHERNET_AVAILABLE()
+    || (ethernet.is_enabled() && ethernet.get_connection_state() != EthernetState::NotConnected)
+#endif
+    ? 30_s : 6_s, 10_s); // When Ethernet is not connected yet, wait 6 seconds: 4s for link up, 1s for DHCP, 1s for tolerance.
+
+    task_scheduler.scheduleUncancelable([this]() {
+        state.get("ap_state")->updateUint(get_ap_state());
+    }, 5_s, 5_s);
 }
 
 void Wifi::register_ap_event_handlers()
@@ -1316,6 +1370,12 @@ void Wifi::setup()
             const size_t network_count = scan_info->number;
             logger.printfln("%zu networks found", network_count);
 
+            defer {
+                if (discard_scan_results.exchange(false)) {
+                    WiFi.scanDelete();
+                }
+            };
+
 #if MODULE_WS_AVAILABLE()
             if (!ws.haveActiveClient()) {
                 return;
@@ -1378,43 +1438,9 @@ void Wifi::setup()
     if (runtime_ap) {
         if (!runtime_ap->ap_fallback_only) {
             apply_soft_ap_config_and_start();
-        } else {
-            task_scheduler.scheduleUncancelable([this]() {
-                bool connected = this->state.get("connection_state")->asEnum<WifiState>() == WifiState::Connected;
-
-#if MODULE_ETHERNET_AVAILABLE()
-                connected = connected || ethernet.get_connection_state() == EthernetState::Connected;
-#endif
-
-                // Start softAP immediately, but stop it only if
-                // we got a connection in the first 30 seconds after start-up
-                // or we had a connection for 5 minutes.
-
-                if (connected == this->runtime_ap->soft_ap_running) {
-                    if (this->runtime_ap->soft_ap_running) {
-                        ++this->runtime_ap->stop_soft_ap_runs;
-                        if (now_us() < 30_s || this->runtime_ap->stop_soft_ap_runs > 5 * 6) { // 5 * 6 * 10_s task delay = 5 minutes
-                            logger.printfln("Network connected. Stopping soft AP");
-                            WiFi.softAPdisconnect(true);
-                            this->runtime_ap->soft_ap_running = false;
-                        }
-                    } else {
-                        this->runtime_ap->stop_soft_ap_runs = 0;
-
-                        apply_soft_ap_config_and_start();
-                    }
-                }
-            },
-            runtime_sta != nullptr // STA enabled
-#if MODULE_ETHERNET_AVAILABLE()
-            || (ethernet.is_enabled() && ethernet.get_connection_state() != EthernetState::NotConnected)
-#endif
-            ? 30_s : 6_s, 10_s); // When Ethernet is not connected yet, wait 6 seconds: 4s for link up, 1s for DHCP, 1s for tolerance.
         }
 
-        task_scheduler.scheduleUncancelable([this]() {
-            state.get("ap_state")->updateUint(get_ap_state());
-        }, 5_s, 5_s);
+        schedule_ap_tasks();
     }
 
     if (runtime_sta != nullptr) { // STA enabled
@@ -1594,6 +1620,9 @@ void Wifi::apply_ipv6_sta_config(sta_runtime *new_runtime)
 
 void Wifi::start_scan()
 {
+    // Keep the results even if a cancelled channel selection scan is still running.
+    discard_scan_results = false;
+
     // Abort if a scan is running. This is safe, because
     // the state will change to SCAN_FAILED if it timed out.
     if (WiFi.scanComplete() == WIFI_SCAN_RUNNING)

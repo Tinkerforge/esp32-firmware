@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "module.h"
 #include "config.h"
 #include "generated/wifi_state.enum.h"
@@ -57,6 +59,7 @@ private:
     void apply_sta_config(bool defer_start = false);
     void apply_ipv6_sta_config(sta_runtime *new_runtime);
     void apply_ipv6_to_interface();
+    void schedule_ap_tasks();
     void register_ap_event_handlers();
     void register_sta_event_handlers();
     bool apply_sta_config_and_connect();
@@ -145,6 +148,9 @@ private:
     ap_runtime  *runtime_ap  = nullptr;
     sta_runtime *runtime_sta = nullptr;
 
+    uint64_t ap_start_task_id             = 0;
     uint64_t ap_revert_countdown_task_id  = 0;
     uint64_t sta_revert_countdown_task_id = 0;
+
+    std::atomic<bool> discard_scan_results = false;
 };
