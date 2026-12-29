@@ -45,7 +45,7 @@ let x = {
             "seen_macs": "Recently seen vehicle MACs",
             "seen_macs_desc": "MAC addresses of recently connected vehicles.",
             "no_seen_macs": "No MAC addresses seen yet.",
-            "seen_mac_last_seen": /*SFN*/(time: string) => `Last seen ${time} ago`/*NF*/,
+            "seen_mac_last_seen": /*SFN*/(time: string) => `Last seen: ${time}`/*NF*/,
             "seen_mac_charger": /*SFN*/(charger: string) => `Seen at charger: ${charger}`/*NF*/,
             "mac_duplicate": "This MAC address is already used by another profile.",
             "mac_already_configured": /*SFN*/(name: string) => `Already configured: ${name}`/*NF*/,
