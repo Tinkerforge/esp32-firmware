@@ -99,7 +99,7 @@ static const FoxESSH3ProVersionTables fox_ess_h3_pro_version_tables[] = {
 #define trace(fmt, ...) do {} while (0)
 #endif
 
-// ReadBlock stores its register and spec counts as uint8_t
+// ReadBlock stores its register and spec counts as uint8_t, ValueSpec stores its transform index as uint8_t
 static_assert(METER_MODBUS_TCP_REGISTER_BUFFER_SIZE <= UINT8_MAX);
 static_assert(OPTIONS_METERS_MODBUS_TCP_MAX_CUSTOM_REGISTERS() <= UINT8_MAX);
 
@@ -130,10 +130,15 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
             // FIXME: leaking this, because as of right now meter instances don't get destroyed
             TableSpec *custom_table = new TableSpec;
             ValueSpec *custom_specs = new ValueSpec[registers_count];
+            ValueTransform transforms[OPTIONS_METERS_MODBUS_TCP_MAX_CUSTOM_REGISTERS() + 1]; // worst case is one transform per register plus the identity transform
+            size_t transforms_length = 1;
             ReadBlock blocks[OPTIONS_METERS_MODBUS_TCP_MAX_CUSTOM_REGISTERS()]; // worst case is one block per register
             uint16_t blocks_length = 0;
             size_t block_start_address = 0;
             MeterValueID *custom_ids = new MeterValueID[registers_count];
+
+            transforms[VALUE_TRANSFORM_INDEX_IDENTITY].offset = 0.0f;
+            transforms[VALUE_TRANSFORM_INDEX_IDENTITY].scale_factor = 1.0f;
 
             for (size_t i = 0; i < registers_count; ++i) {
                 const Config *register_ = static_cast<const Config *>(registers->get(i));
@@ -142,8 +147,24 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
                 custom_specs[i].register_type = register_->get("rtype")->asEnum<ModbusRegisterType>();
                 custom_specs[i].value_type = register_->get("vtype")->asEnum<ModbusValueType>();
                 custom_specs[i].drop_sign = false; // FIXME: expose in API?
-                custom_specs[i].offset = register_->get("off")->asFloat();
-                custom_specs[i].scale_factor = register_->get("scale")->asFloat();
+
+                float offset = register_->get("off")->asFloat();
+                float scale_factor = register_->get("scale")->asFloat();
+                size_t transform_index = 0;
+
+                while (transform_index < transforms_length
+                    && (!is_exactly_equal(transforms[transform_index].offset, offset)
+                     || !is_exactly_equal(transforms[transform_index].scale_factor, scale_factor))) {
+                    ++transform_index;
+                }
+
+                if (transform_index == transforms_length) {
+                    transforms[transform_index].offset = offset;
+                    transforms[transform_index].scale_factor = scale_factor;
+                    ++transforms_length;
+                }
+
+                custom_specs[i].transform_index = static_cast<uint8_t>(transform_index);
 
                 custom_ids[i] = register_->get("id")->asEnum<MeterValueID>();
 
@@ -172,8 +193,12 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
             ReadBlock *custom_blocks = new ReadBlock[blocks_length];
             memcpy(custom_blocks, blocks, sizeof(ReadBlock) * blocks_length);
 
+            ValueTransform *custom_transforms = new ValueTransform[transforms_length];
+            memcpy(custom_transforms, transforms, sizeof(ValueTransform) * transforms_length);
+
             custom_table->fixed_location = MeterLocation::Unknown;
             custom_table->specs = custom_specs;
+            custom_table->transforms = custom_transforms;
             custom_table->blocks = custom_blocks;
             custom_table->blocks_length = blocks_length;
             custom_table->ids = custom_ids;
@@ -2371,11 +2396,15 @@ bool MeterModbusTCP::parse()
             value_f32 = fabs(value_f32);
         }
 
-        value_f32 += spec->offset;
+        if (spec->transform_index != VALUE_TRANSFORM_INDEX_IDENTITY) {
+            const ValueTransform *transform = &table->transforms[spec->transform_index];
 
-        if (!is_exactly_zero(value_f32)) {
-            // Don't convert 0.0f into -0.0f if the scale factor is negative
-            value_f32 *= spec->scale_factor;
+            value_f32 += transform->offset;
+
+            if (!is_exactly_zero(value_f32)) {
+                // Don't convert 0.0f into -0.0f if the scale factor is negative
+                value_f32 *= transform->scale_factor;
+            }
         }
 
         ctx.value = value_f32;
@@ -2385,11 +2414,15 @@ bool MeterModbusTCP::parse()
             value_f64 = fabs(value_f64);
         }
 
-        value_f64 = value_f64 + static_cast<double>(spec->offset);
+        if (spec->transform_index != VALUE_TRANSFORM_INDEX_IDENTITY) {
+            const ValueTransform *transform = &table->transforms[spec->transform_index];
 
-        if (!is_exactly_zero(value_f64)) {
-            // Don't convert 0.0 into -0.0 if the scale factor is negative
-            value_f64 = value_f64 * static_cast<double>(spec->scale_factor);
+            value_f64 = value_f64 + static_cast<double>(transform->offset);
+
+            if (!is_exactly_zero(value_f64)) {
+                // Don't convert 0.0 into -0.0 if the scale factor is negative
+                value_f64 = value_f64 * static_cast<double>(transform->scale_factor);
+            }
         }
 
         ctx.value = static_cast<float>(value_f64);

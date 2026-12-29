@@ -104,6 +104,10 @@ with open('meter_modbus_tcp.h', 'r') as f:
 # value indices are stored as uint8_t, the values 0xFD to 0xFF are reserved for special markers
 VALUE_INDEX_MAX = 0xFC
 
+# transform indices are stored as uint8_t, index 0 is reserved for the identity transform
+VALUE_TRANSFORM_INDEX_MAX = 0xFF
+value_transforms = {('0.0f', '1.0f'): 0}
+
 if meters_max_values_per_meter - 1 > VALUE_INDEX_MAX:
     print(f'Error: meters_max_values_per_meter {meters_max_values_per_meter} is too big for uint8_t value indices')
     sys.exit(1)
@@ -481,13 +485,19 @@ for spec in specs:
             if isinstance(scale_factor, float):
                 scale_factor = f'{scale_factor}f'
 
+            offset = f'{value.get("offset", 0.0)}f'
+            transform_index = value_transforms.setdefault((offset, scale_factor), len(value_transforms))
+
+            if transform_index > VALUE_TRANSFORM_INDEX_MAX:
+                print('Error: Too many different offset and scale factor combinations for uint8_t transform indices')
+                sys.exit(1)
+
             value_specs.append('    {\n'
                               f'        {spec_name.camel}Address::{address_name.replace(" ", "")},\n'
                               f'        ModbusRegisterType::{value.get("register_type", spec["register_type"])},\n'
                               f'        ModbusValueType::{value.get("value_type", "None")},\n'
                               f'        {"true" if value.get("drop_sign", False) else "false"},\n'
-                              f'        {value.get("offset", 0.0)}f,\n'
-                              f'        {scale_factor},\n'
+                              f'        {transform_index}, // offset: {offset}, scale factor: {scale_factor}\n'
                                '    },')
 
             if value['value_id'] == 'VALUE_ID_META':
@@ -547,6 +557,7 @@ for spec in specs:
 
         specs_cpp.append(f'extern const MeterModbusTCP::TableSpec {spec_name.under}_table = {{\n'
                          f'    {spec_name.under}_specs,\n'
+                          '    value_transforms,\n'
                          f'    {spec_name.under}_blocks,\r')
 
         if len(value_ids) > 0:
@@ -702,6 +713,7 @@ h += '#include "meter_modbus_tcp_table_id.enum.h"\n\n'
 h += '#define VALUE_INDEX_META    0xFEu\n'
 h += '#define VALUE_INDEX_DEBUG   0xFDu\n'
 h += '#define VALUE_INDEX_CUT_OFF VALUE_INDEX_DEBUG\n\n'
+h += '#define VALUE_TRANSFORM_INDEX_IDENTITY 0u\n\n'
 h += f'#define START_ADDRESS_VIRTUAL_BASE {START_ADDRESS_VIRTUAL_BASE}\n\n'
 h += 'void get_meter_modbus_tcp_table_prototypes(std::vector<ConfUnionPrototype<MeterModbusTCPTableID>> *table_prototypes);\n\n'
 h += '\n\n'.join(specs_h).replace('\r\n', '') + '\n'
@@ -720,6 +732,9 @@ cpp += 'void get_meter_modbus_tcp_table_prototypes(std::vector<ConfUnionPrototyp
 cpp += '{'
 cpp += '\n'.join(table_prototypes).rstrip() + '\n'
 cpp += '}\n\n'
+cpp += 'static const MeterModbusTCP::ValueTransform value_transforms[] = {\n'
+cpp += '\n'.join([f'    {{{offset}, {scale_factor}}},' for offset, scale_factor in sorted(value_transforms, key=value_transforms.get)]) + '\n'
+cpp += '};\n\n'
 cpp += '\n\n'.join(specs_cpp).replace('\r\n', '') + '\n'
 
 util.write_generated_file('generated/meter_modbus_tcp_specs.cpp', cpp)

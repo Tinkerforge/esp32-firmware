@@ -47,13 +47,17 @@
 class MeterModbusTCP final : protected GenericModbusTCPClient, public IMeter
 {
 public:
+    struct ValueTransform {
+        float offset;
+        float scale_factor;
+    };
+
     struct ValueSpec {
         size_t start_address;
         ModbusRegisterType register_type;
         ModbusValueType value_type;
         bool drop_sign;
-        float offset;
-        float scale_factor;
+        uint8_t transform_index;
     };
 
     struct ReadBlock {
@@ -63,6 +67,7 @@ public:
 
     struct TableSpec {
         const ValueSpec *specs;
+        const ValueTransform *transforms;
         const ReadBlock *blocks;
         const MeterValueID *ids;
         const uint8_t *index; // nullptr means identity mapping
