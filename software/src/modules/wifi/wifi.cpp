@@ -283,6 +283,15 @@ void Wifi::pre_setup()
         }
 
         if (source != ConfigSource::File) {
+            const Config *new_ip6 = static_cast<const Config *>(update.get("ip6"));
+            const size_t new_ip6_count = new_ip6->count();
+
+            for (size_t i = 0; i < new_ip6_count; i++) {
+                esp_ip6_addr_t ip6_unused;
+                if (esp_netif_str_to_ip6(static_cast<const Config *>(new_ip6->get(i))->get("addr")->asUnsafeCStr(), &ip6_unused) != ESP_OK)
+                    return "Failed to parse \"ip6\": Expected format is an IPv6 address, e.g. fd00::1";
+            }
+
             bool is_reenabled = (runtime_sta != nullptr) && update.get("enable_sta")->asBool()       &&
                 (update.get("enable_sta")->asBool()   != sta_config.get("enable_sta")->asBool())     &&
                 (update.get("ssid")->asString()       == sta_config.get("ssid")->asString())         &&
