@@ -170,9 +170,9 @@ for module in modules:
             pass
 
         if has_virtual_meter:
-            table_lookup_cases.append(f'        table = get_{table_id.under}_table(slot, virtual_meter.{table_id.under});')
+            table_lookup_cases.append(f'        primary_table = get_{table_id.under}_table(slot, virtual_meter.{table_id.under});')
         elif not has_custom_lookup:
-            table_lookup_cases.append(f'        table = &{table_id.under}_table;')
+            table_lookup_cases.append(f'        primary_table = &{table_id.under}_table;')
 
         table_lookup_cases.append('        break;\n')
 
@@ -280,7 +280,7 @@ for spec in specs:
 
         if selection == 'primary' and virtual_meter == None:
             for i, line in enumerate(list(table_lookup_cases)):
-                table_lookup_cases[i] = line.replace(f'table = &{table_id.under}_table;', f'table = &{spec_name.under}_table;')
+                table_lookup_cases[i] = line.replace(f'primary_table = &{table_id.under}_table;', f'primary_table = &{spec_name.under}_table;')
 
         if not INCLUDE_DEBUG_VALUES:
             spec['values'] = [value for value in spec['values'] if value['value_id'] != 'VALUE_ID_DEBUG']
@@ -737,93 +737,78 @@ virtual_meter_union_inc += '} virtual_meter;'
 
 util.write_generated_file('generated/meter_modbus_tcp_virtual_meter_union.inc', virtual_meter_union_inc)
 
-is_inc = '// WARNING: This file is generated.\n\n'
+parse_structs_inc = '// WARNING: This file is generated.\n'
+parse_declarations_inc = '// WARNING: This file is generated.\n\n'
+parse_lookup_inc = '// WARNING: This file is generated.\n\n'
+parse_lookup_width = max([len(f'{{&{spec_name.under}_table,') for spec_name in calculations])
 
-is_cpp  = '// WARNING: This file is generated.\n\n'
-is_cpp += '#include "../meter_modbus_tcp.h"\n'
-
-for table_id in table_ids:
-    is_inc += f'bool is_any_{table_id.under}_meter() const;\n'
-    is_cpp += f'\nbool MeterModbusTCP::is_any_{table_id.under}_meter() const\n' \
-               '{\n' \
-              f'    return table_id == MeterModbusTCPTableID::{table_id.camel};\n' \
-               '}\n'
-
-for table_id, value in virtual_meters.items():
-    if len(value) == 1 and value[0][0] == None:
-        continue
-
-    for virtual_meter_spec_name_fixed_location in value:
-        virtual_meter, _, _ = virtual_meter_spec_name_fixed_location
-
-        is_inc += f'bool is_{table_id.under}_{virtual_meter.under}_meter() const;\n'
-        is_cpp += f'\nbool MeterModbusTCP::is_{table_id.under}_{virtual_meter.under}_meter() const\n' \
-                   '{\n' \
-                  f'    return table_id == MeterModbusTCPTableID::{table_id.camel}\n' \
-                  f'        && virtual_meter.{table_id.under} == {table_id.camel}VirtualMeter::{virtual_meter.camel};\n' \
-                   '}\n'
-
-util.write_generated_file('generated/meter_modbus_tcp_is.inc', is_inc)
-util.write_generated_file('generated/meter_modbus_tcp_is.cpp', is_cpp)
-
-calculate_structs_inc = '// WARNING: This file is generated.\n'
-calculate_values_inc = '// WARNING: This file is generated.\n\n'
+parse_functions_cpp  = '// WARNING: This file is generated.\n\n'
+parse_functions_cpp += '#include "meter_modbus_tcp_specs.h"\n\n'
+parse_functions_cpp += '#include "tools/float.h"\n\n'
+parse_functions_cpp += '#include "gcc_warnings.h"\n'
 
 for spec_name, values in calculations.items():
-    calculate_structs_inc += '\nstruct {'
+    parse_structs_inc += '\nstruct {'
 
     for value in values:
-        calculate_structs_inc += f'\n    // {value[0]["name"]}\n'
+        parse_structs_inc += f'\n    // {value[0]["name"]}\n'
 
         for input_ in value[1]:
-            calculate_structs_inc += f'    float {input_["_address_name"].lower().replace(" ", "_")};\n'
+            parse_structs_inc += f'    float {input_["_address_name"].lower().replace(" ", "_")};\n'
 
-    calculate_structs_inc += f'}} {spec_name.under};\n'
+    parse_structs_inc += f'}} {spec_name.under};\n'
 
-    calculate_values_inc += f'else if (table == &{spec_name.under}_table) {{'
+    parse_declarations_inc += f'bool parse_{spec_name.under}(ParseContext *ctx);\n'
+
+    parse_lookup_inc += f'{{&{spec_name.under}_table,'.ljust(parse_lookup_width) + f' &MeterModbusTCP::parse_{spec_name.under}}},\n'
+
+    parse_functions_cpp += f'\nbool MeterModbusTCP::parse_{spec_name.under}(ParseContext *ctx)\n{{'
 
     for v, value in enumerate(values):
-        calculate_values_inc += f'\n    // {value[0]["name"]}\n'
+        parse_functions_cpp += f'\n    // {value[0]["name"]}\n'
 
         for i, input_ in enumerate(value[1]):
-            calculate_values_inc += f'    {"" if v == 0 and i == 0 else "else "}if (start_address == {spec_name.camel}Address::{input_["_address_name"].replace(" ", "")}) {{\n'
-            calculate_values_inc += f'        {spec_name.under}.{input_["_address_name"].lower().replace(" ", "_")} = value;\n'
-            calculate_values_inc +=  '    }\n'
+            parse_functions_cpp += f'    {"" if v == 0 and i == 0 else "else "}if (ctx->start_address == {spec_name.camel}Address::{input_["_address_name"].replace(" ", "")}) {{\n'
+            parse_functions_cpp += f'        {spec_name.under}.{input_["_address_name"].lower().replace(" ", "_")} = ctx->value;\n'
+            parse_functions_cpp +=  '    }\n'
 
-        calculate_values_inc += f'    else if (start_address == {spec_name.camel}Address::{value[0]["_address_name"].replace(" ", "")}) {{\n'
+        parse_functions_cpp += f'    else if (ctx->start_address == {spec_name.camel}Address::{value[0]["_address_name"].replace(" ", "")}) {{\n'
 
         if value[0]['value_id'] == 'VoltagePVAvg':
-            calculate_values_inc += '        float voltage_sum = 0.0f;\n'
-            calculate_values_inc += '        float voltage_count = 0.0f;\n'
+            parse_functions_cpp += '        float voltage_sum = 0.0f;\n'
+            parse_functions_cpp += '        float voltage_count = 0.0f;\n'
 
             for input__ in value[1]:
-                calculate_values_inc += f'\n        if (!is_exactly_zero({spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")})) {{\n'
-                calculate_values_inc += f'            voltage_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
-                calculate_values_inc +=  '            ++voltage_count;\n'
-                calculate_values_inc +=  '        }\n'
+                parse_functions_cpp += f'\n        if (!is_exactly_zero({spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")})) {{\n'
+                parse_functions_cpp += f'            voltage_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
+                parse_functions_cpp +=  '            ++voltage_count;\n'
+                parse_functions_cpp +=  '        }\n'
 
-            calculate_values_inc += '\n        value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;\n'
+            parse_functions_cpp += '\n        ctx->value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;\n'
         elif value[0]['value_id'] == 'CurrentPVSumExport':
-            calculate_values_inc += '        float current_sum = 0.0f;\n\n'
+            parse_functions_cpp += '        float current_sum = 0.0f;\n\n'
 
             for input__ in value[1]:
-                calculate_values_inc += f'        current_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
+                parse_functions_cpp += f'        current_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
 
-            calculate_values_inc += '\n        value = current_sum;\n'
+            parse_functions_cpp += '\n        ctx->value = current_sum;\n'
         elif value[0]['value_id'] == 'PowerPVSumExport':
-            calculate_values_inc += '        float power_sum = 0.0f;\n\n'
+            parse_functions_cpp += '        float power_sum = 0.0f;\n\n'
 
             for input__ in value[1]:
-                calculate_values_inc += f'        power_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
+                parse_functions_cpp += f'        power_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
 
-            calculate_values_inc += '\n        value = power_sum;\n'
+            parse_functions_cpp += '\n        ctx->value = power_sum;\n'
 
-        calculate_values_inc += '    }\n'
+        parse_functions_cpp += '    }\n'
 
-    calculate_values_inc += '}\n'
+    parse_functions_cpp += '\n    return true;\n'
+    parse_functions_cpp += '}\n'
 
-util.write_generated_file('generated/meter_modbus_tcp_calculate_structs.inc', calculate_structs_inc)
-util.write_generated_file('generated/meter_modbus_tcp_calculate_values.inc', calculate_values_inc)
+util.write_generated_file('generated/meter_modbus_tcp_parse_structs.inc', parse_structs_inc)
+util.write_generated_file('generated/meter_modbus_tcp_parse_declarations.inc', parse_declarations_inc)
+util.write_generated_file('generated/meter_modbus_tcp_parse_lookup.inc', parse_lookup_inc)
+util.write_generated_file('generated/meter_modbus_tcp_parse_functions.cpp', parse_functions_cpp)
 
 table_ids_items_rpl = ', '.join([f'[MeterModbusTCPTableID.{table_id.camel}.toString(), __("meters_modbus_tcp.content.table_{table_id.under}")]' for table_id in table_ids])
 

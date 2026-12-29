@@ -79,15 +79,15 @@ table_lookup_extras = [
             break;
 
         case CarloGavazziPhase::L1:
-            table = &carlo_gavazzi_em100_at_l1_table;
+            primary_table = &carlo_gavazzi_em100_at_l1_table;
             break;
 
         case CarloGavazziPhase::L2:
-            table = &carlo_gavazzi_em100_at_l2_table;
+            primary_table = &carlo_gavazzi_em100_at_l2_table;
             break;
 
         case CarloGavazziPhase::L3:
-            table = &carlo_gavazzi_em100_at_l3_table;
+            primary_table = &carlo_gavazzi_em100_at_l3_table;
             break;
 
         default:
@@ -104,15 +104,15 @@ table_lookup_extras = [
             break;
 
         case CarloGavazziPhase::L1:
-            table = &carlo_gavazzi_et100_at_l1_table;
+            primary_table = &carlo_gavazzi_et100_at_l1_table;
             break;
 
         case CarloGavazziPhase::L2:
-            table = &carlo_gavazzi_et100_at_l2_table;
+            primary_table = &carlo_gavazzi_et100_at_l2_table;
             break;
 
         case CarloGavazziPhase::L3:
-            table = &carlo_gavazzi_et100_at_l3_table;
+            primary_table = &carlo_gavazzi_et100_at_l3_table;
             break;
 
         default:
@@ -129,15 +129,15 @@ table_lookup_extras = [
             break;
 
         case CarloGavazziPhase::L1:
-            table = &carlo_gavazzi_em510_at_l1_table;
+            primary_table = &carlo_gavazzi_em510_at_l1_table;
             break;
 
         case CarloGavazziPhase::L2:
-            table = &carlo_gavazzi_em510_at_l2_table;
+            primary_table = &carlo_gavazzi_em510_at_l2_table;
             break;
 
         case CarloGavazziPhase::L3:
-            table = &carlo_gavazzi_em510_at_l3_table;
+            primary_table = &carlo_gavazzi_em510_at_l3_table;
             break;
 
         default:

@@ -87,19 +87,88 @@ public:
     bool supports_currents()      override {return true;}
 
 private:
+    struct ParseContext {
+        size_t start_address;
+
+        union {
+            uint16_t u;
+            uint16_t r;
+        } c16;
+
+        union {
+            uint32_t u;
+            float f;
+            uint16_t r[2];
+        } c32;
+
+        union {
+            uint64_t u;
+            double f;
+            uint16_t r[4];
+        } c64;
+
+        float value;
+    };
+
+    // returns true for continue, returns false for restart
+    typedef bool (MeterModbusTCP::*ParseFunction)(ParseContext *ctx);
+
     void connect_callback(TFGenericTCPClientConnectResult result, TFGenericTCPClientPoolShareLevel share_level) override;
     void disconnect_callback(TFGenericTCPClientDisconnectReason reason, TFGenericTCPClientPoolShareLevel share_level) override;
+    void set_table(const TableSpec *new_table);
     void read_next();
     void read_done();
     bool parse();
 
-#include "generated/meter_modbus_tcp_is.inc"
+    bool parse_sungrow_hybrid_inverter_output_type(ParseContext *ctx);
+    bool parse_sungrow_string_inverter_output_type(ParseContext *ctx);
+    bool parse_deye_hybrid_inverter_battery_device_type(ParseContext *ctx);
+    bool parse_deye_hybrid_inverter_pv_device_type(ParseContext *ctx);
+    bool parse_goodwe_inverter_grid_detect(ParseContext *ctx);
+    bool parse_goodwe_inverter_battery_modes(ParseContext *ctx);
+    bool parse_fronius_gen24_plus_battery_type(ParseContext *ctx);
+    bool parse_huawei_sun2000_battery_product_model(ParseContext *ctx);
+    bool parse_huawei_sun2000_pv_string_count(ParseContext *ctx);
+    bool parse_huawei_sun2000_smart_dongle_battery_product_model(ParseContext *ctx);
+    bool parse_fronius_verto_plus_battery_type(ParseContext *ctx);
+    bool parse_fox_ess_h3_pro_hybrid_inverter_version_detect(ParseContext *ctx);
+    bool parse_phoenix_contact_empro_detect(ParseContext *ctx);
+    bool parse_sungrow_hybrid_inverter_grid(ParseContext *ctx);
+    bool parse_sungrow_string_inverter_grid(ParseContext *ctx);
+    bool parse_sungrow_hybrid_inverter_battery(ParseContext *ctx);
+    bool parse_victron_energy_gx_load(ParseContext *ctx);
+    bool parse_victron_energy_gx_pv(ParseContext *ctx);
+    bool parse_goodwe_inverter_battery_1_plus_2(ParseContext *ctx);
+    bool parse_goodwe_inverter_pv(ParseContext *ctx);
+    bool parse_fronius_gen24_plus_battery(ParseContext *ctx);
+    bool parse_solaredge_hybrid_inverter_battery_1_plus_2(ParseContext *ctx);
+    bool parse_solaredge_hybrid_inverter_pv(ParseContext *ctx);
+    bool parse_fox_ess_h3_smart_hybrid_inverter_battery_1(ParseContext *ctx);
+    bool parse_fox_ess_h3_smart_hybrid_inverter_battery_2(ParseContext *ctx);
+    bool parse_fox_ess_h3_smart_hybrid_inverter_battery_1_plus_2(ParseContext *ctx);
+    bool parse_fox_ess_h3_pro_hybrid_inverter_battery_1(ParseContext *ctx);
+    bool parse_fox_ess_h3_pro_hybrid_inverter_battery_2(ParseContext *ctx);
+    bool parse_fox_ess_h3_pro_hybrid_inverter_battery_1_plus_2(ParseContext *ctx);
+    bool parse_sma_hybrid_inverter_battery(ParseContext *ctx);
+    bool parse_varta_flex_grid(ParseContext *ctx);
+    bool parse_varta_flex_battery(ParseContext *ctx);
+    bool parse_solis_hybrid_inverter_battery(ParseContext *ctx);
+    bool parse_solis_hybrid_inverter_load(ParseContext *ctx);
+    bool parse_solis_hybrid_inverter_pv(ParseContext *ctx);
+    bool parse_growatt_hybrid_inverter(ParseContext *ctx);
+    bool parse_growatt_hybrid_inverter_grid(ParseContext *ctx);
+    bool parse_growatt_hybrid_inverter_battery(ParseContext *ctx);
+    bool parse_growatt_hybrid_inverter_load(ParseContext *ctx);
+    bool parse_fronius_verto_plus_battery(ParseContext *ctx);
+
+#include "generated/meter_modbus_tcp_parse_declarations.inc"
 
     uint32_t slot;
     Config *state;
     Config *errors;
 
     const TableSpec *table = nullptr;
+    ParseFunction parse_function = nullptr;
     const TableSpec *primary_table = nullptr;
     size_t spec_index = 0;
     size_t block_index = 0;
@@ -332,7 +401,7 @@ private:
     };
 
     union {
-#include "generated/meter_modbus_tcp_calculate_structs.inc"
+#include "generated/meter_modbus_tcp_parse_structs.inc"
     };
 };
 

@@ -40,15 +40,15 @@ table_lookup_extras = [
                 break;
 
             case ShellyEMMonophaseMapping::L1:
-                table = &shelly_pro_em_monophase_channel_1_as_l1_table;
+                primary_table = &shelly_pro_em_monophase_channel_1_as_l1_table;
                 break;
 
             case ShellyEMMonophaseMapping::L2:
-                table = &shelly_pro_em_monophase_channel_1_as_l2_table;
+                primary_table = &shelly_pro_em_monophase_channel_1_as_l2_table;
                 break;
 
             case ShellyEMMonophaseMapping::L3:
-                table = &shelly_pro_em_monophase_channel_1_as_l3_table;
+                primary_table = &shelly_pro_em_monophase_channel_1_as_l3_table;
                 break;
 
             default:
@@ -65,15 +65,15 @@ table_lookup_extras = [
                 break;
 
             case ShellyEMMonophaseMapping::L1:
-                table = &shelly_pro_em_monophase_channel_2_as_l1_table;
+                primary_table = &shelly_pro_em_monophase_channel_2_as_l1_table;
                 break;
 
             case ShellyEMMonophaseMapping::L2:
-                table = &shelly_pro_em_monophase_channel_2_as_l2_table;
+                primary_table = &shelly_pro_em_monophase_channel_2_as_l2_table;
                 break;
 
             case ShellyEMMonophaseMapping::L3:
-                table = &shelly_pro_em_monophase_channel_2_as_l3_table;
+                primary_table = &shelly_pro_em_monophase_channel_2_as_l3_table;
                 break;
 
             default:
@@ -99,7 +99,7 @@ table_lookup_extras = [
 
         switch (shelly_pro_3em.device_profile) {
         case ShellyPro3EMDeviceProfile::Triphase:
-            table = &shelly_pro_3em_triphase_table;
+            primary_table = &shelly_pro_3em_triphase_table;
             break;
 
         case ShellyPro3EMDeviceProfile::Monophase:
@@ -115,15 +115,15 @@ table_lookup_extras = [
                     break;
 
                 case ShellyEMMonophaseMapping::L1:
-                    table = &shelly_pro_3em_monophase_channel_1_as_l1_table;
+                    primary_table = &shelly_pro_3em_monophase_channel_1_as_l1_table;
                     break;
 
                 case ShellyEMMonophaseMapping::L2:
-                    table = &shelly_pro_3em_monophase_channel_1_as_l2_table;
+                    primary_table = &shelly_pro_3em_monophase_channel_1_as_l2_table;
                     break;
 
                 case ShellyEMMonophaseMapping::L3:
-                    table = &shelly_pro_3em_monophase_channel_1_as_l3_table;
+                    primary_table = &shelly_pro_3em_monophase_channel_1_as_l3_table;
                     break;
 
                 default:
@@ -140,15 +140,15 @@ table_lookup_extras = [
                     break;
 
                 case ShellyEMMonophaseMapping::L1:
-                    table = &shelly_pro_3em_monophase_channel_2_as_l1_table;
+                    primary_table = &shelly_pro_3em_monophase_channel_2_as_l1_table;
                     break;
 
                 case ShellyEMMonophaseMapping::L2:
-                    table = &shelly_pro_3em_monophase_channel_2_as_l2_table;
+                    primary_table = &shelly_pro_3em_monophase_channel_2_as_l2_table;
                     break;
 
                 case ShellyEMMonophaseMapping::L3:
-                    table = &shelly_pro_3em_monophase_channel_2_as_l3_table;
+                    primary_table = &shelly_pro_3em_monophase_channel_2_as_l3_table;
                     break;
 
                 default:
@@ -165,15 +165,15 @@ table_lookup_extras = [
                     break;
 
                 case ShellyEMMonophaseMapping::L1:
-                    table = &shelly_pro_3em_monophase_channel_3_as_l1_table;
+                    primary_table = &shelly_pro_3em_monophase_channel_3_as_l1_table;
                     break;
 
                 case ShellyEMMonophaseMapping::L2:
-                    table = &shelly_pro_3em_monophase_channel_3_as_l2_table;
+                    primary_table = &shelly_pro_3em_monophase_channel_3_as_l2_table;
                     break;
 
                 case ShellyEMMonophaseMapping::L3:
-                    table = &shelly_pro_3em_monophase_channel_3_as_l3_table;
+                    primary_table = &shelly_pro_3em_monophase_channel_3_as_l3_table;
                     break;
 
                 default:
