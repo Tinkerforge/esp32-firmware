@@ -53,7 +53,8 @@ void CMModbusTCP::pre_setup()
         // The charge manager reuses the current of a charger that is not reachable anymore,
         // assuming that the charger stops charging on its own. This is what the failsafe is for.
         // 0: Don't touch the failsafe settings of the charger.
-        {"failsafe_timeout", Config::Uint(30, 0, keba::FAILSAFE_TIMEOUT_MAX_S)},
+        // Long enough to ride through a reboot of this device: A reboot was measured to leave the charger without updates for 30 s.
+        {"failsafe_timeout", Config::Uint(60, 0, keba::FAILSAFE_TIMEOUT_MAX_S)},
         {"failsafe_current", Config::Uint(0, 0, keba::CURRENT_MAX_MA_P40)},
     });
 

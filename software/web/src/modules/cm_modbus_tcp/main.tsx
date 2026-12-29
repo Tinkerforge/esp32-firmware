@@ -60,7 +60,7 @@ function new_charger(): ChargerConfig {
         port: 502,
         device_address: 255,
         type: CMModbusTCPChargerType.KEBAP30,
-        failsafe_timeout: 30,
+        failsafe_timeout: 60,
         failsafe_current: 0,
     };
 }
