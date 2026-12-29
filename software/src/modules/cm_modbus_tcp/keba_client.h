@@ -146,6 +146,8 @@ private:
     void read_done(size_t index, TFModbusTCPClientTransactionResult result, const char *error_message);
     void cycle_done();
 
+    uint8_t enable_to_write() const;
+    bool enable_write_due() const;
     WriteKind next_write();
     void start_write(WriteKind kind);
     void write_done(WriteKind kind, uint16_t value, TFModbusTCPClientTransactionResult result, const char *error_message);
@@ -200,7 +202,10 @@ private:
     // After a failed write: Don't retry before this.
     micros_t current_write_blocked_until = 0_us;
 
-    bool enable_written = false;
+    // What was written to the enable register of the P30 last. UINT8_MAX if nothing was written or it is not known anymore.
+    uint8_t written_enable = UINT8_MAX;
+    // The charger rejected the enable register: Don't try again until reconnecting.
+    bool enable_unsupported = false;
     // After a failed write of anything but the current limit: Don't retry before this.
     micros_t setup_write_blocked_until = 0_us;
     // Phases that were requested from the charger with the last phase switch write.

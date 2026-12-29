@@ -184,7 +184,8 @@ void KebaClient::connect_callback(TFGenericTCPClientConnectResult result, TFGene
 
     // The charger might have been rebooted: Write everything again.
     written_current = UINT16_MAX;
-    enable_written = false;
+    written_enable = UINT8_MAX;
+    enable_unsupported = false;
     phase_switch_pending = false;
     failsafe_timeout_due = failsafe_timeout != 0;
     failsafe_current_due = failsafe_timeout != 0;
@@ -333,7 +334,7 @@ void KebaClient::read_done(size_t i, TFModbusTCPClientTransactionResult result, 
             phase_switch_pending = false;
 
             // The P30 x-series is known to forget the external enable shortly after switching phases.
-            enable_written = false;
+            written_enable = UINT8_MAX;
             written_current = UINT16_MAX;
         }
     }
@@ -433,7 +434,7 @@ void KebaClient::set_control_enabled(bool enabled)
 {
     if (enabled && !control_enabled) {
         written_current = UINT16_MAX;
-        enable_written = false;
+        written_enable = UINT8_MAX;
         failsafe_timeout_due = failsafe_timeout != 0;
         failsafe_current_due = failsafe_timeout != 0;
     }
@@ -551,6 +552,22 @@ micros_t KebaClient::current_keepalive_interval() const
     return std::clamp(interval, CURRENT_KEEPALIVE_MIN, CURRENT_KEEPALIVE_MAX);
 }
 
+uint8_t KebaClient::enable_to_write() const
+{
+    // Known P30 firmwares (seen with 3.10.80) accept a current limit of 0, but keep charging with the
+    // previous limit. Only disabling the charger suspends the charge. This is also what makes the
+    // charger report a current limit of 0.
+    return written_current == 0 ? 0 : 1;
+}
+
+bool KebaClient::enable_write_due() const
+{
+    return model == keba::Model::P30
+        && !enable_unsupported
+        && written_current != UINT16_MAX
+        && written_enable != enable_to_write();
+}
+
 KebaClient::WriteKind KebaClient::next_write()
 {
     if (!current_requested) {
@@ -583,7 +600,7 @@ KebaClient::WriteKind KebaClient::next_write()
         return WriteKind::None;
     }
 
-    if (model == keba::Model::P30 && !enable_written) {
+    if (enable_write_due()) {
         return WriteKind::Enable;
     }
 
@@ -615,7 +632,7 @@ void KebaClient::start_write(WriteKind kind)
 
         case WriteKind::Enable:
             address = keba::reg::SetEnable;
-            value = 1;
+            value = enable_to_write();
             break;
 
         case WriteKind::Phases:
@@ -695,7 +712,14 @@ void KebaClient::write_done(WriteKind kind, uint16_t value, TFModbusTCPClientTra
                 break;
 
             case WriteKind::Enable:
-                enable_written = rejected; // Don't retry forever if the charger does not know the register.
+                if (rejected) {
+                    // Don't retry forever if the charger does not know the register.
+                    enable_unsupported = true;
+                }
+                else {
+                    // The charger might have applied the value even though we did not see the response.
+                    written_enable = UINT8_MAX;
+                }
                 break;
 
             case WriteKind::FailsafeCurrent:
@@ -734,7 +758,7 @@ void KebaClient::write_done(WriteKind kind, uint16_t value, TFModbusTCPClientTra
             break;
 
         case WriteKind::Enable:
-            enable_written = true;
+            written_enable = static_cast<uint8_t>(value);
             break;
 
         case WriteKind::FailsafeCurrent:

@@ -562,13 +562,27 @@ static void s03_control()
     rt(3_s);
     writes = writes_to(5004, requested_at);
     check(writes.size() == 1 && writes[0].value == 0 && writes[0].sent_at - requested_at < 500_ms, "0 is written immediately");
+    // A real P30 keeps charging after 5004 = 0: It has to be disabled as well.
+    writes = writes_to(5014, requested_at);
+    check(writes.size() == 1 && writes[0].value == 0 && writes[0].sent_at - requested_at < 1_s, "followed by 5014 = 0");
     check(value(KebaValue::ChargingState) == 5, "suspended, state %u", value(KebaValue::ChargingState));
+    check(value(KebaValue::MaxChargingCurrent) == 0, "suspended charger reports a limit of %u mA", value(KebaValue::MaxChargingCurrent));
 
     const micros_t begin = virtual_now;
     ff(5_min);
     writes = writes_to(5004, begin);
     check(min_gap(writes) >= 30 && max_gap(writes) < 31, "keep-alive interval without failsafe: %.3f .. %.3f s", min_gap(writes), max_gap(writes));
-    check(writes_to(5014).size() == 1, "5014 is written only once");
+    check(writes_to(5014, begin).empty(), "5014 is not written again while suspended");
+
+    client->set_current(7000);
+    requested_at = virtual_now;
+    rt(8_s);
+    writes = writes_to(5014, requested_at);
+    check(writes.size() == 1 && writes[0].value == 1, "resuming writes 5014 = 1");
+    writes = writes_to(5004, requested_at);
+    check(!writes.empty() && writes[0].value == 7000 && writes_to(5014, requested_at)[0].sent_at > writes[0].sent_at, "after the current limit of 7000 was written");
+    rt(15_s);
+    check(value(KebaValue::ChargingState) == 3, "charging again, state %u", value(KebaValue::ChargingState));
     check(writes_to(-1).size() == simulator.writes(), "simulator saw all %zu writes", simulator.writes());
 
     // The simulator accepts 0 and 6000..63000 only.

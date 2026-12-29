@@ -263,7 +263,8 @@ class Wallbox:
                 1042: self.voltage[1],
                 1044: self.voltage[2],
                 1046: POWER_FACTOR if self.current > 0 else 0,
-                1100: min(self.limit(), self.hw_max),
+                # A disabled P30 reports a limit of 0 (seen with firmware 3.10.80).
+                1100: 0 if (self.p30 and not self.enabled and not self.rfid_hold) else min(self.limit(), self.hw_max),
                 1110: hw,
                 1500: self.args.rfid if self.plugged else 0,
                 1502: int(self.session_wh * scale),
@@ -305,7 +306,10 @@ class Wallbox:
 
             if address == 5004:
                 check(current_ok(63000 if self.p30 else 32000))
-                self.user_current = value
+                # Seen with a real P30 x-series, firmware 3.10.80: 0 is acknowledged, but the
+                # previous limit stays in use. Only 5014 = 0 suspends the charge.
+                if value != 0 or not self.p30:
+                    self.user_current = value
             elif address == 5010:
                 self.energy_limit = value * 10
             elif address == 5012:
