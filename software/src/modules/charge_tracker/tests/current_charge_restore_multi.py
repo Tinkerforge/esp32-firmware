@@ -20,6 +20,7 @@ from software.src.modules.charge_tracker.tests._common import (
     override_charge_manager_config,
     unplug_test_vehicle,
 )
+from software.src.modules.charge_manager.generated.cas_state_enum import CASState
 from software.src.modules.charge_manager.generated.cm_phase_rotation_enum import CMPhaseRotation
 
 CHARGE_KEYS = ("user_id", "meter_start", "timestamp_minutes", "evse_uptime_start", "charger_name")
@@ -146,6 +147,9 @@ def test_local_and_simulated_charger(tc: TestContext):
         # The supported current is 0 while require_meter waits for its first meter check after a factory reset.
         tc.wait_for(lambda: tc.assert_(all(c["lu"] != 0 and c["sc"] != 0 for c in tc.api("charge_manager/state")["chargers"])), timeout=60, poll_delay=1)
 
+        # Otherwise the first charger gets all of the current if the other one is not authorized yet when it is allocated.
+        tc.api("charge_manager/available_current_update", {"current": 0})
+
         cleanup.callback(unplug_test_vehicle, tc, testbox)
         testbox.set_cp("B")
         _wait_for_charger_state(tc, CHARGER_STATE_WAITING_FOR_RELEASE)
@@ -155,6 +159,9 @@ def test_local_and_simulated_charger(tc: TestContext):
 
         for idx, user_id in enumerate(user_ids):
             tc.api("charge_manager/authorize_charger", {"charger_idx": idx, "user_id": user_id})
+
+        tc.wait_for(lambda: tc.assert_(all(c["s"] == CASState.MANAGER_BLOCKED for c in tc.api("charge_manager/state")["chargers"])), timeout=30, poll_delay=0.5)
+        tc.api("charge_manager/available_current_update", {"current": 32000})
 
         testbox.set_cp("C")
         _wait_for_charger_state(tc, CHARGER_STATE_CHARGING)
