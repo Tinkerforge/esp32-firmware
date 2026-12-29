@@ -35,6 +35,7 @@ let x = {
             "failsafe_help": <>
                 <p>Empfängt die Wallbox innerhalb des Zeitlimits keine Befehle mehr, begrenzt sie den Ladestrom auf den Failsafe-Strom.</p>
                 <p>Die Failsafe-Einstellungen werden nur geschrieben, während die Wallbox durch das Lastmanagement gesteuert wird. Sie bleiben in der Wallbox aktiv, bis diese neu gestartet wird.</p>
+                <p>Das Lastmanagement vergibt den Strom einer nicht mehr erreichbaren Wallbox neu. Ohne Failsafe (Zeitlimit 0) lädt die Wallbox dann mit ihrem letzten Limit weiter und der Anschluss kann überlastet werden.</p>
             </>,
             "add_charger_title": "Wallbox hinzufügen",
             "edit_charger_title": "Wallbox bearbeiten",

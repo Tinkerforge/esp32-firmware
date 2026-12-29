@@ -48,7 +48,9 @@ static constexpr micros_t CURRENT_KEEPALIVE_MAX = 30_s;
 // P30: A phase switch request within 5 minutes after the last one is silently ignored by the charger.
 static constexpr micros_t PHASE_SWITCH_COOLDOWN_P30 = 5_min + 10_s;
 static constexpr micros_t PHASE_SWITCH_COOLDOWN_P40 = 1_min;
-static constexpr micros_t PHASE_SWITCH_TIMEOUT = 1_min;
+// Has to be shorter than the time after which the charge manager considers a charger
+// that did not switch to the allocated phases as not reacting.
+static constexpr micros_t PHASE_SWITCH_TIMEOUT = 25_s;
 
 static constexpr uint32_t MAX_CONSECUTIVE_ERRORS = 5;
 static constexpr uint32_t MAX_INCOMPLETE_CYCLES = 3;
@@ -476,10 +478,17 @@ uint8_t KebaClient::get_phases() const
 
 bool KebaClient::can_switch_phases_now() const
 {
-    if (!phase_switch_supported() || phase_switch_pending) {
+    if (!phase_switch_supported()) {
         return false;
     }
 
+    // Still report "can switch" while a switch is running: The charge manager would
+    // otherwise assume that the charger is stuck on the phases it currently reports.
+    return phase_switch_pending || phase_switch_cooldown_elapsed();
+}
+
+bool KebaClient::phase_switch_cooldown_elapsed() const
+{
     if (!phase_switch_requested_once) {
         return true;
     }
@@ -502,7 +511,24 @@ bool KebaClient::phase_write_due() const
 {
     return requested_phases != 0
         && requested_phases != get_phases()
-        && can_switch_phases_now();
+        && phase_switch_supported()
+        && !phase_switch_pending
+        && phase_switch_cooldown_elapsed();
+}
+
+uint16_t KebaClient::current_to_write() const
+{
+    // The allocated current belongs to the allocated number of phases. Don't raise the limit
+    // before the charger has switched: 18 A meant for one phase must not be drawn on three phases.
+    const bool phases_differ = requested_phases != 0
+                            && phase_switch_supported()
+                            && requested_phases != get_phases();
+
+    if (phases_differ && written_current != UINT16_MAX) {
+        return std::min(requested_current, written_current);
+    }
+
+    return requested_current;
 }
 
 micros_t KebaClient::current_keepalive_interval() const
@@ -532,12 +558,14 @@ KebaClient::WriteKind KebaClient::next_write()
     }
 
     if (deadline_elapsed(current_write_blocked_until)) {
-        if (written_current == UINT16_MAX || requested_current < written_current) {
+        const uint16_t current = current_to_write();
+
+        if (written_current == UINT16_MAX || current < written_current) {
             // Never written or the limit was lowered: Don't wait.
             return WriteKind::Current;
         }
 
-        if (requested_current != written_current && deadline_elapsed(last_current_write + CURRENT_WRITE_MIN_INTERVAL)) {
+        if (current != written_current && deadline_elapsed(last_current_write + CURRENT_WRITE_MIN_INTERVAL)) {
             return WriteKind::Current;
         }
 
@@ -582,7 +610,7 @@ void KebaClient::start_write(WriteKind kind)
     switch (kind) {
         case WriteKind::Current:
             address = keba::reg::SetChargingCurrent;
-            value = requested_current;
+            value = current_to_write();
             break;
 
         case WriteKind::Enable:

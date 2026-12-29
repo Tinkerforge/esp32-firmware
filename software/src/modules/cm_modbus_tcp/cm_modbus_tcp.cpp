@@ -50,8 +50,10 @@ void CMModbusTCP::pre_setup()
         {"port", Config::Uint16(502)},
         {"device_address", Config::Uint8(255)},
         {"type", Config::Enum(CMModbusTCPChargerType::KEBAP30)},
+        // The charge manager reuses the current of a charger that is not reachable anymore,
+        // assuming that the charger stops charging on its own. This is what the failsafe is for.
         // 0: Don't touch the failsafe settings of the charger.
-        {"failsafe_timeout", Config::Uint(0, 0, keba::FAILSAFE_TIMEOUT_MAX_S)},
+        {"failsafe_timeout", Config::Uint(30, 0, keba::FAILSAFE_TIMEOUT_MAX_S)},
         {"failsafe_current", Config::Uint(0, 0, keba::CURRENT_MAX_MA_P40)},
     });
 
@@ -333,13 +335,22 @@ void CMModbusTCP::register_manager(size_t charger_index, ManagerUpdateCallback &
 
 void CMModbusTCP::apply_allocation(size_t charger_index, bool ignore_allocation, uint16_t allocated_current, int8_t allocated_phases)
 {
-    if (charger_index >= charger_count || ignore_allocation) {
-        // "Ignore allocation" is sent while the charge manager does not know the state of all chargers yet,
-        // for example directly after a reboot: Leave the charger alone, as managed WARP Chargers do.
+    if (charger_index >= charger_count) {
         return;
     }
 
     KebaClient *client = chargers[charger_index].client.get();
+
+    if (ignore_allocation) {
+        // "Ignore allocation" is sent while the charge manager does not know the state of all chargers yet,
+        // for example directly after a reboot: Don't change what the charger does. But its failsafe timer
+        // has to be reset, or a running charge is interrupted: Keep writing the limit that is active right now.
+        if (!client->has_requested_current() && client->is_fresh() && client->has_value(KebaValue::MaxChargingCurrent)) {
+            client->set_current(static_cast<uint16_t>(std::min<uint32_t>(client->get_value(KebaValue::MaxChargingCurrent), 32000)));
+        }
+
+        return;
+    }
 
     client->set_current(allocated_current);
 
@@ -351,6 +362,16 @@ void CMModbusTCP::apply_allocation(size_t charger_index, bool ignore_allocation,
 // How long the charger may stay "not ready" with a current limit set before
 // we assume that something else blocks it, for example a missing authorization.
 static constexpr micros_t NOT_READY_GRACE_TIME = 20_s;
+
+// Without a current limit offered we can't see whether the charger is still blocked: Try again after this time.
+static constexpr micros_t BLOCKED_RETRY_INTERVAL = 2_min;
+
+// How long the vehicle has to ignore the offered current before it counts as "stopped charging on its own".
+// Short pauses, for example while the vehicle reacts to a changed limit, must not count.
+static constexpr micros_t CAR_STOPPED_CHARGING_TIME = 30_s;
+
+// The charger may round the current limit that it reports back.
+static constexpr uint32_t CURRENT_ROUNDING_TOLERANCE_MA = 100;
 
 // Phase currents below this are not considered as "this phase is in use".
 static constexpr uint32_t ACTIVE_PHASE_THRESHOLD_MA = 300;
@@ -382,20 +403,29 @@ void CMModbusTCP::update_manager(size_t charger_index)
     const bool current_offered = written_current != UINT16_MAX && written_current >= keba::CURRENT_MIN_MA;
 
     if (charger_state != charger.last_charger_state || charger.last_state_change == 0_us) {
-        if (charger_state == static_cast<uint8_t>(keba::ChargerState::NotConnected)) {
+        if (charger_state == static_cast<uint8_t>(keba::ChargerState::NotConnected)
+         || charger_state == static_cast<uint8_t>(keba::ChargerState::Charging)) {
             charger.car_stopped_charging = 0;
+            charger.stopped_since = 0_us;
         }
         else if (charger.last_charger_state == static_cast<uint8_t>(keba::ChargerState::Charging)
               && charger_state == static_cast<uint8_t>(keba::ChargerState::ReadyToCharge)) {
-            // Current is still offered, but the vehicle does not take it anymore.
-            charger.car_stopped_charging = std::max<uint32_t>(1, now.to<millis_t>().as<uint32_t>());
-        }
-        else if (charger_state == static_cast<uint8_t>(keba::ChargerState::Charging)) {
-            charger.car_stopped_charging = 0;
+            charger.stopped_since = now;
         }
 
         charger.last_charger_state = charger_state;
         charger.last_state_change = now;
+    }
+
+    if (charger.stopped_since != 0_us) {
+        if (charger_state != static_cast<uint8_t>(keba::ChargerState::ReadyToCharge) || !current_offered || client->is_switching_phases()) {
+            // Not the decision of the vehicle.
+            charger.stopped_since = 0_us;
+        }
+        else if (charger.car_stopped_charging == 0 && deadline_elapsed(charger.stopped_since + CAR_STOPPED_CHARGING_TIME)) {
+            // Current is still offered, but the vehicle does not take it anymore.
+            charger.car_stopped_charging = std::max<uint32_t>(1, now.to<millis_t>().as<uint32_t>());
+        }
     }
 
     // "Not ready" with a vehicle connected and a current limit set means that the charger itself refuses to charge.
@@ -405,8 +435,18 @@ void CMModbusTCP::update_manager(size_t charger_index)
             if (charger.not_ready_since == 0_us) {
                 charger.not_ready_since = now;
             }
-            else if (deadline_elapsed(charger.not_ready_since + NOT_READY_GRACE_TIME)) {
+            else if (!charger.blocked && deadline_elapsed(charger.not_ready_since + NOT_READY_GRACE_TIME)) {
                 charger.blocked = true;
+                charger.blocked_since = now;
+            }
+        }
+        else {
+            charger.not_ready_since = 0_us;
+
+            // Being blocked makes the charge manager withdraw the current. If the charger then still reports
+            // "not ready" we would never notice that it was unblocked: Let the charge manager try again.
+            if (charger.blocked && deadline_elapsed(charger.blocked_since + BLOCKED_RETRY_INTERVAL)) {
+                charger.blocked = false;
             }
         }
     }
@@ -443,7 +483,21 @@ void CMModbusTCP::update_manager(size_t charger_index)
 
     // A supported current of 0 tells the charge manager that this charger is blocked by something else.
     v1.supported_current = charger.blocked ? 0 : static_cast<uint16_t>(max_supported);
-    v1.allowed_charging_current = static_cast<uint16_t>(std::min<uint32_t>(client->get_value(KebaValue::MaxChargingCurrent), 32000));
+    // The charge manager compares this against the allocated current to detect chargers that don't obey.
+    // Report what the charger itself says, not what was written: This also reveals ignored writes.
+    uint32_t allowed_current = std::min<uint32_t>(client->get_value(KebaValue::MaxChargingCurrent), 32000);
+
+    if (written_current != UINT16_MAX) {
+        if (written_current == 0 && charging_state != keba::CHARGING_STATE_CHARGING) {
+            // Charging is suspended. Whatever limit is reported now is not in use.
+            allowed_current = 0;
+        }
+        else if (allowed_current > written_current && allowed_current - written_current <= CURRENT_ROUNDING_TOLERANCE_MA) {
+            allowed_current = written_current;
+        }
+    }
+
+    v1.allowed_charging_current = static_cast<uint16_t>(allowed_current);
 
     v1.iec61851_state = static_cast<uint8_t>(keba::iec_state(charging_state, cable_state));
     v1.charger_state = charger_state;
@@ -478,6 +532,12 @@ void CMModbusTCP::update_manager(size_t charger_index)
     for (size_t i = 0; i < 3; ++i) {
         v1.line_voltages[i] = has_meter ? value_or_nan(client, voltage_values[i], 1.0f) : NAN;
         v1.line_currents[i] = has_meter ? value_or_nan(client, current_values[i], 0.001f) : NAN;
+
+        // The charge manager takes a current of exactly 0 as "no meter" and then reserves the full current.
+        // WARP Chargers report -1 mA instead for the same reason.
+        if (has_meter && client->has_value(current_values[i]) && client->get_value(current_values[i]) == 0) {
+            v1.line_currents[i] = -0.001f;
+        }
         v1.line_power_factors[i] = power_factor;
     }
 

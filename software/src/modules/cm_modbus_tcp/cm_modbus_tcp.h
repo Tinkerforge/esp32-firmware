@@ -71,6 +71,9 @@ private:
         micros_t not_ready_since = 0_us;
         // Latched if the charger refused for too long: Blocked by something else, for example missing authorization.
         bool blocked = false;
+        micros_t blocked_since = 0_us;
+        // Since when the vehicle does not take the offered current anymore. 0 if it does or nothing is offered.
+        micros_t stopped_since = 0_us;
     };
 
     void update_state(size_t charger_index);

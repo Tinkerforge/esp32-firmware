@@ -661,7 +661,8 @@ static void s07_phase_switch()
     rt(6_s);
     client->set_phases(3);
     check(wait_until([]() {return client->is_switching_phases();}, 1_s, true), "is_switching_phases() after the request");
-    check(!client->can_switch_phases_now(), "can't switch while switching");
+    // The charge manager must not see the charger as stuck on its phases while it switches.
+    check(client->can_switch_phases_now(), "still reports \"can switch\" while switching");
     const bool done = wait_until([]() {return !client->is_switching_phases();}, 20_s, true);
     const micros_t first = writes_to(5052).empty() ? 0_us : writes_to(5052)[0].sent_at;
     check(done && client->get_phases() == 3 && value(KebaValue::PhaseSwitchState) == 1, "switched to three phases after %.1f s", seconds(virtual_now - first));

@@ -1197,20 +1197,28 @@ void ChargeManager::setup()
     this->external_chargers = heap_alloc_array<int8_t>(charger_count);
 
     for (size_t i = 0; i < charger_count; ++i) {
-        int external_index = cm_modbus_tcp.find_charger(hosts[i]);
-
-        this->external_chargers[i] = static_cast<int8_t>(external_index);
-
-        if (external_index < 0) {
-            continue;
-        }
-
-        logger.printfln("Charger %zu (%s) is controlled via Modbus TCP", i, hosts[i]);
-
-        cm_modbus_tcp.register_manager(static_cast<size_t>(external_index), [this, i](cm_state_v1 *v1, cm_state_v2 *v2, cm_state_v3 *v3) {
-            this->handle_client_update(static_cast<uint8_t>(i), v1, v2, v3, nullptr, nullptr, nullptr);
-        });
+        this->external_chargers[i] = -1;
     }
+
+    // The CM Modbus TCP module is set up after this module: Look up its chargers when all modules are set up,
+    // but before the first packet is sent.
+    task_scheduler.scheduleOnce([this]() {
+        for (size_t i = 0; i < this->charger_count; ++i) {
+            int external_index = cm_modbus_tcp.find_charger(this->hosts[i]);
+
+            if (external_index < 0) {
+                continue;
+            }
+
+            this->external_chargers[i] = static_cast<int8_t>(external_index);
+
+            logger.printfln("Charger %zu (%s) is controlled via Modbus TCP", i, this->hosts[i]);
+
+            cm_modbus_tcp.register_manager(static_cast<size_t>(external_index), [this, i](cm_state_v1 *v1, cm_state_v2 *v2, cm_state_v3 *v3) {
+                this->handle_client_update(static_cast<uint8_t>(i), v1, v2, v3, nullptr, nullptr, nullptr);
+            });
+        }
+    });
 #endif
 
     start_manager_task();

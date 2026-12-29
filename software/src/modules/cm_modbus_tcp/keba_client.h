@@ -106,6 +106,7 @@ public:
     // Current limit in mA. 0 suspends charging. Only effective with control enabled.
     void set_current(uint16_t current_ma);
     uint16_t get_requested_current() const {return requested_current;}
+    bool has_requested_current() const {return current_requested;}
     // Last current limit the charger acknowledged, UINT16_MAX if nothing was written yet.
     uint16_t get_written_current() const {return written_current;}
 
@@ -138,6 +139,8 @@ private:
     void tick();
     bool pollable(size_t index) const;
     bool phase_write_due() const;
+    bool phase_switch_cooldown_elapsed() const;
+    uint16_t current_to_write() const;
     bool next_read_index(size_t *index);
     void start_read(size_t index);
     void read_done(size_t index, TFModbusTCPClientTransactionResult result, const char *error_message);

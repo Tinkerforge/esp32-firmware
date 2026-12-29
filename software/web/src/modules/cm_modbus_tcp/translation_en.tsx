@@ -35,6 +35,7 @@ let x = {
             "failsafe_help": <>
                 <p>If the charger does not receive any commands within the timeout, it limits the charging current to the failsafe current.</p>
                 <p>The failsafe settings are only written while the charger is controlled by load management. They remain active in the charger until it is restarted.</p>
+                <p>Load management reassigns the current of a charger that is no longer reachable. Without failsafe (timeout 0) the charger keeps charging with its last limit and the grid connection can be overloaded.</p>
             </>,
             "add_charger_title": "Add charger",
             "edit_charger_title": "Edit charger",
