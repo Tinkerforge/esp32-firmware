@@ -50,7 +50,7 @@ let x = {
             "average_price": "Average price",
             "now": "Now",
             "vat": "Value-added tax",
-            "vat_muted": "on spot market price and calender price",
+            "vat_muted": "on spot market price and calendar price",
             "extra_costs_help": <>
                 <p><strong>Optional: For control, only the net day-ahead spot market price is used; extra costs are only displayed.</strong></p>
                 <p>The day-ahead spot price is only a part of the electricity costs. Additional fixed taxes, grid fees and surcharges apply.</p>
