@@ -79,15 +79,16 @@ public:
 
     static IMetersSunSpecParser *new_parser(uint32_t slot, const char *manufacturer_name, const char *model_name, uint16_t model_id, DCPortType dc_port_type);
 
-    bool detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks, size_t *registers_to_read) override;
+    bool detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks) override;
     bool parse_values(float *values, const uint16_t *const register_data, uint32_t quirks) override;
     bool is_model_length_supported(uint32_t model_length) override;
-    uint32_t get_interesting_registers_count() override;
+    uint32_t get_registers_to_read() override;
 
 private:
-    MetersSunSpecParser(const ModelData *model_) : model(model_) {}
+    MetersSunSpecParser(const ModelData *model_) : model(model_), registers_to_read(model_->interesting_registers_count) {}
 
     const ModelData *const model;
+    uint32_t registers_to_read;
     std::vector<const ValueData *> detected_values;
 };
 

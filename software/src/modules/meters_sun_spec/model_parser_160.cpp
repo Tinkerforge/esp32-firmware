@@ -136,7 +136,7 @@ static float acc32_to_float(uint32_t val, int32_t sunssf)
     return static_cast<float>(u.u32) * get_sun_spec_scale_factor(sunssf);
 }
 
-bool MetersSunSpecParser160::detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks, size_t *registers_to_read)
+bool MetersSunSpecParser160::detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks)
 {
     if (!is_valid(register_data)) {
         return false;
@@ -186,8 +186,6 @@ bool MetersSunSpecParser160::detect_values(uint32_t slot, const uint16_t *const 
     else if (mppt_count == 0) {
         logger.printfln_meter("SunSpec model 160 has no MPPT modules");
     }
-
-    *registers_to_read = get_interesting_registers_count();
 
     meters.declare_value_ids(slot, model_160_ids, MODEL_160_ID_COUNT + MODEL_160_MPPT_ID_COUNT * mppt_count);
 
@@ -247,7 +245,7 @@ bool MetersSunSpecParser160::is_model_length_supported(uint32_t model_length)
     return model_length >= (MODEL_160_REGISTER_COUNT - 2) && ((model_length - (MODEL_160_REGISTER_COUNT - 2)) % MODEL_160_MPPT_REGISTER_COUNT) == 0;
 }
 
-uint32_t MetersSunSpecParser160::get_interesting_registers_count()
+uint32_t MetersSunSpecParser160::get_registers_to_read()
 {
     return MODEL_160_REGISTER_COUNT + mppt_count * MODEL_160_MPPT_REGISTER_COUNT;
 }

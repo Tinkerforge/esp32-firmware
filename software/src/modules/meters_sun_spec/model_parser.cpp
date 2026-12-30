@@ -125,13 +125,13 @@ IMetersSunSpecParser *MetersSunSpecParser::new_parser(uint32_t slot, const char 
     return nullptr;
 }
 
-bool MetersSunSpecParser::detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks, size_t *registers_to_read)
+bool MetersSunSpecParser::detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks)
 {
     if (!model->validator(register_data)) {
         return false;
     }
 
-    uint8_t max_register = 0;
+    uint8_t max_register = 1; // the validator always needs the model ID and model length registers
 
     detected_values.reserve(model->value_count);
 
@@ -147,7 +147,7 @@ bool MetersSunSpecParser::detect_values(uint32_t slot, const uint16_t *const reg
         }
     }
 
-    *registers_to_read = static_cast<uint32_t>(max_register) + 1;
+    registers_to_read = static_cast<uint32_t>(max_register) + 1;
 
     detected_values.shrink_to_fit();
     size_t detected_value_count = detected_values.size();
@@ -182,7 +182,7 @@ bool MetersSunSpecParser::is_model_length_supported(uint32_t model_length)
     return model_length == model->model_length;
 }
 
-uint32_t MetersSunSpecParser::get_interesting_registers_count()
+uint32_t MetersSunSpecParser::get_registers_to_read()
 {
-    return model->interesting_registers_count;
+    return registers_to_read;
 }

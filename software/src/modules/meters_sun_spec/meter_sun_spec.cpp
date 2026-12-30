@@ -268,15 +268,14 @@ void MeterSunSpec::read_done()
 #endif
 
     if (!values_declared) {
-        size_t registers_to_read = generic_read_request.register_count;
-
-        if (!model_parser->detect_values(slot, generic_read_request.data, quirks, &registers_to_read)) {
+        if (!model_parser->detect_values(slot, generic_read_request.data, quirks)) {
             logger.printfln_meter("Detecting values of model %hu failed", model_id);
             return;
         }
 
         values_declared = true;
 
+        size_t registers_to_read = model_parser->get_registers_to_read();
         bool more_registers_to_read = registers_to_read > generic_read_request.register_count;
 
         generic_read_request.register_count = registers_to_read;
@@ -455,7 +454,7 @@ void MeterSunSpec::resolve_result(SunSpecResolverCommonModel *common_model, uint
         return;
     }
 
-    read_start(start_address, model_parser->get_interesting_registers_count());
+    read_start(start_address, model_parser->get_registers_to_read());
 }
 
 void MeterSunSpec::read_kostal_byte_order_start(uint16_t start_address)
@@ -511,6 +510,6 @@ void MeterSunSpec::read_kostal_byte_order_start(uint16_t start_address)
             }
         }
 
-        read_start(start_address, model_parser->get_interesting_registers_count());
+        read_start(start_address, model_parser->get_registers_to_read());
     });
 }

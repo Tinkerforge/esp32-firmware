@@ -156,7 +156,7 @@ static float uint64_to_float(uint64_t val, int32_t sunssf)
     return static_cast<float>(u.u64) * get_sun_spec_scale_factor(sunssf);
 }
 
-bool MetersSunSpecParser714::detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks, size_t *registers_to_read)
+bool MetersSunSpecParser714::detect_values(uint32_t slot, const uint16_t *const register_data, uint32_t quirks)
 {
     if (!is_valid(register_data)) {
         return false;
@@ -172,8 +172,6 @@ bool MetersSunSpecParser714::detect_values(uint32_t slot, const uint16_t *const 
 
         cached_port_count = MODEL_714_MAX_PORT_COUNT;
     }
-
-    *registers_to_read = get_interesting_registers_count();
 
     switch (port_type) {
     case DCPortType::Photovoltaic:
@@ -275,7 +273,7 @@ bool MetersSunSpecParser714::is_model_length_supported(uint32_t model_length)
     return model_length >= (MODEL_714_REGISTER_COUNT - 2) && ((model_length - (MODEL_714_REGISTER_COUNT - 2)) % MODEL_714_PORT_REGISTER_COUNT) == 0;
 }
 
-uint32_t MetersSunSpecParser714::get_interesting_registers_count()
+uint32_t MetersSunSpecParser714::get_registers_to_read()
 {
     return MODEL_714_REGISTER_COUNT + cached_port_count * MODEL_714_PORT_REGISTER_COUNT;
 }
