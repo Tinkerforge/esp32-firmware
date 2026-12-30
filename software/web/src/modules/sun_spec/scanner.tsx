@@ -142,6 +142,9 @@ export class SunSpecScanner extends Component<SunSpecScannerProps, SunSpecScanne
                 if (manufacturer_name == 'KOSTAL Solar Electric GmbH') {
                     manufacturer_name = 'KOSTAL';
                 }
+                else if (manufacturer_name == 'SMA Solar Technology AG') {
+                    manufacturer_name = 'SMA';
+                }
 
                 let model_name = scan_result.model_name.trim();
                 let display_name = model_name.startsWith(manufacturer_name) ? model_name : manufacturer_name + ' ' + model_name;

@@ -42,6 +42,7 @@ typedef std::function<void()> SunSpecResolverTimeoutCallback;
 bool sun_spec_is_solar_edge(const char *manufacturer);
 bool sun_spec_is_kostal(const char *manufacturer);
 bool sun_spec_is_kostal_smart_energy_meter(const char *model);
+bool sun_spec_is_sma(const char *manufacturer);
 
 class SunSpecResolver final
 {

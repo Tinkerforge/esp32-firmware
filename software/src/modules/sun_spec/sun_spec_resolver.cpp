@@ -54,6 +54,13 @@ bool sun_spec_is_kostal_smart_energy_meter(const char *model)
     return strncmp(model, "KOSTAL Smart Energy Meter", 25) == 0;
 }
 
+// Since SMA Sunny Tripower X firmware 03.17.23.R the SunSpec manufacturer name
+// got changed from "SMA" to "SMA Solar Technology AG"
+bool sun_spec_is_sma(const char *manufacturer)
+{
+    return strcmp(manufacturer, "SMA") == 0 || strcmp(manufacturer, "SMA Solar Technology AG") == 0;
+}
+
 static const uint16_t base_addresses[] {
     40000,
     50000,
@@ -401,7 +408,8 @@ void SunSpecResolver::next()
                 else {
                     bool manufacturer_match = strcmp(common_model.Mn, manufacturer_name) == 0 ||
                                               (sun_spec_is_solar_edge(common_model.Mn) && sun_spec_is_solar_edge(manufacturer_name)) ||
-                                              (sun_spec_is_kostal(common_model.Mn) && sun_spec_is_kostal(manufacturer_name));
+                                              (sun_spec_is_kostal(common_model.Mn) && sun_spec_is_kostal(manufacturer_name)) ||
+                                              (sun_spec_is_sma(common_model.Mn) && sun_spec_is_sma(manufacturer_name));
 
                     device_found = manufacturer_match &&
                                    strcmp(common_model.Md, model_name) == 0 &&

@@ -408,7 +408,7 @@ void MeterSunSpec::resolve_result(SunSpecResolverCommonModel *common_model, uint
 
         quirks |= SUN_SPEC_QUIRKS_INTEGER_METER_POWER_FACTOR_IS_UNITY;
     }
-    else if (strcmp(common_model->Mn, "SMA") == 0) {
+    else if (sun_spec_is_sma(common_model->Mn)) {
         quirks |= SUN_SPEC_QUIRKS_INTEGER_INVERTER_CURRENT_IS_INT16;
         quirks |= SUN_SPEC_QUIRKS_INTEGER_INVERTER_POWER_FACTOR_IS_UNITY;
     }
