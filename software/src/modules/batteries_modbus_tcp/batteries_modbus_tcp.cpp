@@ -28,7 +28,6 @@
 #include "generated/module_dependencies.h"
 #include "generated/battery_modbus_tcp_specs.h"
 #include "modules/modbus_tcp_client/generated/modbus_register_address_mode.enum.h"
-#include "modules/modbus_tcp_client/modbus_tcp_tools.h"
 #include "tools/printf.h"
 
 #include "options.h"
@@ -39,17 +38,6 @@
         trace_timestamp(); \
         logger.tracefln_plain(trace_buffer_index, fmt __VA_OPT__(,) __VA_ARGS__); \
     } while (0)
-
-static bool has_unknown_function_code(const Config *register_blocks)
-{
-    for (size_t i = 0; i < register_blocks->count(); ++i) {
-        if (!modbus_is_known_function_code(register_blocks->get(i)->get("func")->asEnum<ModbusFunctionCode>())) {
-            return true;
-        }
-    }
-
-    return false;
-}
 
 void BatteriesModbusTCP::pre_setup()
 {
@@ -187,6 +175,93 @@ void BatteriesModbusTCP::pre_setup()
     test_stop_config = test_keep_alive_config;
 }
 
+static String validate_register_blocks(const Config *register_blocks, size_t *total_values_count, Language language)
+{
+    for (size_t i = 0; i < register_blocks->count(); ++i) {
+        const Config *register_block = static_cast<const Config *>(register_blocks->get(i));
+        ModbusFunctionCode function_code = register_block->get("func")->asEnum<ModbusFunctionCode>();
+        size_t start_address = register_block->get("addr")->asUint();
+        size_t values_count = register_block->get("vals")->count();
+
+        *total_values_count += values_count;
+
+        if (start_address + values_count > 65536) {
+            return language == Language::English
+                   ? "Register address + number of values must be at most 65536"
+                   : "Registeradresse + Anzahl der Werte darf höchstens 65536 sein";
+        }
+
+        switch (function_code) {
+        case ModbusFunctionCode::ReadCoils:
+        case ModbusFunctionCode::ReadDiscreteInputs:
+        case ModbusFunctionCode::ReadHoldingRegisters:
+        case ModbusFunctionCode::ReadInputRegisters:
+        case ModbusFunctionCode::WriteMultipleCoils:
+        case ModbusFunctionCode::WriteMultipleRegisters:
+        case ModbusFunctionCode::IfDifferentWriteMultipleCoils:
+        case ModbusFunctionCode::IfDifferentWriteMultipleRegisters:
+            break;
+
+        case ModbusFunctionCode::WriteSingleCoil:
+        case ModbusFunctionCode::WriteSingleRegister:
+        case ModbusFunctionCode::IfDifferentWriteSingleCoil:
+        case ModbusFunctionCode::IfDifferentWriteSingleRegister:
+            if (values_count != 1) {
+                return language == Language::English
+                       ? "Write single functions require exactly one value"
+                       : "Funktionen zum Schreiben einzelner Coils oder Register benötigen genau einen Wert";
+            }
+
+            break;
+
+        case ModbusFunctionCode::MaskWriteRegister:
+        case ModbusFunctionCode::ReadMaskWriteSingleRegister:
+        case ModbusFunctionCode::IfDifferentMaskWriteRegister:
+        case ModbusFunctionCode::IfDifferentReadMaskWriteSingleRegister:
+            if (values_count != 2) {
+                return language == Language::English
+                       ? "Mask write single functions require exactly two values: AND mask and OR mask"
+                       : "Funktionen zum maskierten Schreiben einzelner Register benötigen genau zwei Werte: UND-Maske und ODER-Maske";
+            }
+
+            break;
+
+        case ModbusFunctionCode::ReadMaskWriteMultipleRegisters:
+        case ModbusFunctionCode::IfDifferentReadMaskWriteMultipleRegisters:
+            if ((values_count % 2) != 0) {
+                return language == Language::English
+                       ? "Mask write multiple functions require pairs of values: AND mask and OR mask"
+                       : "Funktionen zum maskierten Schreiben mehrerer Register benötigen Wertepaare: UND-Maske und ODER-Maske";
+            }
+
+            break;
+
+        case ModbusFunctionCode::CopySingleCoil:
+        case ModbusFunctionCode::CopySingleDiscreteInput:
+        case ModbusFunctionCode::CopySingleHoldingRegister:
+        case ModbusFunctionCode::CopySingleInputRegister:
+        case ModbusFunctionCode::CopyMultipleCoils:
+        case ModbusFunctionCode::CopyMultipleDiscreteInputs:
+        case ModbusFunctionCode::CopyMultipleHoldingRegisters:
+        case ModbusFunctionCode::CopyMultipleInputRegisters:
+            if (values_count != 2) {
+                return language == Language::English
+                       ? "Copy functions require exactly two values: source start address and data count"
+                       : "Kopierfunktionen benötigen genau zwei Werte: Startadresse der Quelle und Datenanzahl";
+            }
+
+            break;
+
+        default:
+            return language == Language::English
+                   ? "Unknown Modbus function code"
+                   : "Unbekannter Modbus-Funktionscode";
+        }
+    }
+
+    return String();
+}
+
 void BatteriesModbusTCP::register_urls()
 {
     api.addCommand("batteries_modbus_tcp/test_start", &test_start_config, {}, [this](Language language, String &errmsg) {
@@ -209,9 +284,14 @@ void BatteriesModbusTCP::register_urls()
             return;
         }
 
-        if (table_id == BatteryModbusTCPTableID::Custom && has_unknown_function_code(static_cast<const Config *>(table_config->get("register_blocks")))) {
-            errmsg = language == Language::English ? "Unknown function code" : "Funktionscode unbekannt";
-            return;
+        if (table_id == BatteryModbusTCPTableID::Custom) {
+            size_t total_values_count = 0; // cannot exceed the limit with the register blocks of a single mode
+
+            errmsg = validate_register_blocks(static_cast<const Config *>(table_config->get("register_blocks")), &total_values_count, language);
+
+            if (!errmsg.isEmpty()) {
+                return;
+            }
         }
 
         test = new Test;
@@ -617,22 +697,10 @@ String BatteriesModbusTCP::validate_config(Config &update, ConfigSource source)
 
     for (size_t i = 0; i < 6; ++i) {
         auto register_blocks = update.get("table")->get()->get("battery_modes")->get(i)->get("register_blocks");
+        String error = validate_register_blocks(static_cast<const Config *>(register_blocks), &total_values_count, Language::English);
 
-        if (has_unknown_function_code(static_cast<const Config *>(register_blocks))) {
-            return "Unknown function code!";
-        }
-
-        for (size_t k = 0; k < register_blocks->count(); ++k) {
-            // FIXME: validate vals length match func restrictions
-
-            auto start_address = register_blocks->get(k)->get("addr")->asUint();
-            auto values_count  = register_blocks->get(k)->get("vals")->count();
-
-            total_values_count += values_count;
-
-            if (start_address + values_count > 65536) {
-                return "Register address + number of values must be less than 65536!";
-            }
+        if (!error.isEmpty()) {
+            return error;
         }
     }
 
