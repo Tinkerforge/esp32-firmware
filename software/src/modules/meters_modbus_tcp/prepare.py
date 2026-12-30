@@ -778,46 +778,56 @@ for spec_name, values in calculations.items():
 
     parse_lookup_inc += f'{{&{spec_name.under}_table,'.ljust(parse_lookup_width) + f' &MeterModbusTCP::parse_{spec_name.under}}},\n'
 
-    parse_functions_cpp += f'\nbool MeterModbusTCP::parse_{spec_name.under}(ParseContext *ctx)\n{{'
+    parse_functions_cpp += f'\nbool MeterModbusTCP::parse_{spec_name.under}(ParseContext *ctx)\n{{\n'
+    parse_functions_cpp +=  '    switch (ctx->start_address) {\n'
 
     for v, value in enumerate(values):
-        parse_functions_cpp += f'\n    // {value[0]["name"]}\n'
+        parse_functions_cpp += f'{"" if v == 0 else "\n"}    // {value[0]["name"]}\n'
 
-        for i, input_ in enumerate(value[1]):
-            parse_functions_cpp += f'    {"" if v == 0 and i == 0 else "else "}if (ctx->start_address == {spec_name.camel}Address::{input_["_address_name"].replace(" ", "")}) {{\n'
+        for input_ in value[1]:
+            parse_functions_cpp += f'    case {spec_name.camel}Address::{input_["_address_name"].replace(" ", "")}:\n'
             parse_functions_cpp += f'        {spec_name.under}.{input_["_address_name"].lower().replace(" ", "_")} = ctx->value;\n'
-            parse_functions_cpp +=  '    }\n'
-
-        parse_functions_cpp += f'    else if (ctx->start_address == {spec_name.camel}Address::{value[0]["_address_name"].replace(" ", "")}) {{\n'
+            parse_functions_cpp +=  '        break;\n\n'
 
         if value[0]['value_id'] == 'VoltagePVAvg':
-            parse_functions_cpp += '        float voltage_sum = 0.0f;\n'
-            parse_functions_cpp += '        float voltage_count = 0.0f;\n'
+            parse_functions_cpp += f'    case {spec_name.camel}Address::{value[0]["_address_name"].replace(" ", "")}: {{\n'
+            parse_functions_cpp += '            float voltage_sum = 0.0f;\n'
+            parse_functions_cpp += '            float voltage_count = 0.0f;\n'
 
             for input__ in value[1]:
-                parse_functions_cpp += f'\n        if (!is_exactly_zero({spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")})) {{\n'
-                parse_functions_cpp += f'            voltage_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
-                parse_functions_cpp +=  '            ++voltage_count;\n'
-                parse_functions_cpp +=  '        }\n'
+                parse_functions_cpp += f'\n            if (!is_exactly_zero({spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")})) {{\n'
+                parse_functions_cpp += f'                voltage_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
+                parse_functions_cpp +=  '                ++voltage_count;\n'
+                parse_functions_cpp +=  '            }\n'
 
-            parse_functions_cpp += '\n        ctx->value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;\n'
+            parse_functions_cpp += '\n            ctx->value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;\n'
+            parse_functions_cpp += '        }\n\n'
         elif value[0]['value_id'] == 'CurrentPVSumExport':
-            parse_functions_cpp += '        float current_sum = 0.0f;\n\n'
+            parse_functions_cpp += f'    case {spec_name.camel}Address::{value[0]["_address_name"].replace(" ", "")}: {{\n'
+            parse_functions_cpp += '            float current_sum = 0.0f;\n\n'
 
             for input__ in value[1]:
-                parse_functions_cpp += f'        current_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
+                parse_functions_cpp += f'            current_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
 
-            parse_functions_cpp += '\n        ctx->value = current_sum;\n'
+            parse_functions_cpp += '\n            ctx->value = current_sum;\n'
+            parse_functions_cpp += '        }\n\n'
         elif value[0]['value_id'] == 'PowerPVSumExport':
-            parse_functions_cpp += '        float power_sum = 0.0f;\n\n'
+            parse_functions_cpp += f'    case {spec_name.camel}Address::{value[0]["_address_name"].replace(" ", "")}: {{\n'
+            parse_functions_cpp += '            float power_sum = 0.0f;\n\n'
 
             for input__ in value[1]:
-                parse_functions_cpp += f'        power_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
+                parse_functions_cpp += f'            power_sum += {spec_name.under}.{input__["_address_name"].lower().replace(" ", "_")};\n'
 
-            parse_functions_cpp += '\n        ctx->value = power_sum;\n'
+            parse_functions_cpp += '\n            ctx->value = power_sum;\n'
+            parse_functions_cpp += '        }\n\n'
+        else:
+            parse_functions_cpp += f'    case {spec_name.camel}Address::{value[0]["_address_name"].replace(" ", "")}:\n'
 
-        parse_functions_cpp += '    }\n'
+        parse_functions_cpp += '        break;\n'
 
+    parse_functions_cpp += '\n    default:\n'
+    parse_functions_cpp +=   '        break;\n'
+    parse_functions_cpp +=   '    }\n'
     parse_functions_cpp += '\n    return true;\n'
     parse_functions_cpp += '}\n'
 

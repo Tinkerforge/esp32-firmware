@@ -981,10 +981,12 @@ bool MeterModbusTCP::parse_sungrow_hybrid_inverter_battery(ParseContext *ctx)
     // https://github.com/evcc-io/evcc/issues/18270
     // https://github.com/evcc-io/evcc/pull/18473
     // https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant/blob/a3b82db9a3b33bdda5c35108578d4c7685f82f7d/modbus_sungrow.yaml#L1281
-    if (ctx->start_address == SungrowHybridInverterBatteryAddress::RunningState) {
+    switch (ctx->start_address) {
+    case SungrowHybridInverterBatteryAddress::RunningState:
         sungrow_hybrid_inverter.running_state = ctx->c16.u;
-    }
-    else if (ctx->start_address == SungrowHybridInverterBatteryAddress::BatteryCurrent) {
+        break;
+
+    case SungrowHybridInverterBatteryAddress::BatteryCurrent:
         // raw battery current might be negative while charging
         sungrow_hybrid_inverter.battery_current = static_cast<int16_t>(ctx->c16.u);
 
@@ -1002,8 +1004,10 @@ bool MeterModbusTCP::parse_sungrow_hybrid_inverter_battery(ParseContext *ctx)
             // battery current for discharging
             ctx->value = zero_safe_negation(ctx->value);
         }
-    }
-    else if (ctx->start_address == SungrowHybridInverterBatteryAddress::BatteryPower) {
+
+        break;
+
+    case SungrowHybridInverterBatteryAddress::BatteryPower:
         if ((sungrow_hybrid_inverter.running_state & (1 << 1)) != 0) {
             // charging flag is set, force positive battery power
             ctx->value = fabs(ctx->value);
@@ -1023,6 +1027,11 @@ bool MeterModbusTCP::parse_sungrow_hybrid_inverter_battery(ParseContext *ctx)
                 ctx->value = zero_safe_negation(fabs(ctx->value));
             }
         }
+
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1030,20 +1039,28 @@ bool MeterModbusTCP::parse_sungrow_hybrid_inverter_battery(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_victron_energy_gx_load(ParseContext *ctx)
 {
-    if (ctx->start_address == VictronEnergyGXLoadAddress::ACConsumptionL1) {
+    switch (ctx->start_address) {
+    case VictronEnergyGXLoadAddress::ACConsumptionL1:
         victron_energy_gx.ac_consumption_l1 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXLoadAddress::ACConsumptionL2) {
+        break;
+
+    case VictronEnergyGXLoadAddress::ACConsumptionL2:
         victron_energy_gx.ac_consumption_l2 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXLoadAddress::ACConsumptionL3) {
+        break;
+
+    case VictronEnergyGXLoadAddress::ACConsumptionL3:
         victron_energy_gx.ac_consumption_l3 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXLoadAddress::ACConsumptionL1PlusL2PlusL3_Virtual
-          || ctx->start_address == VictronEnergyGXLoadAddress::ACConsumptionL1PlusL2PlusL3Signed_Virtual) {
+        break;
+
+    case VictronEnergyGXLoadAddress::ACConsumptionL1PlusL2PlusL3_Virtual:
+    case VictronEnergyGXLoadAddress::ACConsumptionL1PlusL2PlusL3Signed_Virtual:
         ctx->value = victron_energy_gx.ac_consumption_l1
                    + victron_energy_gx.ac_consumption_l2
                    + victron_energy_gx.ac_consumption_l3;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1051,37 +1068,48 @@ bool MeterModbusTCP::parse_victron_energy_gx_load(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_victron_energy_gx_pv(ParseContext *ctx)
 {
-    if (ctx->start_address == VictronEnergyGXPVAddress::ACCoupledPVPowerOnOutputL1) {
+    switch (ctx->start_address) {
+    case VictronEnergyGXPVAddress::ACCoupledPVPowerOnOutputL1:
         victron_energy_gx.ac_coupled_pv_power_on_output_l1 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXPVAddress::ACCoupledPVPowerOnOutputL2) {
+        break;
+
+    case VictronEnergyGXPVAddress::ACCoupledPVPowerOnOutputL2:
         victron_energy_gx.ac_coupled_pv_power_on_output_l2 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXPVAddress::ACCoupledPVPowerOnOutputL3) {
+        break;
+
+    case VictronEnergyGXPVAddress::ACCoupledPVPowerOnOutputL3:
         victron_energy_gx.ac_coupled_pv_power_on_output_l3 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXPVAddress::ACCoupledPVPowerOnInputL1) {
+        break;
+
+    case VictronEnergyGXPVAddress::ACCoupledPVPowerOnInputL1:
         victron_energy_gx.ac_coupled_pv_power_on_input_l1 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXPVAddress::ACCoupledPVPowerOnInputL2) {
+        break;
+
+    case VictronEnergyGXPVAddress::ACCoupledPVPowerOnInputL2:
         victron_energy_gx.ac_coupled_pv_power_on_input_l2 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXPVAddress::ACCoupledPVPowerOnInputL3) {
+        break;
+
+    case VictronEnergyGXPVAddress::ACCoupledPVPowerOnInputL3:
         victron_energy_gx.ac_coupled_pv_power_on_input_l3 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXPVAddress::ACCoupledPVPowerOnGeneratorL1) {
+        break;
+
+    case VictronEnergyGXPVAddress::ACCoupledPVPowerOnGeneratorL1:
         victron_energy_gx.ac_coupled_pv_power_on_generator_l1 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXPVAddress::ACCoupledPVPowerOnGeneratorL2) {
+        break;
+
+    case VictronEnergyGXPVAddress::ACCoupledPVPowerOnGeneratorL2:
         victron_energy_gx.ac_coupled_pv_power_on_generator_l2 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXPVAddress::ACCoupledPVPowerOnGeneratorL3) {
+        break;
+
+    case VictronEnergyGXPVAddress::ACCoupledPVPowerOnGeneratorL3:
         victron_energy_gx.ac_coupled_pv_power_on_generator_l3 = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXPVAddress::DCCoupledPVPower) {
+        break;
+
+    case VictronEnergyGXPVAddress::DCCoupledPVPower:
         victron_energy_gx.dc_coupled_pv_power = ctx->value;
-    }
-    else if (ctx->start_address == VictronEnergyGXPVAddress::TotalPVPower_Virtual) {
+        break;
+
+    case VictronEnergyGXPVAddress::TotalPVPower_Virtual:
         ctx->value = victron_energy_gx.ac_coupled_pv_power_on_output_l1
                    + victron_energy_gx.ac_coupled_pv_power_on_output_l2
                    + victron_energy_gx.ac_coupled_pv_power_on_output_l3
@@ -1092,6 +1120,10 @@ bool MeterModbusTCP::parse_victron_energy_gx_pv(ParseContext *ctx)
                    + victron_energy_gx.ac_coupled_pv_power_on_generator_l2
                    + victron_energy_gx.ac_coupled_pv_power_on_generator_l3
                    + victron_energy_gx.dc_coupled_pv_power;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1099,55 +1131,74 @@ bool MeterModbusTCP::parse_victron_energy_gx_pv(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_goodwe_inverter_battery_1_plus_2(ParseContext *ctx)
 {
-    if (ctx->start_address == GoodweInverterBattery1Plus2Address::Battery1Voltage) {
+    switch (ctx->start_address) {
+    case GoodweInverterBattery1Plus2Address::Battery1Voltage:
         goodwe_inverter.battery_1_voltage = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::Battery1Current) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::Battery1Current:
         goodwe_inverter.battery_1_current = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::Battery1Power) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::Battery1Power:
         goodwe_inverter.battery_1_power = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::BMS1PackTemperature) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::BMS1PackTemperature:
         goodwe_inverter.bms_1_pack_temperature = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::Battery1Capacity) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::Battery1Capacity:
         goodwe_inverter.battery_1_capacity = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::Battery2Voltage) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::Battery2Voltage:
         goodwe_inverter.battery_2_voltage = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::Battery2Current) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::Battery2Current:
         goodwe_inverter.battery_2_current = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::Battery2Power) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::Battery2Power:
         goodwe_inverter.battery_2_power = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::BMS2PackTemperature) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::BMS2PackTemperature:
         goodwe_inverter.bms_2_pack_temperature = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::Battery2Capacity) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::Battery2Capacity:
         goodwe_inverter.battery_2_capacity = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::BatteryVoltageAvg_Virtual) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::BatteryVoltageAvg_Virtual:
         ctx->value = (goodwe_inverter.battery_1_voltage
                    +  goodwe_inverter.battery_2_voltage) / 2.0f;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::BatteryCurrentSum_Virtual) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::BatteryCurrentSum_Virtual:
         ctx->value = goodwe_inverter.battery_1_current
                    + goodwe_inverter.battery_2_current;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::BatteryPowerSum_Virtual) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::BatteryPowerSum_Virtual:
         ctx->value = goodwe_inverter.battery_1_power
                    + goodwe_inverter.battery_2_power;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::BMSPackTemperatureAvg_Virtual) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::BMSPackTemperatureAvg_Virtual:
         ctx->value = (goodwe_inverter.bms_1_pack_temperature
                    +  goodwe_inverter.bms_2_pack_temperature) / 2.0f;
-    }
-    else if (ctx->start_address == GoodweInverterBattery1Plus2Address::BatteryCapacityAvg_Virtual) {
+        break;
+
+    case GoodweInverterBattery1Plus2Address::BatteryCapacityAvg_Virtual:
         ctx->value = (goodwe_inverter.battery_1_capacity
                    +  goodwe_inverter.battery_2_capacity) / 2.0f;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1155,130 +1206,152 @@ bool MeterModbusTCP::parse_goodwe_inverter_battery_1_plus_2(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_goodwe_inverter_pv(ParseContext *ctx)
 {
-    if (ctx->start_address == GoodweInverterPVAddress::PVMode) {
+    switch (ctx->start_address) {
+    case GoodweInverterPVAddress::PVMode:
         goodwe_inverter.pv_mode = ctx->c32.u;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV1Voltage) {
+        break;
+
+    case GoodweInverterPVAddress::PV1Voltage:
         if (((goodwe_inverter.pv_mode >> 0) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv1_voltage = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV1Current) {
+        break;
+
+    case GoodweInverterPVAddress::PV1Current:
         if (((goodwe_inverter.pv_mode >> 0) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv1_current = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV1Power) {
+        break;
+
+    case GoodweInverterPVAddress::PV1Power:
         if (((goodwe_inverter.pv_mode >> 0) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv1_power = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV2Voltage) {
+        break;
+
+    case GoodweInverterPVAddress::PV2Voltage:
         if (((goodwe_inverter.pv_mode >> 8) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv2_voltage = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV2Current) {
+        break;
+
+    case GoodweInverterPVAddress::PV2Current:
         if (((goodwe_inverter.pv_mode >> 8) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv2_current = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV2Power) {
+        break;
+
+    case GoodweInverterPVAddress::PV2Power:
         if (((goodwe_inverter.pv_mode >> 8) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv2_power = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV3Voltage) {
+        break;
+
+    case GoodweInverterPVAddress::PV3Voltage:
         if (((goodwe_inverter.pv_mode >> 16) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv3_voltage = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV3Current) {
+        break;
+
+    case GoodweInverterPVAddress::PV3Current:
         if (((goodwe_inverter.pv_mode >> 16) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv3_current = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV3Power) {
+        break;
+
+    case GoodweInverterPVAddress::PV3Power:
         if (((goodwe_inverter.pv_mode >> 16) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv3_power = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV4Voltage) {
+        break;
+
+    case GoodweInverterPVAddress::PV4Voltage:
         if (((goodwe_inverter.pv_mode >> 24) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv4_voltage = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV4Current) {
+        break;
+
+    case GoodweInverterPVAddress::PV4Current:
         if (((goodwe_inverter.pv_mode >> 24) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv4_current = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::PV4Power) {
+        break;
+
+    case GoodweInverterPVAddress::PV4Power:
         if (((goodwe_inverter.pv_mode >> 24) & 0xFF) == 0) {
             ctx->value = 0.0f; // ignore non-null values for disconnected PV inputs
         }
 
         goodwe_inverter.pv4_power = ctx->value;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::AveragePVVoltage_Virtual) {
-        float voltage_sum = 0.0f;
-        float voltage_count = 0.0f;
+        break;
 
-        if (!is_exactly_zero(goodwe_inverter.pv1_voltage)) {
-            voltage_sum += goodwe_inverter.pv1_voltage;
-            ++voltage_count;
+    case GoodweInverterPVAddress::AveragePVVoltage_Virtual: {
+            float voltage_sum = 0.0f;
+            float voltage_count = 0.0f;
+
+            if (!is_exactly_zero(goodwe_inverter.pv1_voltage)) {
+                voltage_sum += goodwe_inverter.pv1_voltage;
+                ++voltage_count;
+            }
+
+            if (!is_exactly_zero(goodwe_inverter.pv2_voltage)) {
+                voltage_sum += goodwe_inverter.pv2_voltage;
+                ++voltage_count;
+            }
+
+            if (!is_exactly_zero(goodwe_inverter.pv3_voltage)) {
+                voltage_sum += goodwe_inverter.pv3_voltage;
+                ++voltage_count;
+            }
+
+            if (!is_exactly_zero(goodwe_inverter.pv4_voltage)) {
+                voltage_sum += goodwe_inverter.pv4_voltage;
+                ++voltage_count;
+            }
+
+            ctx->value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;
         }
 
-        if (!is_exactly_zero(goodwe_inverter.pv2_voltage)) {
-            voltage_sum += goodwe_inverter.pv2_voltage;
-            ++voltage_count;
-        }
+        break;
 
-        if (!is_exactly_zero(goodwe_inverter.pv3_voltage)) {
-            voltage_sum += goodwe_inverter.pv3_voltage;
-            ++voltage_count;
-        }
-
-        if (!is_exactly_zero(goodwe_inverter.pv4_voltage)) {
-            voltage_sum += goodwe_inverter.pv4_voltage;
-            ++voltage_count;
-        }
-
-        ctx->value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::TotalPVCurrent_Virtual) {
+    case GoodweInverterPVAddress::TotalPVCurrent_Virtual:
         ctx->value = goodwe_inverter.pv1_current
                    + goodwe_inverter.pv2_current
                    + goodwe_inverter.pv3_current
                    + goodwe_inverter.pv4_current;
-    }
-    else if (ctx->start_address == GoodweInverterPVAddress::TotalPVPower_Virtual) {
+        break;
+
+    case GoodweInverterPVAddress::TotalPVPower_Virtual:
         ctx->value = goodwe_inverter.pv1_power
                    + goodwe_inverter.pv2_power
                    + goodwe_inverter.pv3_power
                    + goodwe_inverter.pv4_power;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1286,89 +1359,128 @@ bool MeterModbusTCP::parse_goodwe_inverter_pv(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_fronius_gen24_plus_battery(ParseContext *ctx)
 {
-    size_t integer_start_address = ctx->start_address - fronius_gen24_plus.integer_start_address_shift;
+    // only real registers are subject to the integer/float address shift, virtual addresses are not
+    if (ctx->start_address < START_ADDRESS_VIRTUAL_BASE) {
+        size_t integer_start_address = ctx->start_address - fronius_gen24_plus.integer_start_address_shift;
 
-    if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DCA_SF) {
-        fronius_gen24_plus.dca_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DCV_SF) {
-        fronius_gen24_plus.dcv_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DCW_SF) {
-        fronius_gen24_plus.dcw_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DCWH_SF) {
-        fronius_gen24_plus.dcwh_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCA) {
-        fronius_gen24_plus.charge_dca = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCV) {
-        fronius_gen24_plus.charge_dcv = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCW) {
-        fronius_gen24_plus.charge_dcw = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChargeDCWH) {
-        // Is 0 in firmware versions <= 1.30 while discharging. As this is an acc32 map 0 to NaN. This will make the
-        // meters framework ignore this value during discharging and keep the pervious value
-        fronius_gen24_plus.charge_dcwh = ctx->c32.u == 0 ? NAN : ctx->value; // SunSpec: acc32
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCA) {
-        fronius_gen24_plus.discharge_dca = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCV) {
-        fronius_gen24_plus.discharge_dcv = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCW) {
-        fronius_gen24_plus.discharge_dcw = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::DischargeDCWH) {
-        // Is 0 in firmware versions <= 1.30 while charging. As this is an acc32 map 0 to NaN. This will make the
-        // meters framework ignore this value during charging and keep the pervious value
-        fronius_gen24_plus.discharge_dcwh = ctx->c32.u == 0 ? NAN : ctx->value; // SunSpec: acc32
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChaState) {
-        fronius_gen24_plus.chastate = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusGEN24PlusBatteryIntegerAddress::ChaState_SF) {
-        fronius_gen24_plus.chastate_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (ctx->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryCurrent_Virtual
-          || ctx->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryCurrent_Virtual) {
-        float dca_scale_factor = get_sun_spec_scale_factor(fronius_gen24_plus.dca_sf);
-        float charge_dca       = fronius_gen24_plus.charge_dca    * dca_scale_factor;
-        float discharge_dca    = fronius_gen24_plus.discharge_dca * dca_scale_factor;
+        switch (integer_start_address) {
+        case FroniusGEN24PlusBatteryIntegerAddress::DCA_SF:
+            fronius_gen24_plus.dca_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
+            break;
 
-        ctx->value = charge_dca - discharge_dca; // One of the two value is always 0A
-    }
-    else if (ctx->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryVoltage_Virtual
-          || ctx->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryVoltage_Virtual) {
-        float dcv_scale_factor = get_sun_spec_scale_factor(fronius_gen24_plus.dcv_sf);
-        float charge_dcv       = fronius_gen24_plus.charge_dcv    * dcv_scale_factor;
-        float discharge_dcv    = fronius_gen24_plus.discharge_dcv * dcv_scale_factor;
+        case FroniusGEN24PlusBatteryIntegerAddress::DCV_SF:
+            fronius_gen24_plus.dcv_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
+            break;
 
-        ctx->value = std::max(charge_dcv, discharge_dcv); // In firmware versions <= 1.30 one of the two values is always 0V. In firmware versions >= 1.31 they are the same
-    }
-    else if (ctx->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryPower_Virtual
-          || ctx->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryPower_Virtual) {
-        float dcw_scale_factor = get_sun_spec_scale_factor(fronius_gen24_plus.dcw_sf);
-        float charge_dcw       = fronius_gen24_plus.charge_dcw    * dcw_scale_factor;
-        float discharge_dcw    = fronius_gen24_plus.discharge_dcw * dcw_scale_factor;
+        case FroniusGEN24PlusBatteryIntegerAddress::DCW_SF:
+            fronius_gen24_plus.dcw_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
+            break;
 
-        ctx->value = charge_dcw - discharge_dcw; // One of the two value is always 0W
+        case FroniusGEN24PlusBatteryIntegerAddress::DCWH_SF:
+            fronius_gen24_plus.dcwh_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::ChargeDCA:
+            fronius_gen24_plus.charge_dca = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::ChargeDCV:
+            fronius_gen24_plus.charge_dcv = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::ChargeDCW:
+            fronius_gen24_plus.charge_dcw = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::ChargeDCWH:
+            // Is 0 in firmware versions <= 1.30 while discharging. As this is an acc32 map 0 to NaN. This will make the
+            // meters framework ignore this value during discharging and keep the pervious value
+            fronius_gen24_plus.charge_dcwh = ctx->c32.u == 0 ? NAN : ctx->value; // SunSpec: acc32
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::DischargeDCA:
+            fronius_gen24_plus.discharge_dca = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::DischargeDCV:
+            fronius_gen24_plus.discharge_dcv = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::DischargeDCW:
+            fronius_gen24_plus.discharge_dcw = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::DischargeDCWH:
+            // Is 0 in firmware versions <= 1.30 while charging. As this is an acc32 map 0 to NaN. This will make the
+            // meters framework ignore this value during charging and keep the pervious value
+            fronius_gen24_plus.discharge_dcwh = ctx->c32.u == 0 ? NAN : ctx->value; // SunSpec: acc32
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::ChaState:
+            fronius_gen24_plus.chastate = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::ChaState_SF:
+            fronius_gen24_plus.chastate_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
+            break;
+
+        default:
+            break;
+        }
     }
-    else if (ctx->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryStateOfCharge_Virtual
-          || ctx->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryStateOfCharge_Virtual) {
-        ctx->value = fronius_gen24_plus.chastate * get_sun_spec_scale_factor(fronius_gen24_plus.chastate_sf);
-    }
-    else if (ctx->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryChargeEnergy_Virtual
-          || ctx->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryChargeEnergy_Virtual) {
-        ctx->value = fronius_gen24_plus.charge_dcwh * get_sun_spec_scale_factor(fronius_gen24_plus.dcwh_sf);
-    }
-    else if (ctx->start_address == FroniusGEN24PlusBatteryIntegerAddress::BatteryDischargeEnergy_Virtual
-          || ctx->start_address == FroniusGEN24PlusBatteryFloatAddress::BatteryDischargeEnergy_Virtual) {
-        ctx->value = fronius_gen24_plus.discharge_dcwh * get_sun_spec_scale_factor(fronius_gen24_plus.dcwh_sf);
+    else {
+        switch (ctx->start_address) {
+        case FroniusGEN24PlusBatteryIntegerAddress::BatteryCurrent_Virtual:
+        case FroniusGEN24PlusBatteryFloatAddress::BatteryCurrent_Virtual: {
+                float dca_scale_factor = get_sun_spec_scale_factor(fronius_gen24_plus.dca_sf);
+                float charge_dca       = fronius_gen24_plus.charge_dca    * dca_scale_factor;
+                float discharge_dca    = fronius_gen24_plus.discharge_dca * dca_scale_factor;
+
+                ctx->value = charge_dca - discharge_dca; // One of the two value is always 0A
+            }
+
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::BatteryVoltage_Virtual:
+        case FroniusGEN24PlusBatteryFloatAddress::BatteryVoltage_Virtual: {
+                float dcv_scale_factor = get_sun_spec_scale_factor(fronius_gen24_plus.dcv_sf);
+                float charge_dcv       = fronius_gen24_plus.charge_dcv    * dcv_scale_factor;
+                float discharge_dcv    = fronius_gen24_plus.discharge_dcv * dcv_scale_factor;
+
+                ctx->value = std::max(charge_dcv, discharge_dcv); // In firmware versions <= 1.30 one of the two values is always 0V. In firmware versions >= 1.31 they are the same
+            }
+
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::BatteryPower_Virtual:
+        case FroniusGEN24PlusBatteryFloatAddress::BatteryPower_Virtual: {
+                float dcw_scale_factor = get_sun_spec_scale_factor(fronius_gen24_plus.dcw_sf);
+                float charge_dcw       = fronius_gen24_plus.charge_dcw    * dcw_scale_factor;
+                float discharge_dcw    = fronius_gen24_plus.discharge_dcw * dcw_scale_factor;
+
+                ctx->value = charge_dcw - discharge_dcw; // One of the two value is always 0W
+            }
+
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::BatteryStateOfCharge_Virtual:
+        case FroniusGEN24PlusBatteryFloatAddress::BatteryStateOfCharge_Virtual:
+            ctx->value = fronius_gen24_plus.chastate * get_sun_spec_scale_factor(fronius_gen24_plus.chastate_sf);
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::BatteryChargeEnergy_Virtual:
+        case FroniusGEN24PlusBatteryFloatAddress::BatteryChargeEnergy_Virtual:
+            ctx->value = fronius_gen24_plus.charge_dcwh * get_sun_spec_scale_factor(fronius_gen24_plus.dcwh_sf);
+            break;
+
+        case FroniusGEN24PlusBatteryIntegerAddress::BatteryDischargeEnergy_Virtual:
+        case FroniusGEN24PlusBatteryFloatAddress::BatteryDischargeEnergy_Virtual:
+            ctx->value = fronius_gen24_plus.discharge_dcwh * get_sun_spec_scale_factor(fronius_gen24_plus.dcwh_sf);
+            break;
+
+        default:
+            break;
+        }
     }
 
     return true;
@@ -1376,91 +1488,121 @@ bool MeterModbusTCP::parse_fronius_gen24_plus_battery(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_solaredge_hybrid_inverter_battery_1_plus_2(ParseContext *ctx)
 {
-    if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1RatedEnergy) {
+    switch (ctx->start_address) {
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1RatedEnergy:
         solaredge_hybrid_inverter.battery_1_rated_energy = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1AverageTemperature) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1AverageTemperature:
         solaredge_hybrid_inverter.battery_1_temperature = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1InstantaneousVoltage) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1InstantaneousVoltage:
         solaredge_hybrid_inverter.battery_1_voltage = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1InstantaneousCurrent) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1InstantaneousCurrent:
         solaredge_hybrid_inverter.battery_1_current = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1InstantaneousPower) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1InstantaneousPower:
         solaredge_hybrid_inverter.battery_1_power = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1LifetimeExportEnergyCounter) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1LifetimeExportEnergyCounter:
         solaredge_hybrid_inverter.battery_1_export_energy = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1LifetimeImportEnergyCounter) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1LifetimeImportEnergyCounter:
         solaredge_hybrid_inverter.battery_1_import_energy = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1StateOfEnergy) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1StateOfEnergy:
         solaredge_hybrid_inverter.battery_1_state_of_charge = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1Status) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1Status:
         solaredge_hybrid_inverter.battery_1_status = ctx->c32.u;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery2RatedEnergy) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery2RatedEnergy:
         solaredge_hybrid_inverter.battery_2_rated_energy = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery2AverageTemperature) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery2AverageTemperature:
         solaredge_hybrid_inverter.battery_2_temperature = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery2InstantaneousVoltage) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery2InstantaneousVoltage:
         solaredge_hybrid_inverter.battery_2_voltage = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery2InstantaneousCurrent) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery2InstantaneousCurrent:
         solaredge_hybrid_inverter.battery_2_current = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery2InstantaneousPower) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery2InstantaneousPower:
         solaredge_hybrid_inverter.battery_2_power = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery2LifetimeExportEnergyCounter) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery2LifetimeExportEnergyCounter:
         solaredge_hybrid_inverter.battery_2_export_energy = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery2LifetimeImportEnergyCounter) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery2LifetimeImportEnergyCounter:
         solaredge_hybrid_inverter.battery_2_import_energy = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery2StateOfEnergy) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery2StateOfEnergy:
         solaredge_hybrid_inverter.battery_2_state_of_charge = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery2Status) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery2Status:
         solaredge_hybrid_inverter.battery_2_status = ctx->c32.u;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2RatedEnergy_Virtual) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2RatedEnergy_Virtual:
         ctx->value = nan_safe_sum(solaredge_hybrid_inverter.battery_1_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_1_rated_energy,
                                   solaredge_hybrid_inverter.battery_2_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_2_rated_energy);
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2AverageTemperature_Virtual) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2AverageTemperature_Virtual:
         ctx->value = nan_safe_avg(solaredge_hybrid_inverter.battery_1_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_1_temperature,
                                   solaredge_hybrid_inverter.battery_2_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_2_temperature);
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2InstantaneousVoltage_Virtual) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2InstantaneousVoltage_Virtual:
         ctx->value = nan_safe_avg(solaredge_hybrid_inverter.battery_1_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_1_voltage,
                                   solaredge_hybrid_inverter.battery_2_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_2_voltage);
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2InstantaneousCurrent_Virtual) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2InstantaneousCurrent_Virtual:
         ctx->value = nan_safe_sum(solaredge_hybrid_inverter.battery_1_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_1_current,
                                   solaredge_hybrid_inverter.battery_2_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_2_current);
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2InstantaneousPower_Virtual) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2InstantaneousPower_Virtual:
         ctx->value = nan_safe_sum(solaredge_hybrid_inverter.battery_1_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_1_power,
                                   solaredge_hybrid_inverter.battery_2_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_2_power);
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2LifetimeExportEnergyCounter_Virtual) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2LifetimeExportEnergyCounter_Virtual:
         ctx->value = nan_safe_sum(solaredge_hybrid_inverter.battery_1_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_1_export_energy,
                                   solaredge_hybrid_inverter.battery_2_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_2_export_energy);
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2LifetimeImportEnergyCounter_Virtual) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2LifetimeImportEnergyCounter_Virtual:
         ctx->value = nan_safe_sum(solaredge_hybrid_inverter.battery_1_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_1_import_energy,
                                   solaredge_hybrid_inverter.battery_2_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_2_import_energy);
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2StateOfEnergy_Virtual) {
+        break;
+
+    case SolaredgeHybridInverterBattery1Plus2Address::Battery1Plus2StateOfEnergy_Virtual:
         ctx->value = nan_safe_avg(solaredge_hybrid_inverter.battery_1_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_1_state_of_charge,
                                   solaredge_hybrid_inverter.battery_2_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_2_state_of_charge);
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1468,51 +1610,64 @@ bool MeterModbusTCP::parse_solaredge_hybrid_inverter_battery_1_plus_2(ParseConte
 
 bool MeterModbusTCP::parse_solaredge_hybrid_inverter_pv(ParseContext *ctx)
 {
-    if (ctx->start_address == SolaredgeHybridInverterPVAddress::Battery1InstantaneousPower) {
+    switch (ctx->start_address) {
+    case SolaredgeHybridInverterPVAddress::Battery1InstantaneousPower:
         solaredge_hybrid_inverter.battery_1_power = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterPVAddress::Battery1Status) {
+        break;
+
+    case SolaredgeHybridInverterPVAddress::Battery1Status:
         solaredge_hybrid_inverter.battery_1_status = ctx->c32.u;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterPVAddress::Battery2InstantaneousPower) {
+        break;
+
+    case SolaredgeHybridInverterPVAddress::Battery2InstantaneousPower:
         solaredge_hybrid_inverter.battery_2_power = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterPVAddress::Battery2Status) {
+        break;
+
+    case SolaredgeHybridInverterPVAddress::Battery2Status:
         solaredge_hybrid_inverter.battery_2_status = ctx->c32.u;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterPVAddress::DCPower) {
+        break;
+
+    case SolaredgeHybridInverterPVAddress::DCPower:
         solaredge_hybrid_inverter.dc_power = ctx->value;
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterPVAddress::DCPower_SF) {
+        break;
+
+    case SolaredgeHybridInverterPVAddress::DCPower_SF:
         solaredge_hybrid_inverter.dc_power_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (ctx->start_address == SolaredgeHybridInverterPVAddress::PVPower_Virtual) {
-        float battery_power = nan_safe_sum(solaredge_hybrid_inverter.battery_1_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_1_power,
-                                           solaredge_hybrid_inverter.battery_2_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_2_power);
+        break;
 
-        if (isnan(battery_power)) {
-            battery_power = 0.0f;
+    case SolaredgeHybridInverterPVAddress::PVPower_Virtual: {
+            float battery_power = nan_safe_sum(solaredge_hybrid_inverter.battery_1_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_1_power,
+                                               solaredge_hybrid_inverter.battery_2_status == 0 /* off */ ? NAN : solaredge_hybrid_inverter.battery_2_power);
+
+            if (isnan(battery_power)) {
+                battery_power = 0.0f;
+            }
+
+            float dc_power_scale_factor = get_sun_spec_scale_factor(solaredge_hybrid_inverter.dc_power_sf);
+            float dc_power = solaredge_hybrid_inverter.dc_power * dc_power_scale_factor;
+
+            if (!is_exactly_zero(dc_power)) {
+                // Don't convert 0.0f into -0.0f
+                dc_power *= -1.0f;
+            }
+
+            // inverter import (+), battery charge (+):    P_PV = P_bat - P_inv
+            // inverter import (+), battery discharge (-): P_PV = 0 [should be impossible]
+            // inverter export (-), battery charge (+):    P_PV = abs(P_inv) + P_bat
+            // inverter export (-), battery discharge (-): P_PV = abs(P_inv) - abs(P_bat)
+            //
+            // this formula covers all cases:              P_PV = max(P_bat - P_inv, 0)
+            //
+            // the maximum with 0 is there to avoid negative PV power in case of
+            // inaccurate measurements or the import/discharge actually happending
+
+            ctx->value = std::max(battery_power - dc_power, 0.0f);
         }
 
-        float dc_power_scale_factor = get_sun_spec_scale_factor(solaredge_hybrid_inverter.dc_power_sf);
-        float dc_power = solaredge_hybrid_inverter.dc_power * dc_power_scale_factor;
+        break;
 
-        if (!is_exactly_zero(dc_power)) {
-            // Don't convert 0.0f into -0.0f
-            dc_power *= -1.0f;
-        }
-
-        // inverter import (+), battery charge (+):    P_PV = P_bat - P_inv
-        // inverter import (+), battery discharge (-): P_PV = 0 [should be impossible]
-        // inverter export (-), battery charge (+):    P_PV = abs(P_inv) + P_bat
-        // inverter export (-), battery discharge (-): P_PV = abs(P_inv) - abs(P_bat)
-        //
-        // this formula covers all cases:              P_PV = max(P_bat - P_inv, 0)
-        //
-        // the maximum with 0 is there to avoid negative PV power in case of
-        // inaccurate measurements or the import/discharge actually happending
-
-        ctx->value = std::max(battery_power - dc_power, 0.0f);
+    default:
+        break;
     }
 
     return true;
@@ -1520,48 +1675,68 @@ bool MeterModbusTCP::parse_solaredge_hybrid_inverter_pv(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_fox_ess_h3_smart_hybrid_inverter_battery_1(ParseContext *ctx)
 {
-    if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Address::BMS1ConnectionStatus) {
+    switch (ctx->start_address) {
+    case FoxESSH3SmartHybridInverterBattery1Address::BMS1ConnectionStatus:
         fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Address::BMS1Voltage) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Address::BMS1Voltage:
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Address::BMS1Current) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Address::BMS1Current:
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Address::BMS1Temperature) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Address::BMS1Temperature:
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Address::BMS1SoC) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Address::BMS1SoC:
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Address::BMS1DesignEnergy) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Address::BMS1DesignEnergy:
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Address::BMS2ConnectionStatus) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Address::BMS2ConnectionStatus:
         fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Address::TotalDischargeEnergy) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Address::TotalDischargeEnergy:
         // this is the combined discharge energy of both batteries, only show if battery 2 is offline
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status != 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Address::TotalChargeEnergy) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Address::TotalChargeEnergy:
         // this is the combined charge energy of both batteries, only show if battery 2 is offline
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status != 0) {
             ctx->value = NAN;
         }
+
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1569,48 +1744,68 @@ bool MeterModbusTCP::parse_fox_ess_h3_smart_hybrid_inverter_battery_1(ParseConte
 
 bool MeterModbusTCP::parse_fox_ess_h3_smart_hybrid_inverter_battery_2(ParseContext *ctx)
 {
-    if (ctx->start_address == FoxESSH3SmartHybridInverterBattery2Address::BMS2ConnectionStatus) {
+    switch (ctx->start_address) {
+    case FoxESSH3SmartHybridInverterBattery2Address::BMS2ConnectionStatus:
         fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery2Address::BMS2Voltage) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery2Address::BMS2Voltage:
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery2Address::BMS2Current) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery2Address::BMS2Current:
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery2Address::BMS2Temperature) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery2Address::BMS2Temperature:
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery2Address::BMS2SoC) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery2Address::BMS2SoC:
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery2Address::BMS2DesignEnergy) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery2Address::BMS2DesignEnergy:
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery2Address::BMS1ConnectionStatus) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery2Address::BMS1ConnectionStatus:
         fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery2Address::TotalDischargeEnergy) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery2Address::TotalDischargeEnergy:
         // this is the combined discharge energy of both batteries, only show if battery 1 is offline
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status != 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery2Address::TotalChargeEnergy) {
+
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery2Address::TotalChargeEnergy:
         // this is the combined charge energy of both batteries, only show if battery 1 is offline
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status != 0) {
             ctx->value = NAN;
         }
+
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1618,81 +1813,97 @@ bool MeterModbusTCP::parse_fox_ess_h3_smart_hybrid_inverter_battery_2(ParseConte
 
 bool MeterModbusTCP::parse_fox_ess_h3_smart_hybrid_inverter_battery_1_plus_2(ParseContext *ctx)
 {
-    if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1ConnectionStatus) {
+    switch (ctx->start_address) {
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1ConnectionStatus:
         fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1Voltage) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1Voltage:
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
 
         fox_ess_h3_smart_hybrid_inverter.bms_1_voltage = ctx->value;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1Current) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1Current:
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
 
         fox_ess_h3_smart_hybrid_inverter.bms_1_current = ctx->value;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1Temperature) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1Temperature:
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
 
         fox_ess_h3_smart_hybrid_inverter.bms_1_temperature = ctx->value;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1SoC) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1SoC:
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
 
         fox_ess_h3_smart_hybrid_inverter.bms_1_soc = ctx->value;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1DesignEnergy) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS1DesignEnergy:
         if (fox_ess_h3_smart_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
 
         fox_ess_h3_smart_hybrid_inverter.bms_1_design_energy = ctx->value;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2ConnectionStatus) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2ConnectionStatus:
         fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2Voltage) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2Voltage:
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
 
         ctx->value = nan_safe_avg(fox_ess_h3_smart_hybrid_inverter.bms_1_voltage, ctx->value);
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2Current) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2Current:
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
 
         ctx->value = nan_safe_sum(fox_ess_h3_smart_hybrid_inverter.bms_1_current, ctx->value);
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2Temperature) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2Temperature:
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
 
         ctx->value = nan_safe_avg(fox_ess_h3_smart_hybrid_inverter.bms_1_temperature, ctx->value);
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2SoC) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2SoC:
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
 
         ctx->value = nan_safe_avg(fox_ess_h3_smart_hybrid_inverter.bms_1_soc, ctx->value);
-    }
-    else if (ctx->start_address == FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2DesignEnergy) {
+        break;
+
+    case FoxESSH3SmartHybridInverterBattery1Plus2Address::BMS2DesignEnergy:
         if (fox_ess_h3_smart_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
 
         ctx->value = nan_safe_sum(fox_ess_h3_smart_hybrid_inverter.bms_1_design_energy, ctx->value);
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1700,48 +1911,68 @@ bool MeterModbusTCP::parse_fox_ess_h3_smart_hybrid_inverter_battery_1_plus_2(Par
 
 bool MeterModbusTCP::parse_fox_ess_h3_pro_hybrid_inverter_battery_1(ParseContext *ctx)
 {
-    if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Address::BMS1ConnectionStatus) {
+    switch (ctx->start_address) {
+    case FoxESSH3ProHybridInverterBattery1Address::BMS1ConnectionStatus:
         fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Address::BMS1Voltage) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Address::BMS1Voltage:
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Address::BMS1Current) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Address::BMS1Current:
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Address::BMS1Temperature) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Address::BMS1Temperature:
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Address::BMS1SoC) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Address::BMS1SoC:
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Address::BMS1DesignEnergy) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Address::BMS1DesignEnergy:
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Address::BMS2ConnectionStatus) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Address::BMS2ConnectionStatus:
         fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Address::TotalDischargeEnergy) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Address::TotalDischargeEnergy:
         // this is the combined discharge energy of both batteries, only show if battery 2 is offline
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status != 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Address::TotalChargeEnergy) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Address::TotalChargeEnergy:
         // this is the combined charge energy of both batteries, only show if battery 2 is offline
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status != 0) {
             ctx->value = NAN;
         }
+
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1749,48 +1980,68 @@ bool MeterModbusTCP::parse_fox_ess_h3_pro_hybrid_inverter_battery_1(ParseContext
 
 bool MeterModbusTCP::parse_fox_ess_h3_pro_hybrid_inverter_battery_2(ParseContext *ctx)
 {
-    if (ctx->start_address == FoxESSH3ProHybridInverterBattery2Address::BMS2ConnectionStatus) {
+    switch (ctx->start_address) {
+    case FoxESSH3ProHybridInverterBattery2Address::BMS2ConnectionStatus:
         fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery2Address::BMS2Voltage) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery2Address::BMS2Voltage:
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery2Address::BMS2Current) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery2Address::BMS2Current:
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery2Address::BMS2Temperature) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery2Address::BMS2Temperature:
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery2Address::BMS2SoC) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery2Address::BMS2SoC:
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery2Address::BMS2DesignEnergy) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery2Address::BMS2DesignEnergy:
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery2Address::BMS1ConnectionStatus) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery2Address::BMS1ConnectionStatus:
         fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery2Address::TotalDischargeEnergy) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery2Address::TotalDischargeEnergy:
         // this is the combined discharge energy of both batteries, only show if battery 1 is offline
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status != 0) {
             ctx->value = NAN;
         }
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery2Address::TotalChargeEnergy) {
+
+        break;
+
+    case FoxESSH3ProHybridInverterBattery2Address::TotalChargeEnergy:
         // this is the combined charge energy of both batteries, only show if battery 1 is offline
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status != 0) {
             ctx->value = NAN;
         }
+
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1798,81 +2049,97 @@ bool MeterModbusTCP::parse_fox_ess_h3_pro_hybrid_inverter_battery_2(ParseContext
 
 bool MeterModbusTCP::parse_fox_ess_h3_pro_hybrid_inverter_battery_1_plus_2(ParseContext *ctx)
 {
-    if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1ConnectionStatus) {
+    switch (ctx->start_address) {
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1ConnectionStatus:
         fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1Voltage) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1Voltage:
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
 
         fox_ess_h3_pro_hybrid_inverter.bms_1_voltage = ctx->value;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1Current) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1Current:
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
 
         fox_ess_h3_pro_hybrid_inverter.bms_1_current = ctx->value;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1Temperature) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1Temperature:
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
 
         fox_ess_h3_pro_hybrid_inverter.bms_1_temperature = ctx->value;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1SoC) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1SoC:
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
 
         fox_ess_h3_pro_hybrid_inverter.bms_1_soc = ctx->value;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1DesignEnergy) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS1DesignEnergy:
         if (fox_ess_h3_pro_hybrid_inverter.bms_1_connection_status == 0) {
             ctx->value = NAN;
         }
 
         fox_ess_h3_pro_hybrid_inverter.bms_1_design_energy = ctx->value;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2ConnectionStatus) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2ConnectionStatus:
         fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status = ctx->c16.u;
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2Voltage) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2Voltage:
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
 
         ctx->value = nan_safe_avg(fox_ess_h3_pro_hybrid_inverter.bms_1_voltage, ctx->value);
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2Current) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2Current:
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
 
         ctx->value = nan_safe_sum(fox_ess_h3_pro_hybrid_inverter.bms_1_current, ctx->value);
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2Temperature) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2Temperature:
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
 
         ctx->value = nan_safe_avg(fox_ess_h3_pro_hybrid_inverter.bms_1_temperature, ctx->value);
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2SoC) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2SoC:
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
 
         ctx->value = nan_safe_avg(fox_ess_h3_pro_hybrid_inverter.bms_1_soc, ctx->value);
-    }
-    else if (ctx->start_address == FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2DesignEnergy) {
+        break;
+
+    case FoxESSH3ProHybridInverterBattery1Plus2Address::BMS2DesignEnergy:
         if (fox_ess_h3_pro_hybrid_inverter.bms_2_connection_status == 0) {
             ctx->value = NAN;
         }
 
         ctx->value = nan_safe_sum(fox_ess_h3_pro_hybrid_inverter.bms_1_design_energy, ctx->value);
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1880,14 +2147,21 @@ bool MeterModbusTCP::parse_fox_ess_h3_pro_hybrid_inverter_battery_1_plus_2(Parse
 
 bool MeterModbusTCP::parse_sma_hybrid_inverter_battery(ParseContext *ctx)
 {
-    if (ctx->start_address == SMAHybridInverterBatteryAddress::BatChrgCurBatCha) {
+    switch (ctx->start_address) {
+    case SMAHybridInverterBatteryAddress::BatChrgCurBatCha:
         sma_hybrid_inverter.battery_charge_power = ctx->value;
-    }
-    else if (ctx->start_address == SMAHybridInverterBatteryAddress::BatDschCurBatDsch) {
+        break;
+
+    case SMAHybridInverterBatteryAddress::BatDschCurBatDsch:
         sma_hybrid_inverter.battery_discharge_power = ctx->value;
-    }
-    else if (ctx->start_address == SMAHybridInverterBatteryAddress::BatteryPower_Virtual) {
+        break;
+
+    case SMAHybridInverterBatteryAddress::BatteryPower_Virtual:
         ctx->value = sma_hybrid_inverter.battery_charge_power - sma_hybrid_inverter.battery_discharge_power;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1895,14 +2169,21 @@ bool MeterModbusTCP::parse_sma_hybrid_inverter_battery(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_varta_flex_grid(ParseContext *ctx)
 {
-    if (ctx->start_address == VARTAFlexGridAddress::GridPower) {
+    switch (ctx->start_address) {
+    case VARTAFlexGridAddress::GridPower:
         varta_flex.grid_power = ctx->value;
-    }
-    else if (ctx->start_address == VARTAFlexGridAddress::GridPowerSF) {
+        break;
+
+    case VARTAFlexGridAddress::GridPowerSF:
         varta_flex.grid_power_sf = static_cast<int16_t>(ctx->c16.u);
-    }
-    else if (ctx->start_address == VARTAFlexGridAddress::GridPowerScaled_Virtual) {
+        break;
+
+    case VARTAFlexGridAddress::GridPowerScaled_Virtual:
         ctx->value = varta_flex.grid_power * get_sun_spec_scale_factor(varta_flex.grid_power_sf);
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1910,41 +2191,57 @@ bool MeterModbusTCP::parse_varta_flex_grid(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_varta_flex_battery(ParseContext *ctx)
 {
-    if (ctx->start_address == VARTAFlexBatteryAddress::ActivePower) {
+    switch (ctx->start_address) {
+    case VARTAFlexBatteryAddress::ActivePower:
         varta_flex.battery_active_power = ctx->value;
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::ApparentPower) {
+        break;
+
+    case VARTAFlexBatteryAddress::ApparentPower:
         varta_flex.battery_apparent_power = ctx->value;
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::TotalChargeEnergy) {
+        break;
+
+    case VARTAFlexBatteryAddress::TotalChargeEnergy:
         varta_flex.battery_total_charge_energy = ctx->value;
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::InstalledCapacity) {
+        break;
+
+    case VARTAFlexBatteryAddress::InstalledCapacity:
         varta_flex.battery_installed_capacity = ctx->value;
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::ActivePowerSF) {
+        break;
+
+    case VARTAFlexBatteryAddress::ActivePowerSF:
         varta_flex.battery_active_power_sf = static_cast<int16_t>(ctx->c16.u);
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::ApparentPowerSF) {
+        break;
+
+    case VARTAFlexBatteryAddress::ApparentPowerSF:
         varta_flex.battery_apparent_power_sf = static_cast<int16_t>(ctx->c16.u);
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::TotalChargeEnergySF) {
+        break;
+
+    case VARTAFlexBatteryAddress::TotalChargeEnergySF:
         varta_flex.battery_total_charge_energy_sf = static_cast<int16_t>(ctx->c16.u);
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::InstalledCapacitySF) {
+        break;
+
+    case VARTAFlexBatteryAddress::InstalledCapacitySF:
         varta_flex.battery_installed_capacity_sf = static_cast<int16_t>(ctx->c16.u);
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::ActivePowerScaled_Virtual) {
+        break;
+
+    case VARTAFlexBatteryAddress::ActivePowerScaled_Virtual:
         ctx->value = varta_flex.battery_active_power * get_sun_spec_scale_factor(varta_flex.battery_active_power_sf);
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::ApparentPowerScaled_Virtual) {
+        break;
+
+    case VARTAFlexBatteryAddress::ApparentPowerScaled_Virtual:
         ctx->value = varta_flex.battery_apparent_power * get_sun_spec_scale_factor(varta_flex.battery_apparent_power_sf);
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::TotalChargeEnergyScaled_Virtual) {
+        break;
+
+    case VARTAFlexBatteryAddress::TotalChargeEnergyScaled_Virtual:
         ctx->value = varta_flex.battery_total_charge_energy * get_sun_spec_scale_factor(varta_flex.battery_total_charge_energy_sf);
-    }
-    else if (ctx->start_address == VARTAFlexBatteryAddress::InstalledCapacityScaled_Virtual) {
+        break;
+
+    case VARTAFlexBatteryAddress::InstalledCapacityScaled_Virtual:
         ctx->value = varta_flex.battery_installed_capacity * get_sun_spec_scale_factor(varta_flex.battery_installed_capacity_sf);
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1952,28 +2249,39 @@ bool MeterModbusTCP::parse_varta_flex_battery(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_solis_hybrid_inverter_battery(ParseContext *ctx)
 {
-    if (ctx->start_address == SolisHybridInverterBatteryAddress::BatteryCurrent) {
+    switch (ctx->start_address) {
+    case SolisHybridInverterBatteryAddress::BatteryCurrent:
         solis_hybrid_inverter.battery_current = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterBatteryAddress::BatteryCurrentDirection) {
+        break;
+
+    case SolisHybridInverterBatteryAddress::BatteryCurrentDirection:
         solis_hybrid_inverter.battery_current_direction = ctx->c16.u;
-    }
-    else if (ctx->start_address == SolisHybridInverterBatteryAddress::BatteryCurrentSigned_Virtual) {
+        break;
+
+    case SolisHybridInverterBatteryAddress::BatteryCurrentSigned_Virtual:
         ctx->value = solis_hybrid_inverter.battery_current;
 
         if (solis_hybrid_inverter.battery_current_direction != 0) { // 0 = charge, 1 = discharge
             ctx->value = zero_safe_negation(ctx->value);
         }
-    }
-    else if (ctx->start_address == SolisHybridInverterBatteryAddress::BatteryPower) {
+
+        break;
+
+    case SolisHybridInverterBatteryAddress::BatteryPower:
         solis_hybrid_inverter.battery_power = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterBatteryAddress::BatteryPowerSigned_Virtual) {
+        break;
+
+    case SolisHybridInverterBatteryAddress::BatteryPowerSigned_Virtual:
         ctx->value = solis_hybrid_inverter.battery_power;
 
         if (solis_hybrid_inverter.battery_current_direction != 0) { // 0 = charge, 1 = discharge
             ctx->value = zero_safe_negation(ctx->value);
         }
+
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1981,15 +2289,22 @@ bool MeterModbusTCP::parse_solis_hybrid_inverter_battery(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_solis_hybrid_inverter_load(ParseContext *ctx)
 {
-    if (ctx->start_address == SolisHybridInverterLoadAddress::HouseLoadPower) {
+    switch (ctx->start_address) {
+    case SolisHybridInverterLoadAddress::HouseLoadPower:
         solis_hybrid_inverter.house_load_power = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterLoadAddress::BackupLoadPower) {
+        break;
+
+    case SolisHybridInverterLoadAddress::BackupLoadPower:
         solis_hybrid_inverter.backup_load_power = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterLoadAddress::TotalLoadPower_Virtual
-          || ctx->start_address == SolisHybridInverterLoadAddress::TotalLoadPowerSigned_Virtual) {
+        break;
+
+    case SolisHybridInverterLoadAddress::TotalLoadPower_Virtual:
+    case SolisHybridInverterLoadAddress::TotalLoadPowerSigned_Virtual:
         ctx->value = solis_hybrid_inverter.house_load_power + solis_hybrid_inverter.backup_load_power;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -1997,65 +2312,81 @@ bool MeterModbusTCP::parse_solis_hybrid_inverter_load(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_solis_hybrid_inverter_pv(ParseContext *ctx)
 {
-    if (ctx->start_address == SolisHybridInverterPVAddress::DCVoltage1) {
+    switch (ctx->start_address) {
+    case SolisHybridInverterPVAddress::DCVoltage1:
         solis_hybrid_inverter.dc_voltage_1 = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterPVAddress::DCCurrent1) {
+        break;
+
+    case SolisHybridInverterPVAddress::DCCurrent1:
         solis_hybrid_inverter.dc_current_1 = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterPVAddress::DCVoltage2) {
+        break;
+
+    case SolisHybridInverterPVAddress::DCVoltage2:
         solis_hybrid_inverter.dc_voltage_2 = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterPVAddress::DCCurrent2) {
+        break;
+
+    case SolisHybridInverterPVAddress::DCCurrent2:
         solis_hybrid_inverter.dc_current_2 = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterPVAddress::DCVoltage3) {
+        break;
+
+    case SolisHybridInverterPVAddress::DCVoltage3:
         solis_hybrid_inverter.dc_voltage_3 = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterPVAddress::DCCurrent3) {
+        break;
+
+    case SolisHybridInverterPVAddress::DCCurrent3:
         solis_hybrid_inverter.dc_current_3 = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterPVAddress::DCVoltage4) {
+        break;
+
+    case SolisHybridInverterPVAddress::DCVoltage4:
         solis_hybrid_inverter.dc_voltage_4 = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterPVAddress::DCCurrent4) {
+        break;
+
+    case SolisHybridInverterPVAddress::DCCurrent4:
         solis_hybrid_inverter.dc_current_4 = ctx->value;
-    }
-    else if (ctx->start_address == SolisHybridInverterPVAddress::AverageDCVoltage_Virtual) {
-        float voltage_sum = 0.0f;
-        float voltage_count = 0.0f;
+        break;
 
-        // Use current != 0 as indicator to avoid phantom voltage
-        if (!is_exactly_zero(solis_hybrid_inverter.dc_current_1)) {
-            voltage_sum += solis_hybrid_inverter.dc_voltage_1;
-            ++voltage_count;
+    case SolisHybridInverterPVAddress::AverageDCVoltage_Virtual: {
+            float voltage_sum = 0.0f;
+            float voltage_count = 0.0f;
+
+            // Use current != 0 as indicator to avoid phantom voltage
+            if (!is_exactly_zero(solis_hybrid_inverter.dc_current_1)) {
+                voltage_sum += solis_hybrid_inverter.dc_voltage_1;
+                ++voltage_count;
+            }
+
+            // Use current != 0 as indicator to avoid phantom voltage
+            if (!is_exactly_zero(solis_hybrid_inverter.dc_current_2)) {
+                voltage_sum += solis_hybrid_inverter.dc_voltage_2;
+                ++voltage_count;
+            }
+
+            // Use current != 0 as indicator to avoid phantom voltage
+            if (!is_exactly_zero(solis_hybrid_inverter.dc_current_3)) {
+                voltage_sum += solis_hybrid_inverter.dc_voltage_3;
+                ++voltage_count;
+            }
+
+            // Use current != 0 as indicator to avoid phantom voltage
+            if (!is_exactly_zero(solis_hybrid_inverter.dc_current_4)) {
+                voltage_sum += solis_hybrid_inverter.dc_voltage_4;
+                ++voltage_count;
+            }
+
+            ctx->value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;
         }
 
-        // Use current != 0 as indicator to avoid phantom voltage
-        if (!is_exactly_zero(solis_hybrid_inverter.dc_current_2)) {
-            voltage_sum += solis_hybrid_inverter.dc_voltage_2;
-            ++voltage_count;
-        }
+        break;
 
-        // Use current != 0 as indicator to avoid phantom voltage
-        if (!is_exactly_zero(solis_hybrid_inverter.dc_current_3)) {
-            voltage_sum += solis_hybrid_inverter.dc_voltage_3;
-            ++voltage_count;
-        }
-
-        // Use current != 0 as indicator to avoid phantom voltage
-        if (!is_exactly_zero(solis_hybrid_inverter.dc_current_4)) {
-            voltage_sum += solis_hybrid_inverter.dc_voltage_4;
-            ++voltage_count;
-        }
-
-        ctx->value = voltage_count > 0.0f ? voltage_sum / voltage_count : 0.0f;
-    }
-    else if (ctx->start_address == SolisHybridInverterPVAddress::TotalDCCurrent_Virtual) {
+    case SolisHybridInverterPVAddress::TotalDCCurrent_Virtual:
         ctx->value = solis_hybrid_inverter.dc_current_1
                    + solis_hybrid_inverter.dc_current_2
                    + solis_hybrid_inverter.dc_current_3
                    + solis_hybrid_inverter.dc_current_4;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -2063,14 +2394,20 @@ bool MeterModbusTCP::parse_solis_hybrid_inverter_pv(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_growatt_hybrid_inverter(ParseContext *ctx)
 {
-    if (ctx->start_address == GrowattHybridInverterAddress::IPFRaw) {
+    switch (ctx->start_address) {
+    case GrowattHybridInverterAddress::IPFRaw:
         growatt_hybrid_inverter.ipf_raw = ctx->value;
-    }
-    else if (ctx->start_address == GrowattHybridInverterAddress::IPF_Virtual) {
+        break;
+
+    case GrowattHybridInverterAddress::IPF_Virtual:
         // ipf_raw has a range of [0..20000] and is offset by 10000. the sign of (ipf_raw - 10000)
         // indicates under- or overexcitation, the magnitude is the power factor. 0 and 20000 both
         // represent a power factor of 1
         ctx->value = fabs(growatt_hybrid_inverter.ipf_raw - 10000.0f) * 0.0001f;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -2078,14 +2415,21 @@ bool MeterModbusTCP::parse_growatt_hybrid_inverter(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_growatt_hybrid_inverter_grid(ParseContext *ctx)
 {
-    if (ctx->start_address == GrowattHybridInverterGridAddress::PtouserTotalTotalForwardPower) {
+    switch (ctx->start_address) {
+    case GrowattHybridInverterGridAddress::PtouserTotalTotalForwardPower:
         growatt_hybrid_inverter.grid_forward_power = ctx->value;
-    }
-    else if (ctx->start_address == GrowattHybridInverterGridAddress::PtogridTotalTotalReversePower) {
+        break;
+
+    case GrowattHybridInverterGridAddress::PtogridTotalTotalReversePower:
         growatt_hybrid_inverter.grid_reverse_power = ctx->value;
-    }
-    else if (ctx->start_address == GrowattHybridInverterGridAddress::TotalPowerSigned_Virtual) {
+        break;
+
+    case GrowattHybridInverterGridAddress::TotalPowerSigned_Virtual:
         ctx->value = growatt_hybrid_inverter.grid_forward_power - growatt_hybrid_inverter.grid_reverse_power;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -2093,24 +2437,34 @@ bool MeterModbusTCP::parse_growatt_hybrid_inverter_grid(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_growatt_hybrid_inverter_battery(ParseContext *ctx)
 {
-    if (ctx->start_address == GrowattHybridInverterBatteryAddress::IbatBatteryCurrent) {
+    switch (ctx->start_address) {
+    case GrowattHybridInverterBatteryAddress::IbatBatteryCurrent:
         growatt_hybrid_inverter.battery_current = ctx->value;
-    }
-    else if (ctx->start_address == GrowattHybridInverterBatteryAddress::PdischrDischargePower) {
+        break;
+
+    case GrowattHybridInverterBatteryAddress::PdischrDischargePower:
         growatt_hybrid_inverter.battery_discharge_power = ctx->value;
-    }
-    else if (ctx->start_address == GrowattHybridInverterBatteryAddress::PchrChargePower) {
+        break;
+
+    case GrowattHybridInverterBatteryAddress::PchrChargePower:
         growatt_hybrid_inverter.battery_power_signed = ctx->value - growatt_hybrid_inverter.battery_discharge_power;
-    }
-    else if (ctx->start_address == GrowattHybridInverterBatteryAddress::BatteryCurrentSigned_Virtual) {
+        break;
+
+    case GrowattHybridInverterBatteryAddress::BatteryCurrentSigned_Virtual:
         ctx->value = growatt_hybrid_inverter.battery_current;
 
         if (growatt_hybrid_inverter.battery_power_signed < 0.0f) {
             ctx->value = zero_safe_negation(ctx->value);
         }
-    }
-    else if (ctx->start_address == GrowattHybridInverterBatteryAddress::BatteryPowerSigned_Virtual) {
+
+        break;
+
+    case GrowattHybridInverterBatteryAddress::BatteryPowerSigned_Virtual:
         ctx->value = growatt_hybrid_inverter.battery_power_signed;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -2118,11 +2472,17 @@ bool MeterModbusTCP::parse_growatt_hybrid_inverter_battery(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_growatt_hybrid_inverter_load(ParseContext *ctx)
 {
-    if (ctx->start_address == GrowattHybridInverterLoadAddress::PtoloadTotalTotalLoadPower) {
+    switch (ctx->start_address) {
+    case GrowattHybridInverterLoadAddress::PtoloadTotalTotalLoadPower:
         growatt_hybrid_inverter.total_load_power = ctx->value;
-    }
-    else if (ctx->start_address == GrowattHybridInverterLoadAddress::TotalLoadPowerSigned_Virtual) {
+        break;
+
+    case GrowattHybridInverterLoadAddress::TotalLoadPowerSigned_Virtual:
         ctx->value = growatt_hybrid_inverter.total_load_power;
+        break;
+
+    default:
+        break;
     }
 
     return true;
@@ -2130,89 +2490,128 @@ bool MeterModbusTCP::parse_growatt_hybrid_inverter_load(ParseContext *ctx)
 
 bool MeterModbusTCP::parse_fronius_verto_plus_battery(ParseContext *ctx)
 {
-    size_t integer_start_address = ctx->start_address - fronius_verto_plus.integer_start_address_shift;
+    // only real registers are subject to the integer/float address shift, virtual addresses are not
+    if (ctx->start_address < START_ADDRESS_VIRTUAL_BASE) {
+        size_t integer_start_address = ctx->start_address - fronius_verto_plus.integer_start_address_shift;
 
-    if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DCA_SF) {
-        fronius_verto_plus.dca_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DCV_SF) {
-        fronius_verto_plus.dcv_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DCW_SF) {
-        fronius_verto_plus.dcw_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DCWH_SF) {
-        fronius_verto_plus.dcwh_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCA) {
-        fronius_verto_plus.charge_dca = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCV) {
-        fronius_verto_plus.charge_dcv = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCW) {
-        fronius_verto_plus.charge_dcw = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChargeDCWH) {
-        // Is 0 in firmware versions <= 1.30 while discharging. As this is an acc32 map 0 to NaN. This will make the
-        // meters framework ignore this value during discharging and keep the pervious value
-        fronius_verto_plus.charge_dcwh = ctx->c32.u == 0 ? NAN : ctx->value; // SunSpec: acc32
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCA) {
-        fronius_verto_plus.discharge_dca = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCV) {
-        fronius_verto_plus.discharge_dcv = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCW) {
-        fronius_verto_plus.discharge_dcw = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::DischargeDCWH) {
-        // Is 0 in firmware versions <= 1.30 while charging. As this is an acc32 map 0 to NaN. This will make the
-        // meters framework ignore this value during charging and keep the pervious value
-        fronius_verto_plus.discharge_dcwh = ctx->c32.u == 0 ? NAN : ctx->value; // SunSpec: acc32
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChaState) {
-        fronius_verto_plus.chastate = ctx->value; // SunSpec: uint16
-    }
-    else if (integer_start_address == FroniusVertoPlusBatteryIntegerAddress::ChaState_SF) {
-        fronius_verto_plus.chastate_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
-    }
-    else if (ctx->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryCurrent_Virtual
-          || ctx->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryCurrent_Virtual) {
-        float dca_scale_factor = get_sun_spec_scale_factor(fronius_verto_plus.dca_sf);
-        float charge_dca       = fronius_verto_plus.charge_dca    * dca_scale_factor;
-        float discharge_dca    = fronius_verto_plus.discharge_dca * dca_scale_factor;
+        switch (integer_start_address) {
+        case FroniusVertoPlusBatteryIntegerAddress::DCA_SF:
+            fronius_verto_plus.dca_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
+            break;
 
-        ctx->value = charge_dca - discharge_dca; // One of the two value is always 0A
-    }
-    else if (ctx->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryVoltage_Virtual
-          || ctx->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryVoltage_Virtual) {
-        float dcv_scale_factor = get_sun_spec_scale_factor(fronius_verto_plus.dcv_sf);
-        float charge_dcv       = fronius_verto_plus.charge_dcv    * dcv_scale_factor;
-        float discharge_dcv    = fronius_verto_plus.discharge_dcv * dcv_scale_factor;
+        case FroniusVertoPlusBatteryIntegerAddress::DCV_SF:
+            fronius_verto_plus.dcv_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
+            break;
 
-        ctx->value = std::max(charge_dcv, discharge_dcv); // In firmware versions <= 1.30 one of the two values is always 0V. In firmware versions >= 1.31 they are the same
-    }
-    else if (ctx->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryPower_Virtual
-          || ctx->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryPower_Virtual) {
-        float dcw_scale_factor = get_sun_spec_scale_factor(fronius_verto_plus.dcw_sf);
-        float charge_dcw       = fronius_verto_plus.charge_dcw    * dcw_scale_factor;
-        float discharge_dcw    = fronius_verto_plus.discharge_dcw * dcw_scale_factor;
+        case FroniusVertoPlusBatteryIntegerAddress::DCW_SF:
+            fronius_verto_plus.dcw_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
+            break;
 
-        ctx->value = charge_dcw - discharge_dcw; // One of the two value is always 0W
+        case FroniusVertoPlusBatteryIntegerAddress::DCWH_SF:
+            fronius_verto_plus.dcwh_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::ChargeDCA:
+            fronius_verto_plus.charge_dca = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::ChargeDCV:
+            fronius_verto_plus.charge_dcv = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::ChargeDCW:
+            fronius_verto_plus.charge_dcw = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::ChargeDCWH:
+            // Is 0 in firmware versions <= 1.30 while discharging. As this is an acc32 map 0 to NaN. This will make the
+            // meters framework ignore this value during discharging and keep the pervious value
+            fronius_verto_plus.charge_dcwh = ctx->c32.u == 0 ? NAN : ctx->value; // SunSpec: acc32
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::DischargeDCA:
+            fronius_verto_plus.discharge_dca = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::DischargeDCV:
+            fronius_verto_plus.discharge_dcv = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::DischargeDCW:
+            fronius_verto_plus.discharge_dcw = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::DischargeDCWH:
+            // Is 0 in firmware versions <= 1.30 while charging. As this is an acc32 map 0 to NaN. This will make the
+            // meters framework ignore this value during charging and keep the pervious value
+            fronius_verto_plus.discharge_dcwh = ctx->c32.u == 0 ? NAN : ctx->value; // SunSpec: acc32
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::ChaState:
+            fronius_verto_plus.chastate = ctx->value; // SunSpec: uint16
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::ChaState_SF:
+            fronius_verto_plus.chastate_sf = static_cast<int16_t>(ctx->c16.u); // SunSpec: sunssf
+            break;
+
+        default:
+            break;
+        }
     }
-    else if (ctx->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryStateOfCharge_Virtual
-          || ctx->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryStateOfCharge_Virtual) {
-        ctx->value = fronius_verto_plus.chastate * get_sun_spec_scale_factor(fronius_verto_plus.chastate_sf);
-    }
-    else if (ctx->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryChargeEnergy_Virtual
-          || ctx->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryChargeEnergy_Virtual) {
-        ctx->value = fronius_verto_plus.charge_dcwh * get_sun_spec_scale_factor(fronius_verto_plus.dcwh_sf);
-    }
-    else if (ctx->start_address == FroniusVertoPlusBatteryIntegerAddress::BatteryDischargeEnergy_Virtual
-          || ctx->start_address == FroniusVertoPlusBatteryFloatAddress::BatteryDischargeEnergy_Virtual) {
-        ctx->value = fronius_verto_plus.discharge_dcwh * get_sun_spec_scale_factor(fronius_verto_plus.dcwh_sf);
+    else {
+        switch (ctx->start_address) {
+        case FroniusVertoPlusBatteryIntegerAddress::BatteryCurrent_Virtual:
+        case FroniusVertoPlusBatteryFloatAddress::BatteryCurrent_Virtual: {
+                float dca_scale_factor = get_sun_spec_scale_factor(fronius_verto_plus.dca_sf);
+                float charge_dca       = fronius_verto_plus.charge_dca    * dca_scale_factor;
+                float discharge_dca    = fronius_verto_plus.discharge_dca * dca_scale_factor;
+
+                ctx->value = charge_dca - discharge_dca; // One of the two value is always 0A
+            }
+
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::BatteryVoltage_Virtual:
+        case FroniusVertoPlusBatteryFloatAddress::BatteryVoltage_Virtual: {
+                float dcv_scale_factor = get_sun_spec_scale_factor(fronius_verto_plus.dcv_sf);
+                float charge_dcv       = fronius_verto_plus.charge_dcv    * dcv_scale_factor;
+                float discharge_dcv    = fronius_verto_plus.discharge_dcv * dcv_scale_factor;
+
+                ctx->value = std::max(charge_dcv, discharge_dcv); // In firmware versions <= 1.30 one of the two values is always 0V. In firmware versions >= 1.31 they are the same
+            }
+
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::BatteryPower_Virtual:
+        case FroniusVertoPlusBatteryFloatAddress::BatteryPower_Virtual: {
+                float dcw_scale_factor = get_sun_spec_scale_factor(fronius_verto_plus.dcw_sf);
+                float charge_dcw       = fronius_verto_plus.charge_dcw    * dcw_scale_factor;
+                float discharge_dcw    = fronius_verto_plus.discharge_dcw * dcw_scale_factor;
+
+                ctx->value = charge_dcw - discharge_dcw; // One of the two value is always 0W
+            }
+
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::BatteryStateOfCharge_Virtual:
+        case FroniusVertoPlusBatteryFloatAddress::BatteryStateOfCharge_Virtual:
+            ctx->value = fronius_verto_plus.chastate * get_sun_spec_scale_factor(fronius_verto_plus.chastate_sf);
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::BatteryChargeEnergy_Virtual:
+        case FroniusVertoPlusBatteryFloatAddress::BatteryChargeEnergy_Virtual:
+            ctx->value = fronius_verto_plus.charge_dcwh * get_sun_spec_scale_factor(fronius_verto_plus.dcwh_sf);
+            break;
+
+        case FroniusVertoPlusBatteryIntegerAddress::BatteryDischargeEnergy_Virtual:
+        case FroniusVertoPlusBatteryFloatAddress::BatteryDischargeEnergy_Virtual:
+            ctx->value = fronius_verto_plus.discharge_dcwh * get_sun_spec_scale_factor(fronius_verto_plus.dcwh_sf);
+            break;
+
+        default:
+            break;
+        }
     }
 
     return true;
