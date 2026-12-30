@@ -321,7 +321,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
               || function_code == ModbusFunctionCode.CopyMultipleDiscreteInputs
               || function_code == ModbusFunctionCode.CopyMultipleHoldingRegisters
               || function_code == ModbusFunctionCode.CopyMultipleInputRegisters) {
-            values = [vals[0] + start_address_offset, ...vals.slice(1)].join(", ");
+            values = vals.map((v, i) => i == 0 ? v + start_address_offset : v).join(", ");
         }
         else if (function_code == ModbusFunctionCode.MaskWriteRegister
               || function_code == ModbusFunctionCode.ReadMaskWriteSingleRegister
@@ -523,7 +523,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
 
             let values_dec = values_str.split(",");
 
-            if (values_dec.length > 2) {
+            if (values_dec.length != 2) {
                 return [];
             }
 
@@ -533,11 +533,15 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
             let start_address = parseInt(start_address_dec, 10) - start_address_offset;
             let data_count = parseInt(data_count_dec, 10);
 
+            if (isNaN(start_address) || isNaN(data_count)) {
+                return [];
+            }
+
             if (start_address < 0 || start_address > 65535) {
                 return [];
             }
 
-            if (data_count > max_data_count) {
+            if (data_count < 1 || data_count > max_data_count) {
                 return [];
             }
 

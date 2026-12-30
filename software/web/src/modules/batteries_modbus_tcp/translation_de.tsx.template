@@ -92,8 +92,8 @@ let x = {
                 if (func > 200) {
                     let rtyp = "Unbekannt";
                     let values_parts = values.split(",");
-                    let src_addr = parseInt(values_parts[0].trim(), 10);
-                    let src_data_count = parseInt(values_parts[1].trim(), 10);
+                    let src_addr = values_parts.length == 2 ? parseInt(values_parts[0].trim(), 10) : "?";
+                    let src_data_count = values_parts.length == 2 ? parseInt(values_parts[1].trim(), 10) : 0;
                     let multiple = src_data_count > 1;
 
                     switch (func) {
