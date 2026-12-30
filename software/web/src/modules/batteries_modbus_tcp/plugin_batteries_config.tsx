@@ -241,6 +241,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
                         [ModbusFunctionCode.IfDifferentWriteMultipleRegisters.toString(), __("batteries_modbus_tcp.content.register_blocks_function_code_if_different_write_multiple_registers")],
                         [ModbusFunctionCode.IfDifferentMaskWriteRegister.toString(), __("batteries_modbus_tcp.content.register_blocks_function_code_if_different_mask_write_register")],
                         [ModbusFunctionCode.IfDifferentReadMaskWriteSingleRegister.toString(), __("batteries_modbus_tcp.content.register_blocks_function_code_if_different_read_mask_write_single_register")],
+                        [ModbusFunctionCode.IfDifferentReadMaskWriteMultipleRegisters.toString(), __("batteries_modbus_tcp.content.register_blocks_function_code_if_different_read_mask_write_multiple_registers")],
                         [ModbusFunctionCode.CopySingleCoil.toString(), __("batteries_modbus_tcp.content.register_blocks_function_code_copy_single_coil")],
                         [ModbusFunctionCode.CopySingleDiscreteInput.toString(), __("batteries_modbus_tcp.content.register_blocks_function_code_copy_single_discrete_input")],
                         [ModbusFunctionCode.CopySingleHoldingRegister.toString(), __("batteries_modbus_tcp.content.register_blocks_function_code_copy_single_holding_register")],
