@@ -254,8 +254,8 @@ static String validate_register_blocks(const Config *register_blocks, size_t *to
 
         default:
             return language == Language::English
-                   ? "Unknown Modbus function code"
-                   : "Unbekannter Modbus-Funktionscode";
+                   ? "Unknown function code"
+                   : "Unbekannter Funktionscode";
         }
     }
 

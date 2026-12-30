@@ -245,7 +245,7 @@ void ModbusTCPDebug::register_urls()
             return;
 
         default:
-            errmsg = language == Language::English ? "Unknown function code" : "Funktionscode unbekannt";
+            errmsg = language == Language::English ? "Unknown function code" : "Unbekannter Funktionscode";
             return;
         }
 

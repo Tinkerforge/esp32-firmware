@@ -731,7 +731,7 @@ static void next_writer_step(BatteryModbusTCP::WriterContext *ctx)
     default:
         writer_logfln(true,
                       "Unknown function code: %u",
-                      "Funktionscode unbekannt: %u",
+                      "Unbekannter Funktionscode: %u",
                       static_cast<uint8_t>(register_block->function_code));
         last_writer_step(ctx, false);
         return;
@@ -1152,7 +1152,7 @@ BatteryModbusTCP::WriterContext *BatteryModbusTCP::create_writer(BatteryModbusTC
             default:
                 writer_logfln(true,
                               "Unknown function code: %u",
-                              "Funktionscode unbekannt: %u",
+                              "Unbekannter Funktionscode: %u",
                               static_cast<uint8_t>(register_block->function_code));
 
                 ctx->failure();

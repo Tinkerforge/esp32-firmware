@@ -161,7 +161,7 @@ def test_accepts_only_known_function_codes(tc: TestContext) -> None:
                 'device_address': 1, 'repeat_interval': 60, 'mode': BatteryMode.BLOCK, 'effective_mode': BatteryMode.BLOCK,
                 'register_blocks': blocks,
             }],
-        }, 'Funktionscode unbekannt')
+        }, 'Unbekannter Funktionscode')
 
 
 def test_new_class_starts_with_default_config(tc: TestContext) -> None:

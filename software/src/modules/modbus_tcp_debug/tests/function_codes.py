@@ -20,7 +20,7 @@ def test_transact_rejects_unknown_function_codes(tc: TestContext) -> None:
         in_range = min(ModbusFunctionCode) <= code <= max(ModbusFunctionCode)
         tc.assert_api_error(
             'modbus_tcp_debug/transact', transaction | {'function_code': code},
-            'Funktionscode unbekannt' if in_range else '"function_code"',
+            'Unbekannter Funktionscode' if in_range else '"function_code"',
         )
 
 
