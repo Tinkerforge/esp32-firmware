@@ -277,6 +277,7 @@ void MeterSunSpec::read_done()
 
         size_t registers_to_read = model_parser->get_registers_to_read();
         bool more_registers_to_read = registers_to_read > generic_read_request.register_count;
+        bool less_registers_to_read = registers_to_read < generic_read_request.register_count;
 
         generic_read_request.register_count = registers_to_read;
 
@@ -286,6 +287,15 @@ void MeterSunSpec::read_done()
             }
 
             return;
+        }
+
+        if (less_registers_to_read) {
+            // use realloc to keep the already read registers, they are parsed below
+            uint16_t *buffer = static_cast<uint16_t *>(realloc(generic_read_request.data, sizeof(uint16_t) * registers_to_read));
+
+            if (buffer != nullptr) { // otherwise the bigger buffer is still valid, just keep using it
+                generic_read_request.data = buffer;
+            }
         }
     }
 
