@@ -405,9 +405,7 @@ private:
             float battery_power_signed;
             float total_load_power;
         } growatt_hybrid_inverter;
-    };
 
-    union {
 #include "generated/meter_modbus_tcp_parse_structs.inc"
     };
 };
