@@ -330,24 +330,33 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
               || function_code == ModbusFunctionCode.IfDifferentMaskWriteRegister
               || function_code == ModbusFunctionCode.IfDifferentReadMaskWriteSingleRegister
               || function_code == ModbusFunctionCode.IfDifferentReadMaskWriteMultipleRegisters) {
-            let and_mask = vals[0];
-            let or_mask = vals[1];
+            let masks: string[] = [];
 
-            for (let i = 15; i >= 0; --i) {
-                if ((and_mask & (1 << i)) != 0) {
-                    values += "x";
+            for (let k = 0; k + 1 < vals.length; k += 2) {
+                let and_mask = vals[k];
+                let or_mask = vals[k + 1];
+                let mask = "";
+
+                for (let i = 15; i >= 0; --i) {
+                    if ((and_mask & (1 << i)) != 0) {
+                        mask += "x";
+                    }
+                    else if ((or_mask & (1 << i)) != 0) {
+                        mask += "1";
+                    }
+                    else {
+                        mask += "0";
+                    }
                 }
-                else if ((or_mask & (1 << i)) != 0) {
-                    values += "1";
+
+                while (mask.length > 1 && mask[0] == "x") {
+                    mask = mask.substring(1);
                 }
-                else {
-                    values += "0";
-                }
+
+                masks.push(mask);
             }
 
-            while (values.length > 1 && values[0] == "x") {
-                values = values.substring(1);
-            }
+            values = masks.join(", ");
         }
         else {
             console.log('Unhandled Modbus function code', function_code);
