@@ -72,6 +72,9 @@ interface RegisterEditorState {
     values: string,
 }
 
+// 1 to 65536
+const REGISTER_NUMBER_PATTERN = "(?:6553[0-6]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3})";
+
 function get_total_values_count(table: RegisterTable) {
     let total_values_count = 0;
 
@@ -99,6 +102,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
 
     get_children() {
         let start_address_offset = this.props.register_address_mode == ModbusRegisterAddressMode.Address ? 0 : 1;
+        let source_start_pattern = this.props.register_address_mode == ModbusRegisterAddressMode.Address ? util.UINT16_PATTERN : REGISTER_NUMBER_PATTERN;
         let values_pattern = "";
         let values_label = undefined;
         let values_label_muted = undefined;
@@ -178,7 +182,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
         case ModbusFunctionCode.CopySingleDiscreteInput:
         case ModbusFunctionCode.CopySingleHoldingRegister:
         case ModbusFunctionCode.CopySingleInputRegister:
-            values_pattern = `^ *${util.UINT16_PATTERN} *, *1 *$`; // FIXME: allow to omit the data count
+            values_pattern = `^ *${source_start_pattern} *, *1 *$`; // FIXME: allow to omit the data count
             values_label = __("batteries_modbus_tcp.content.register_blocks_values");
             values_label_muted = this.props.register_address_mode == ModbusRegisterAddressMode.Address
                                  ? __("batteries_modbus_tcp.content.register_blocks_values_muted_source_start_address_and_data_count")
@@ -188,7 +192,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
 
         case ModbusFunctionCode.CopyMultipleCoils:
         case ModbusFunctionCode.CopyMultipleDiscreteInputs:
-            values_pattern = `^ *${util.UINT16_PATTERN} *, *(?:196[0-8]|19[0-5][0-9]|1[0-8][0-9]{2}|[1-9][0-9]{0,2}) *$`;
+            values_pattern = `^ *${source_start_pattern} *, *(?:196[0-8]|19[0-5][0-9]|1[0-8][0-9]{2}|[1-9][0-9]{0,2}) *$`;
             values_label = __("batteries_modbus_tcp.content.register_blocks_values");
             values_label_muted = this.props.register_address_mode == ModbusRegisterAddressMode.Address
                                  ? __("batteries_modbus_tcp.content.register_blocks_values_muted_source_start_address_and_data_count")
@@ -198,7 +202,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
 
         case ModbusFunctionCode.CopyMultipleHoldingRegisters:
         case ModbusFunctionCode.CopyMultipleInputRegisters:
-            values_pattern = `^ *${util.UINT16_PATTERN} *, *(?:12[0-3]|1[0-1][0-9]|[1-9][0-9]?) *$`;
+            values_pattern = `^ *${source_start_pattern} *, *(?:12[0-3]|1[0-1][0-9]|[1-9][0-9]?) *$`;
             values_label = __("batteries_modbus_tcp.content.register_blocks_values");
             values_label_muted = this.props.register_address_mode == ModbusRegisterAddressMode.Address
                                  ? __("batteries_modbus_tcp.content.register_blocks_values_muted_source_start_address_and_data_count")
@@ -292,6 +296,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
     }
 
     format_vals(function_code: number, vals: number[]) {
+        let start_address_offset = this.props.register_address_mode == ModbusRegisterAddressMode.Address ? 0 : 1;
         let values = "";
 
         if (function_code == ModbusFunctionCode.ReadCoils
@@ -305,16 +310,18 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
          || function_code == ModbusFunctionCode.IfDifferentWriteSingleCoil
          || function_code == ModbusFunctionCode.IfDifferentWriteSingleRegister
          || function_code == ModbusFunctionCode.IfDifferentWriteMultipleCoils
-         || function_code == ModbusFunctionCode.IfDifferentWriteMultipleRegisters
-         || function_code == ModbusFunctionCode.CopySingleCoil
-         || function_code == ModbusFunctionCode.CopySingleDiscreteInput
-         || function_code == ModbusFunctionCode.CopySingleHoldingRegister
-         || function_code == ModbusFunctionCode.CopySingleInputRegister
-         || function_code == ModbusFunctionCode.CopyMultipleCoils
-         || function_code == ModbusFunctionCode.CopyMultipleDiscreteInputs
-         || function_code == ModbusFunctionCode.CopyMultipleHoldingRegisters
-         || function_code == ModbusFunctionCode.CopyMultipleInputRegisters) {
+         || function_code == ModbusFunctionCode.IfDifferentWriteMultipleRegisters) {
             values = vals.join(", ");
+        }
+        else if (function_code == ModbusFunctionCode.CopySingleCoil
+              || function_code == ModbusFunctionCode.CopySingleDiscreteInput
+              || function_code == ModbusFunctionCode.CopySingleHoldingRegister
+              || function_code == ModbusFunctionCode.CopySingleInputRegister
+              || function_code == ModbusFunctionCode.CopyMultipleCoils
+              || function_code == ModbusFunctionCode.CopyMultipleDiscreteInputs
+              || function_code == ModbusFunctionCode.CopyMultipleHoldingRegisters
+              || function_code == ModbusFunctionCode.CopyMultipleInputRegisters) {
+            values = [vals[0] + start_address_offset, ...vals.slice(1)].join(", ");
         }
         else if (function_code == ModbusFunctionCode.MaskWriteRegister
               || function_code == ModbusFunctionCode.ReadMaskWriteSingleRegister
@@ -349,6 +356,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
     }
 
     parse_values(function_code: number, values_str: string) {
+        let start_address_offset = this.props.register_address_mode == ModbusRegisterAddressMode.Address ? 0 : 1;
         let vals: number[] = [];
 
         if (function_code == ModbusFunctionCode.ReadCoils
@@ -522,10 +530,10 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
             let start_address_dec = values_dec[0].trim();
             let data_count_dec = values_dec[1].trim();
 
-            let start_address = parseInt(start_address_dec, 10);
+            let start_address = parseInt(start_address_dec, 10) - start_address_offset;
             let data_count = parseInt(data_count_dec, 10);
 
-            if (start_address > 65535) {
+            if (start_address < 0 || start_address > 65535) {
                 return [];
             }
 
@@ -533,7 +541,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
                 return [];
             }
 
-            if ("" + start_address !== start_address_dec) {
+            if ("" + (start_address + start_address_offset) !== start_address_dec) {
                 return [];
             }
 
