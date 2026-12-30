@@ -28,6 +28,22 @@ MAX_BLOCKS = 16
 MAX_VALUES_PER_BLOCK = 16
 UNREACHABLE_HOST = '192.0.2.1'
 UNKNOWN_FUNCTION_CODES = (7, 99, 218)
+TWO_VALUE_FUNCTION_CODES = {
+    ModbusFunctionCode.MASK_WRITE_REGISTER,
+    ModbusFunctionCode.READ_MASK_WRITE_SINGLE_REGISTER,
+    ModbusFunctionCode.READ_MASK_WRITE_MULTIPLE_REGISTERS,
+    ModbusFunctionCode.IF_DIFFERENT_MASK_WRITE_REGISTER,
+    ModbusFunctionCode.IF_DIFFERENT_READ_MASK_WRITE_SINGLE_REGISTER,
+    ModbusFunctionCode.IF_DIFFERENT_READ_MASK_WRITE_MULTIPLE_REGISTERS,
+    ModbusFunctionCode.COPY_SINGLE_COIL,
+    ModbusFunctionCode.COPY_SINGLE_DISCRETE_INPUT,
+    ModbusFunctionCode.COPY_SINGLE_HOLDING_REGISTER,
+    ModbusFunctionCode.COPY_SINGLE_INPUT_REGISTER,
+    ModbusFunctionCode.COPY_MULTIPLE_COILS,
+    ModbusFunctionCode.COPY_MULTIPLE_DISCRETE_INPUTS,
+    ModbusFunctionCode.COPY_MULTIPLE_HOLDING_REGISTERS,
+    ModbusFunctionCode.COPY_MULTIPLE_INPUT_REGISTERS,
+}
 
 
 class ModbusServer(ThreadingTCPServer):
@@ -130,8 +146,12 @@ def test_rejects_invalid_custom_registers(tc: TestContext) -> None:
 
     full_block = register_block(0, [1] * MAX_VALUES_PER_BLOCK)
     for blocks, error_text in (
-        ({BatteryMode.FORCE_DISCHARGE: [register_block(65535, [1, 2])]}, 'must be less than 65536'),
+        ({BatteryMode.FORCE_DISCHARGE: [register_block(65535, [1, 2])]}, 'must be at most 65536'),
         ({BatteryMode.BLOCK: [register_block(0, [])]}, 'at least 1'),
+        ({BatteryMode.BLOCK: [register_block(0, [1, 2], ModbusFunctionCode.WRITE_SINGLE_REGISTER)]}, 'require exactly one value'),
+        ({BatteryMode.BLOCK: [register_block(0, [1], ModbusFunctionCode.MASK_WRITE_REGISTER)]}, 'require exactly two values'),
+        ({BatteryMode.BLOCK: [register_block(0, [1, 2, 3], ModbusFunctionCode.READ_MASK_WRITE_MULTIPLE_REGISTERS)]}, 'require pairs of values'),
+        ({BatteryMode.BLOCK: [register_block(0, [1], ModbusFunctionCode.COPY_SINGLE_HOLDING_REGISTER)]}, 'require exactly two values'),
         ({BatteryMode.BLOCK: [register_block(0, [1] * (MAX_VALUES_PER_BLOCK + 1))]}, 'are allowed'),
         ({BatteryMode.BLOCK: [register_block(0, [1])] * (MAX_BLOCKS + 1)}, 'are allowed'),
         ({mode: [full_block] * MAX_BLOCKS for mode in (BatteryMode.BLOCK, BatteryMode.NORMAL)}, 'are allowed'),
@@ -147,7 +167,10 @@ def test_accepts_only_known_function_codes(tc: TestContext) -> None:
     known_codes = list(ModbusFunctionCode)
     # Split up to stay below the lowest register limits of all products.
     for codes in (known_codes[::2], known_codes[1::2]):
-        battery = modbus_battery({mode: [register_block(0, [1], code) for code in codes[mode::len(MODES)]] for mode in MODES})
+        battery = modbus_battery({
+            mode: [register_block(0, [0, 1] if code in TWO_VALUE_FUNCTION_CODES else [1], code) for code in codes[mode::len(MODES)]]
+            for mode in MODES
+        })
         tc.api(BATTERY_PATH, battery)
         tc.assert_eq(battery, tc.api(BATTERY_PATH))
 
