@@ -35,6 +35,7 @@ void MetersModbusTCP::pre_setup()
 {
     this->trace_buffer_index = logger.alloc_trace_buffer("meters_mbtcp");
 
+    table_prototypes.reserve(METER_MODBUS_TCP_TABLE_ID_COUNT);
     table_prototypes.push_back({MeterModbusTCPTableID::None, *Config::Null()});
 
     table_custom_registers_prototype = Config::Object({
