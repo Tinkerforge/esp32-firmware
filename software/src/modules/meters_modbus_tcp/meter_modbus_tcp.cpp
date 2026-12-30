@@ -197,6 +197,7 @@ void MeterModbusTCP::setup(Config *ephemeral_config)
             ValueTransform *custom_transforms = new ValueTransform[transforms_length];
             memcpy(custom_transforms, transforms, sizeof(ValueTransform) * transforms_length);
 
+            custom_table->variant_id = MeterModbusTCPVariantID::Custom;
             custom_table->fixed_location = MeterLocation::Unknown;
             custom_table->specs = custom_specs;
             custom_table->transforms = custom_transforms;
@@ -359,6 +360,8 @@ void MeterModbusTCP::set_table(const TableSpec *new_table)
 
     table = new_table;
     parse_function = nullptr;
+
+    state->get("variant")->updateEnum(table->variant_id);
 
     for (size_t i = 0; i < ARRAY_SIZE(parse_functions); ++i) {
         if (parse_functions[i].table == new_table) {

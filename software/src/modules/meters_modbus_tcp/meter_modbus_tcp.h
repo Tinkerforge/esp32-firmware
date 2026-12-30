@@ -30,6 +30,7 @@
 #include "modules/modbus_tcp_client/generated/modbus_register_type.enum.h"
 #include "modules/modbus_tcp_client/generated/modbus_value_type.enum.h"
 #include "generated/meter_modbus_tcp_table_id.enum.h"
+#include "generated/meter_modbus_tcp_variant_id.enum.h"
 #include "generated/meter_modbus_tcp_virtual_meter_enums.h"
 #include "generated/shelly_pro_3em_device_profile.enum.h"
 #include "generated/shelly_em_monophase_channel.enum.h"
@@ -73,6 +74,7 @@ public:
         const uint8_t *index; // nullptr means identity mapping
         uint16_t blocks_length;
         uint16_t ids_length;
+        MeterModbusTCPVariantID variant_id;
         MeterLocation fixed_location;
         bool f32_negative_max_as_nan;
     };

@@ -1,0 +1,235 @@
+None
+Custom
+Sungrow Hybrid Inverter Output Type
+Sungrow String Inverter Output Type
+Sungrow Hybrid Inverter 1P2L
+Sungrow String Inverter 1P2L
+Sungrow Hybrid Inverter 3P4L
+Sungrow String Inverter 3P4L
+Sungrow Hybrid Inverter 3P3L
+Sungrow String Inverter 3P3L
+Sungrow Hybrid Inverter Grid
+Sungrow String Inverter Grid
+Sungrow Hybrid Inverter Battery
+Sungrow Hybrid Inverter Load
+Sungrow String Inverter Load
+Sungrow Hybrid Inverter PV
+Sungrow String Inverter PV
+Solarmax Max Storage Inverter
+Solarmax Max Storage Grid
+Solarmax Max Storage Battery
+Victron Energy GX Grid
+Victron Energy GX Battery
+Victron Energy GX Load
+Victron Energy GX PV
+Deye Hybrid Inverter
+Deye Hybrid Inverter Grid
+Deye Hybrid Inverter Battery Device Type
+Deye Hybrid Inverter Battery Low Voltage
+Deye Hybrid Inverter Battery High Voltage
+Deye Hybrid Inverter Load
+Deye Hybrid Inverter PV Device Type
+Deye Hybrid Inverter PV Low Voltage
+Deye Hybrid Inverter PV High Voltage
+Alpha ESS Hybrid Inverter
+Alpha ESS Hybrid Inverter Grid
+Alpha ESS Hybrid Inverter Battery
+Alpha ESS Hybrid Inverter PV
+Shelly Pro EM Monophase Channel 1 As L1
+Shelly Pro EM Monophase Channel 1 As L2
+Shelly Pro EM Monophase Channel 1 As L3
+Shelly Pro EM Monophase Channel 2 As L1
+Shelly Pro EM Monophase Channel 2 As L2
+Shelly Pro EM Monophase Channel 2 As L3
+Shelly Pro 3EM Triphase
+Shelly Pro 3EM Monophase Channel 1 As L1
+Shelly Pro 3EM Monophase Channel 1 As L2
+Shelly Pro 3EM Monophase Channel 1 As L3
+Shelly Pro 3EM Monophase Channel 2 As L1
+Shelly Pro 3EM Monophase Channel 2 As L2
+Shelly Pro 3EM Monophase Channel 2 As L3
+Shelly Pro 3EM Monophase Channel 3 As L1
+Shelly Pro 3EM Monophase Channel 3 As L2
+Shelly Pro 3EM Monophase Channel 3 As L3
+Goodwe Inverter
+Goodwe Inverter Grid Detect
+Goodwe Inverter Grid 32bit Energy
+Goodwe Inverter Grid 64bit Energy
+Goodwe Inverter Battery Modes
+Goodwe Inverter Battery 1
+Goodwe Inverter Battery 2
+Goodwe Inverter Battery 1 Plus 2
+Goodwe Inverter Load
+Goodwe Inverter Backup Load
+Goodwe Inverter Meter
+Goodwe Inverter PV
+Solax Hybrid Inverter
+Solax Hybrid Inverter Grid
+Solax Hybrid Inverter Battery
+Solax Hybrid Inverter PV
+Solax String Inverter
+Solax String Inverter Grid
+Solax String Inverter PV
+Fronius GEN24 Plus Battery Type
+Fronius GEN24 Plus Battery Integer
+Fronius GEN24 Plus Battery Float
+Fronius Verto Plus Battery Type
+Fronius Verto Plus Battery Integer
+Fronius Verto Plus Battery Float
+Hailei Hybrid Inverter
+Hailei Hybrid Inverter Grid
+Hailei Hybrid Inverter Battery
+Hailei Hybrid Inverter PV
+Fox ESS H3 AC3 Hybrid Inverter
+Fox ESS H3 AC3 Hybrid Inverter Grid
+Fox ESS H3 AC3 Hybrid Inverter Battery
+Fox ESS H3 AC3 Hybrid Inverter Load
+Fox ESS H3 AC3 Hybrid Inverter PV
+Fox ESS H3 Pro Hybrid Inverter Version Detect
+Fox ESS H3 Smart Hybrid Inverter
+Fox ESS H3 Pro V1 Hybrid Inverter
+Fox ESS H3 Pro V2 Hybrid Inverter
+Fox ESS H3 Pro Hybrid Inverter Grid Version Detect
+Fox ESS H3 Smart Hybrid Inverter Grid
+Fox ESS H3 Pro V1 Hybrid Inverter Grid
+Fox ESS H3 Pro V2 Hybrid Inverter Grid
+Fox ESS H3 Pro Hybrid Inverter Battery 1 Version Detect
+Fox ESS H3 Smart Hybrid Inverter Battery 1
+Fox ESS H3 Pro V1 Hybrid Inverter Battery 1
+Fox ESS H3 Pro V2 Hybrid Inverter Battery 1
+Fox ESS H3 Pro Hybrid Inverter Battery 2 Version Detect
+Fox ESS H3 Smart Hybrid Inverter Battery 2
+Fox ESS H3 Pro V1 Hybrid Inverter Battery 2
+Fox ESS H3 Pro V2 Hybrid Inverter Battery 2
+Fox ESS H3 Pro Hybrid Inverter Battery 1 Plus 2 Version Detect
+Fox ESS H3 Smart Hybrid Inverter Battery 1 Plus 2
+Fox ESS H3 Pro V1 Hybrid Inverter Battery 1 Plus 2
+Fox ESS H3 Pro V2 Hybrid Inverter Battery 1 Plus 2
+Fox ESS H3 Pro Hybrid Inverter Load Version Detect
+Fox ESS H3 Smart Hybrid Inverter Load
+Fox ESS H3 Pro V1 Hybrid Inverter Load
+Fox ESS H3 Pro V2 Hybrid Inverter Load
+Fox ESS H3 Pro Hybrid Inverter PV Version Detect
+Fox ESS H3 Smart Hybrid Inverter PV
+Fox ESS H3 Pro V1 Hybrid Inverter PV
+Fox ESS H3 Pro V2 Hybrid Inverter PV
+Siemens PAC2200
+Siemens PAC3120
+Siemens PAC3220
+Siemens PAC3200
+Siemens PAC4200
+Siemens PAC4220
+Carlo Gavazzi EM24 DIN
+Carlo Gavazzi EM24 E1
+Carlo Gavazzi EM100 At L1
+Carlo Gavazzi EM100 At L2
+Carlo Gavazzi EM100 At L3
+Carlo Gavazzi ET100 At L1
+Carlo Gavazzi ET100 At L2
+Carlo Gavazzi ET100 At L3
+Carlo Gavazzi EM210
+Carlo Gavazzi EM270 Meter
+Carlo Gavazzi EM270 Current Transformer 1
+Carlo Gavazzi EM270 Current Transformer 2
+Carlo Gavazzi EM280 Meter
+Carlo Gavazzi EM280 Current Transformer 1
+Carlo Gavazzi EM280 Current Transformer 2
+Carlo Gavazzi EM300
+Carlo Gavazzi ET300
+Carlo Gavazzi EM510 At L1
+Carlo Gavazzi EM510 At L2
+Carlo Gavazzi EM510 At L3
+Carlo Gavazzi EM530
+Carlo Gavazzi EM540
+Carlo Gavazzi EM580
+Solaredge Hybrid Inverter Battery 1
+Solaredge Hybrid Inverter Battery 2
+Solaredge Hybrid Inverter Battery 1 Plus 2
+Solaredge Hybrid Inverter PV
+Eastron SDM630 TCP
+Tinkerforge WARP Charger
+SAX Power Home Basic Mode Grid
+SAX Power Home Basic Mode Battery
+SAX Power Home Extended Mode Grid
+SAX Power Home Extended Mode Battery
+E3DC Hauskraftwerk Grid
+E3DC Hauskraftwerk Battery
+E3DC Hauskraftwerk Load
+E3DC Hauskraftwerk PV
+E3DC Hauskraftwerk Additional Generation
+Huawei SUN2000 Inverter
+Huawei SUN2000 Grid
+Huawei SUN2000 Battery Product Model
+Huawei SUN2000 Battery Huawei LUNA2000
+Huawei SUN2000 Battery LG RESU
+Huawei SUN2000 PV String Count
+Huawei SUN2000 PV No Strings
+Huawei SUN2000 PV 1 String
+Huawei SUN2000 PV 2 Strings
+Huawei SUN2000 PV 3 Strings
+Huawei SUN2000 PV 4 Strings
+Huawei SUN2000 PV 5 Strings
+Huawei SUN2000 PV 6 Strings
+Huawei SUN2000 PV 7 Strings
+Huawei SUN2000 PV 8 Strings
+Huawei SUN2000 PV 9 Strings
+Huawei SUN2000 Smart Dongle Grid
+Huawei SUN2000 Smart Dongle Battery Product Model
+Huawei SUN2000 Smart Dongle Battery Huawei LUNA2000
+Huawei SUN2000 Smart Dongle Battery LG RESU
+Huawei SUN2000 Smart Dongle PV
+Huawei EMMA Inverter
+Huawei EMMA Grid Internal Sensor
+Huawei EMMA Grid External Sensor
+Huawei EMMA Battery
+Huawei EMMA Load
+Huawei EMMA PV
+Huawei Smart Logger 3000 Grid
+Huawei Smart Logger 3000 PV
+SMA Hybrid Inverter Battery
+VARTA Element Grid
+VARTA Element Battery
+VARTA Flex Grid
+VARTA Flex Battery
+Chisage ESS Hybrid Inverter
+Chisage ESS Hybrid Inverter Grid
+Chisage ESS Hybrid Inverter Battery
+Chisage ESS Hybrid Inverter Load
+Chisage ESS Hybrid Inverter PV
+Janitza UMG
+Solis Hybrid Inverter
+Solis Hybrid Inverter Grid
+Solis Hybrid Inverter Battery
+Solis Hybrid Inverter Load
+Solis Hybrid Inverter PV
+Growatt Hybrid Inverter
+Growatt Hybrid Inverter Grid
+Growatt Hybrid Inverter Battery
+Growatt Hybrid Inverter Load
+Growatt Hybrid Inverter PV
+Eltako DSZ16DZE
+QCells Hybrid Inverter
+QCells Hybrid Inverter Grid
+QCells Hybrid Inverter Battery
+QCells Hybrid Inverter PV
+QCells String Inverter
+QCells String Inverter Grid
+QCells String Inverter PV
+Chint Power Hybrid Inverter
+Chint Power Hybrid Inverter Grid
+Chint Power Hybrid Inverter Battery
+Chint Power Hybrid Inverter Load
+Chint Power Hybrid Inverter PV
+Ecoflow Powerocean
+Ecoflow Powerocean Grid
+Ecoflow Powerocean Battery
+Ecoflow Powerocean Load
+Ecoflow Powerocean PV
+Ecoflow Stream 5000
+Ecoflow Stream 5000 Grid
+Ecoflow Stream 5000 Battery
+Ecoflow Stream 5000 Load
+Ecoflow Stream 5000 PV
+Phoenix Contact EMpro Detect
+Phoenix Contact EMpro V160
+Phoenix Contact EMpro V201

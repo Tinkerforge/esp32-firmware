@@ -90,7 +90,13 @@ const Config *MetersModbusTCP::get_config_prototype()
 
 const Config *MetersModbusTCP::get_state_prototype()
 {
-    return Config::Null();
+    if (state_prototype.is_null()) {
+        state_prototype = Config::Object({
+            {"variant", Config::Enum(MeterModbusTCPVariantID::None)},
+        });
+    }
+
+    return &state_prototype;
 }
 
 const Config *MetersModbusTCP::get_errors_prototype()

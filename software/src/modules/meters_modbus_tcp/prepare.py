@@ -577,7 +577,8 @@ for spec in specs:
         else:
             specs_cpp.append('    0, // no IDs\r')
 
-        specs_cpp.append(f'    MeterLocation::{spec['fixed_location']},\n'
+        specs_cpp.append(f'    MeterModbusTCPVariantID::{spec_name.camel},\n'
+                         f'    MeterLocation::{spec['fixed_location']},\n'
                          f'    {f32_negative_max_as_nan},\n'
                           '};')
 

@@ -43,7 +43,7 @@ public:
     [[gnu::const]] MeterClassID get_class() const override;
     virtual IMeter *new_meter(uint32_t slot, Config *state, Config *errors) override;
     [[gnu::const]] virtual const Config *get_config_prototype() override;
-    [[gnu::const]] virtual const Config *get_state_prototype()  override;
+    virtual const Config *get_state_prototype()  override;
     virtual const Config *get_errors_prototype() override;
     virtual String validate_config(Config &update, ConfigSource source) override;
 
@@ -55,6 +55,7 @@ private:
     Config config_prototype;
     Config table_custom_registers_prototype;
     std::vector<ConfUnionPrototype<MeterModbusTCPTableID>> table_prototypes;
+    Config state_prototype;
     Config errors_prototype;
 
     micros_t last_trace_timestamp = -1_us;
