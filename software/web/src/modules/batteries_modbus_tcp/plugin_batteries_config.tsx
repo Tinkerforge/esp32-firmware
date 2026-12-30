@@ -171,7 +171,7 @@ class RegisterEditor extends Component<RegisterEditorProps, RegisterEditorState>
 
         case ModbusFunctionCode.ReadMaskWriteMultipleRegisters:
         case ModbusFunctionCode.IfDifferentReadMaskWriteMultipleRegisters:
-            values_pattern = `^ *[01x]{1,16} *(?:, *[01x]{1,16} *){0,${options.BATTERIES_MODBUS_TCP_MAX_CUSTOM_VALUES_PER_REGISTER_BLOCK / 2 - 1}}$`;
+            values_pattern = `^ *[01x]{1,16} *(?:, *[01x]{1,16} *){0,${Math.floor(options.BATTERIES_MODBUS_TCP_MAX_CUSTOM_VALUES_PER_REGISTER_BLOCK / 2) - 1}}$`;
             values_label = __("batteries_modbus_tcp.content.register_blocks_masks");
             values_label_muted = __("batteries_modbus_tcp.content.register_blocks_masks_muted");
             values_invalid = __("batteries_modbus_tcp.content.register_blocks_masks_invalid");
