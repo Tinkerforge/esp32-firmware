@@ -28,7 +28,6 @@
 #include "tools/hexdump.h"
 #include "modules/network_lib/generic_tcp_client_pool_connector.h"
 #include "modules/modbus_tcp_client/generated/modbus_function_code.enum.h"
-#include "modules/modbus_tcp_client/modbus_tcp_tools.h"
 
 #include "gcc_warnings.h"
 
@@ -144,11 +143,6 @@ void ModbusTCPDebug::register_urls()
             transact_config.get("write_data")->clearString();
         };
 
-        if (!modbus_is_known_function_code(config_function_code)) {
-            errmsg = language == Language::English ? "Unknown function code" : "Funktionscode unbekannt";
-            return;
-        }
-
         switch (config_function_code) {
         case ModbusFunctionCode::ReadCoils:
             protocol_function_code = TFModbusTCPFunctionCode::ReadCoils;
@@ -247,8 +241,11 @@ void ModbusTCPDebug::register_urls()
         case ModbusFunctionCode::CopyMultipleDiscreteInputs:
         case ModbusFunctionCode::CopyMultipleHoldingRegisters:
         case ModbusFunctionCode::CopyMultipleInputRegisters:
-        default:
             report_errorf(cookie, "Unsupported function code: %u", static_cast<uint8_t>(config_function_code));
+            return;
+
+        default:
+            errmsg = language == Language::English ? "Unknown function code" : "Funktionscode unbekannt";
             return;
         }
 

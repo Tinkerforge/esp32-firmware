@@ -32,8 +32,6 @@ enum class ModbusDataType
 
 void modbus_bswap_registers(uint16_t *register_start, size_t register_count);
 
-bool modbus_is_known_function_code(ModbusFunctionCode function_code);
-
 ModbusDataType modbus_get_data_type(ModbusFunctionCode function_code);
 
 size_t modbus_get_buffer_length(ModbusFunctionCode function_code, size_t data_count);
