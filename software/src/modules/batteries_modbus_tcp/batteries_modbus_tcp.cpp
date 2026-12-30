@@ -181,15 +181,12 @@ static String validate_register_blocks(const Config *register_blocks, size_t *to
         const Config *register_block = static_cast<const Config *>(register_blocks->get(i));
         ModbusFunctionCode function_code = register_block->get("func")->asEnum<ModbusFunctionCode>();
         size_t start_address = register_block->get("addr")->asUint();
-        size_t values_count = register_block->get("vals")->count();
+        const Config *values = static_cast<const Config *>(register_block->get("vals"));
+        size_t values_count = values->count();
+        size_t data_count = values_count; // number of coils or registers accessed beginning at the start address
+        size_t max_copy_data_count = 0; // 0 means not a copy function
 
         *total_values_count += values_count;
-
-        if (start_address + values_count > 65536) {
-            return language == Language::English
-                   ? "Register address + number of values must be at most 65536"
-                   : "Registeradresse + Anzahl der Werte darf höchstens 65536 sein";
-        }
 
         switch (function_code) {
         case ModbusFunctionCode::ReadCoils:
@@ -224,6 +221,7 @@ static String validate_register_blocks(const Config *register_blocks, size_t *to
                        : "Funktionen zum maskierten Schreiben einzelner Register benötigen genau zwei Werte: UND-Maske und ODER-Maske";
             }
 
+            data_count = 1;
             break;
 
         case ModbusFunctionCode::ReadMaskWriteMultipleRegisters:
@@ -234,28 +232,60 @@ static String validate_register_blocks(const Config *register_blocks, size_t *to
                        : "Funktionen zum maskierten Schreiben mehrerer Register benötigen Wertepaare: UND-Maske und ODER-Maske";
             }
 
+            data_count = values_count / 2;
             break;
 
         case ModbusFunctionCode::CopySingleCoil:
         case ModbusFunctionCode::CopySingleDiscreteInput:
         case ModbusFunctionCode::CopySingleHoldingRegister:
         case ModbusFunctionCode::CopySingleInputRegister:
+            max_copy_data_count = 1;
+            break;
+
         case ModbusFunctionCode::CopyMultipleCoils:
         case ModbusFunctionCode::CopyMultipleDiscreteInputs:
+            max_copy_data_count = TF_MODBUS_TCP_MAX_WRITE_COIL_COUNT;
+            break;
+
         case ModbusFunctionCode::CopyMultipleHoldingRegisters:
         case ModbusFunctionCode::CopyMultipleInputRegisters:
-            if (values_count != 2) {
-                return language == Language::English
-                       ? "Copy functions require exactly two values: source start address and data count"
-                       : "Kopierfunktionen benötigen genau zwei Werte: Startadresse der Quelle und Datenanzahl";
-            }
-
+            max_copy_data_count = TF_MODBUS_TCP_MAX_WRITE_REGISTER_COUNT;
             break;
 
         default:
             return language == Language::English
                    ? "Unknown function code"
                    : "Unbekannter Funktionscode";
+        }
+
+        if (max_copy_data_count > 0 && values_count != 2) {
+            return language == Language::English
+                   ? "Copy functions require exactly two values: source start address and data count"
+                   : "Kopierfunktionen benötigen genau zwei Werte: Startadresse der Quelle und Datenanzahl";
+        }
+
+        if (max_copy_data_count > 0) {
+            size_t source_start_address = values->get(0)->asUint();
+            data_count = values->get(1)->asUint();
+
+            if (data_count < 1 || data_count > max_copy_data_count) {
+                return string_printf<128>(language == Language::English
+                                          ? "Data count of copy function must be between 1 and %zu"
+                                          : "Datenanzahl der Kopierfunktion muss zwischen 1 und %zu liegen",
+                                          max_copy_data_count);
+            }
+
+            if (source_start_address + data_count > 65536) {
+                return language == Language::English
+                       ? "Source start address + data count must be at most 65536"
+                       : "Startadresse der Quelle + Datenanzahl darf höchstens 65536 sein";
+            }
+        }
+
+        if (start_address + data_count > 65536) {
+            return language == Language::English
+                   ? "Register address + number of registers or coils must be at most 65536"
+                   : "Registeradresse + Anzahl der Register oder Coils darf höchstens 65536 sein";
         }
     }
 

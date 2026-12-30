@@ -140,9 +140,17 @@ def test_rejects_out_of_range_values(tc: TestContext) -> None:
 
 
 def test_rejects_invalid_custom_registers(tc: TestContext) -> None:
-    last_address = modbus_battery({BatteryMode.BLOCK: [register_block(65535, [1])]})
-    tc.api(BATTERY_PATH, last_address)
-    tc.assert_eq(last_address, tc.api(BATTERY_PATH))
+    for block in (
+        register_block(65535, [1]),
+        register_block(65535, [0, 1], ModbusFunctionCode.MASK_WRITE_REGISTER),
+        register_block(65534, [0, 1, 0, 1], ModbusFunctionCode.READ_MASK_WRITE_MULTIPLE_REGISTERS),
+        register_block(65535, [65535, 1], ModbusFunctionCode.COPY_SINGLE_HOLDING_REGISTER),
+        register_block(65536 - 1968, [65536 - 1968, 1968], ModbusFunctionCode.COPY_MULTIPLE_COILS),
+        register_block(65536 - 123, [65536 - 123, 123], ModbusFunctionCode.COPY_MULTIPLE_HOLDING_REGISTERS),
+    ):
+        last_address = modbus_battery({BatteryMode.BLOCK: [block]})
+        tc.api(BATTERY_PATH, last_address)
+        tc.assert_eq(last_address, tc.api(BATTERY_PATH))
 
     full_block = register_block(0, [1] * MAX_VALUES_PER_BLOCK)
     for blocks, error_text in (
@@ -152,6 +160,13 @@ def test_rejects_invalid_custom_registers(tc: TestContext) -> None:
         ({BatteryMode.BLOCK: [register_block(0, [1], ModbusFunctionCode.MASK_WRITE_REGISTER)]}, 'require exactly two values'),
         ({BatteryMode.BLOCK: [register_block(0, [1, 2, 3], ModbusFunctionCode.READ_MASK_WRITE_MULTIPLE_REGISTERS)]}, 'require pairs of values'),
         ({BatteryMode.BLOCK: [register_block(0, [1], ModbusFunctionCode.COPY_SINGLE_HOLDING_REGISTER)]}, 'require exactly two values'),
+        ({BatteryMode.BLOCK: [register_block(65535, [0, 1, 0, 1], ModbusFunctionCode.READ_MASK_WRITE_MULTIPLE_REGISTERS)]}, 'must be at most 65536'),
+        ({BatteryMode.BLOCK: [register_block(0, [0, 0], ModbusFunctionCode.COPY_SINGLE_COIL)]}, 'between 1 and 1'),
+        ({BatteryMode.BLOCK: [register_block(0, [0, 2], ModbusFunctionCode.COPY_SINGLE_HOLDING_REGISTER)]}, 'between 1 and 1'),
+        ({BatteryMode.BLOCK: [register_block(0, [0, 1969], ModbusFunctionCode.COPY_MULTIPLE_COILS)]}, 'between 1 and 1968'),
+        ({BatteryMode.BLOCK: [register_block(0, [0, 124], ModbusFunctionCode.COPY_MULTIPLE_HOLDING_REGISTERS)]}, 'between 1 and 123'),
+        ({BatteryMode.BLOCK: [register_block(0, [65535, 2], ModbusFunctionCode.COPY_MULTIPLE_HOLDING_REGISTERS)]}, 'Source start address'),
+        ({BatteryMode.BLOCK: [register_block(65534, [0, 3], ModbusFunctionCode.COPY_MULTIPLE_HOLDING_REGISTERS)]}, 'Register address'),
         ({BatteryMode.BLOCK: [register_block(0, [1] * (MAX_VALUES_PER_BLOCK + 1))]}, 'are allowed'),
         ({BatteryMode.BLOCK: [register_block(0, [1])] * (MAX_BLOCKS + 1)}, 'are allowed'),
         ({mode: [full_block] * MAX_BLOCKS for mode in (BatteryMode.BLOCK, BatteryMode.NORMAL)}, 'are allowed'),
