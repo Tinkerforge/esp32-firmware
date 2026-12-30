@@ -28,6 +28,7 @@
 #include "generated/module_dependencies.h"
 #include "generated/battery_modbus_tcp_specs.h"
 #include "modules/modbus_tcp_client/generated/modbus_register_address_mode.enum.h"
+#include "modules/modbus_tcp_client/modbus_tcp_tools.h"
 #include "tools/printf.h"
 
 #include "options.h"
@@ -38,6 +39,17 @@
         trace_timestamp(); \
         logger.tracefln_plain(trace_buffer_index, fmt __VA_OPT__(,) __VA_ARGS__); \
     } while (0)
+
+static bool has_unknown_function_code(const Config *register_blocks)
+{
+    for (size_t i = 0; i < register_blocks->count(); ++i) {
+        if (!modbus_is_known_function_code(register_blocks->get(i)->get("func")->asEnum<ModbusFunctionCode>())) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 void BatteriesModbusTCP::pre_setup()
 {
@@ -194,6 +206,11 @@ void BatteriesModbusTCP::register_urls()
             errmsg = language == Language::English
                      ? "Another test is already in progress, please try again later!"
                      : "Ein anderer Test läuft bereits, bitte später noch einmal versuchen!";
+            return;
+        }
+
+        if (table_id == BatteryModbusTCPTableID::Custom && has_unknown_function_code(static_cast<const Config *>(table_config->get("register_blocks")))) {
+            errmsg = language == Language::English ? "Unknown function code" : "Funktionscode unbekannt";
             return;
         }
 
@@ -601,8 +618,12 @@ String BatteriesModbusTCP::validate_config(Config &update, ConfigSource source)
     for (size_t i = 0; i < 6; ++i) {
         auto register_blocks = update.get("table")->get()->get("battery_modes")->get(i)->get("register_blocks");
 
+        if (has_unknown_function_code(static_cast<const Config *>(register_blocks))) {
+            return "Unknown function code!";
+        }
+
         for (size_t k = 0; k < register_blocks->count(); ++k) {
-            // FIXME: validate func is valid and vals length match func restrictions
+            // FIXME: validate vals length match func restrictions
 
             auto start_address = register_blocks->get(k)->get("addr")->asUint();
             auto values_count  = register_blocks->get(k)->get("vals")->count();

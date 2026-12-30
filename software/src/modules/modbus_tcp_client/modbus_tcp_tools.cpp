@@ -31,6 +31,42 @@ void modbus_bswap_registers(uint16_t *register_start, size_t register_count)
     }
 }
 
+bool modbus_is_known_function_code(ModbusFunctionCode function_code)
+{
+    switch (function_code) {
+    case ModbusFunctionCode::ReadCoils:
+    case ModbusFunctionCode::ReadDiscreteInputs:
+    case ModbusFunctionCode::ReadHoldingRegisters:
+    case ModbusFunctionCode::ReadInputRegisters:
+    case ModbusFunctionCode::WriteSingleCoil:
+    case ModbusFunctionCode::WriteSingleRegister:
+    case ModbusFunctionCode::WriteMultipleCoils:
+    case ModbusFunctionCode::WriteMultipleRegisters:
+    case ModbusFunctionCode::MaskWriteRegister:
+    case ModbusFunctionCode::ReadMaskWriteSingleRegister:
+    case ModbusFunctionCode::ReadMaskWriteMultipleRegisters:
+    case ModbusFunctionCode::IfDifferentWriteSingleCoil:
+    case ModbusFunctionCode::IfDifferentWriteSingleRegister:
+    case ModbusFunctionCode::IfDifferentWriteMultipleCoils:
+    case ModbusFunctionCode::IfDifferentWriteMultipleRegisters:
+    case ModbusFunctionCode::IfDifferentMaskWriteRegister:
+    case ModbusFunctionCode::IfDifferentReadMaskWriteSingleRegister:
+    case ModbusFunctionCode::IfDifferentReadMaskWriteMultipleRegisters:
+    case ModbusFunctionCode::CopySingleCoil:
+    case ModbusFunctionCode::CopySingleDiscreteInput:
+    case ModbusFunctionCode::CopySingleHoldingRegister:
+    case ModbusFunctionCode::CopySingleInputRegister:
+    case ModbusFunctionCode::CopyMultipleCoils:
+    case ModbusFunctionCode::CopyMultipleDiscreteInputs:
+    case ModbusFunctionCode::CopyMultipleHoldingRegisters:
+    case ModbusFunctionCode::CopyMultipleInputRegisters:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
 ModbusDataType modbus_get_data_type(ModbusFunctionCode function_code)
 {
     switch (function_code) {
