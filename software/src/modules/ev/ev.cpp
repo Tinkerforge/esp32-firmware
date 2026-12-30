@@ -148,21 +148,25 @@ void Ev::pre_setup()
                 return String("Invalid MAC address format at index ") + static_cast<int>(i) + ". Expected format: AA:BB:CC:DD:EE:FF or AA:BB:CC:xx:xx:xx";
             }
 
-            // Check for duplicates
-            for (size_t j = i + 1; j < count; j++) {
-                if (mac_str == evs->get(j)->get("mac")->asString()) {
-                    return String("Duplicate MAC address at index ") + static_cast<int>(i) + " and " + static_cast<int>(j);
-                }
-            }
-
 #if MODULE_USERS_AVAILABLE()
             uint8_t user_id = evs->get(i)->get("user_id")->asUint8();
             if (user_id != 0 && !users.is_user_configured(user_id)) {
                 return String("Unknown user_id at index ") + static_cast<int>(i);
             }
-#else
-            (void)source;
 #endif
+        }
+
+        // Old firmwares could save duplicates that only differed in case.
+        // Accept them on start-up to not lose all configured EVs.
+        if (source != ConfigSource::File) {
+            for (size_t i = 0; i < count; i++) {
+                const String &mac_str = evs->get(i)->get("mac")->asString();
+                for (size_t j = i + 1; j < count; j++) {
+                    if (mac_str == evs->get(j)->get("mac")->asString()) {
+                        return String("Duplicate MAC address at index ") + static_cast<int>(i) + " and " + static_cast<int>(j);
+                    }
+                }
+            }
         }
 
         return "";
