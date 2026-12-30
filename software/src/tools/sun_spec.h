@@ -21,4 +21,4 @@
 
 #include <stdint.h>
 
-float get_sun_spec_scale_factor(int32_t sunssf);
+[[gnu::const]] float get_sun_spec_scale_factor(int32_t sunssf);

@@ -97,7 +97,7 @@ struct Model160_MPPT_s {
 static_assert(sizeof(Model160_s) == 20, "Model160_s has unexpected size");
 static_assert(sizeof(Model160_MPPT_s) == 40, "Model160_MPPT_s has unexpected size");
 
-extern float get_sun_spec_scale_factor(int32_t sunssf);
+[[gnu::const]] extern float get_sun_spec_scale_factor(int32_t sunssf);
 
 static float int16_to_float(int16_t val, int32_t sunssf)
 {

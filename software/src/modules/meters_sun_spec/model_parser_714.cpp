@@ -115,7 +115,7 @@ struct Model714_Port_s {
 static_assert(sizeof(Model714_s) == 40, "Model714_s has unexpected size");
 static_assert(sizeof(Model714_Port_s) == 50, "Model714_Port_s has unexpected size");
 
-extern float get_sun_spec_scale_factor(int32_t sunssf);
+[[gnu::const]] extern float get_sun_spec_scale_factor(int32_t sunssf);
 
 static float int16_to_float(int16_t val, int32_t sunssf)
 {
