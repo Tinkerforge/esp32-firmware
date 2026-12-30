@@ -108,18 +108,13 @@ ModbusDataType modbus_get_data_type(ModbusFunctionCode function_code)
     case ModbusFunctionCode::IfDifferentReadMaskWriteMultipleRegisters:
         return ModbusDataType::Register;
 
+    // the values of the copy functions are the source start address and the data count, not the data to be copied
     case ModbusFunctionCode::CopySingleCoil:
     case ModbusFunctionCode::CopySingleDiscreteInput:
-        return ModbusDataType::Coil;
-
     case ModbusFunctionCode::CopySingleHoldingRegister:
     case ModbusFunctionCode::CopySingleInputRegister:
-        return ModbusDataType::Register;
-
     case ModbusFunctionCode::CopyMultipleCoils:
     case ModbusFunctionCode::CopyMultipleDiscreteInputs:
-        return ModbusDataType::Coil;
-
     case ModbusFunctionCode::CopyMultipleHoldingRegisters:
     case ModbusFunctionCode::CopyMultipleInputRegisters:
         return ModbusDataType::Register;
