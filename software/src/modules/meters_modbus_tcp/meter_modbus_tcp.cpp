@@ -417,7 +417,7 @@ void MeterModbusTCP::read_done()
 
 #if defined(BOARD_HAS_PSRAM)
     char trace_buf[64 + METER_MODBUS_TCP_REGISTER_BUFFER_SIZE * 4 + 1]; // header plus 4 nibble per register plus \n
-    size_t trace_buf_used = snprintf_u(trace_buf, ARRAY_SIZE(trace_buf), "m%lu a%zu c%zu ",
+    size_t trace_buf_used = snprintf_u(trace_buf, ARRAY_SIZE(trace_buf), "m%lu a%zu c%zu x",
                                        slot,
                                        generic_read_request.start_address,
                                        generic_read_request.register_count);

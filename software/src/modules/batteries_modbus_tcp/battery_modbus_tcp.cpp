@@ -794,7 +794,7 @@ static void next_writer_step(BatteryModbusTCP::WriterContext *ctx)
 
 #if defined(BOARD_HAS_PSRAM)
         char trace_buf[96 + 125 * 4 + 1]; // header plus 4 nibble per register for 125 registers plus \n
-        size_t trace_buf_used = snprintf_u(trace_buf, ARRAY_SIZE(trace_buf), "b%lu t%d ww m%c em%c i%zu/%zu%s f%u a%u c%u ",
+        size_t trace_buf_used = snprintf_u(trace_buf, ARRAY_SIZE(trace_buf), "b%lu t%d ww m%c em%c i%zu/%zu%s f%u a%u c%u x",
                                            ctx->slot,
                                            ctx->test ? 1 : 0,
                                            get_battery_mode_as_char(ctx->mode),
@@ -999,7 +999,7 @@ static void next_writer_step(BatteryModbusTCP::WriterContext *ctx)
 
 #if defined(BOARD_HAS_PSRAM)
                     char step2_trace_buf[96 + 125 * 4 + 1]; // header plus 4 nibble per register for 125 registers plus \n
-                    size_t step2_trace_buf_used = snprintf_u(step2_trace_buf, ARRAY_SIZE(step2_trace_buf), "b%lu t%d ww m%c em%c i%zu/%zu s2/2 f%u a%u c%u ",
+                    size_t step2_trace_buf_used = snprintf_u(step2_trace_buf, ARRAY_SIZE(step2_trace_buf), "b%lu t%d ww m%c em%c i%zu/%zu s2/2 f%u a%u c%u x",
                                                              ctx->slot,
                                                              ctx->test ? 1 : 0,
                                                              get_battery_mode_as_char(ctx->mode),

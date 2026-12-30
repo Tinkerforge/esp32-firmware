@@ -246,7 +246,7 @@ void SunSpecResolver::read()
 
 #if defined(BOARD_HAS_PSRAM)
         char trace_buf[64 + ARRAY_SIZE(buffer) * 4 + 1]; // header plus 4 nibble per register plus \n
-        size_t trace_buf_used = snprintf_u(trace_buf, ARRAY_SIZE(trace_buf), "%sa%u c%u ", trace_prefix, start_address, data_count);
+        size_t trace_buf_used = snprintf_u(trace_buf, ARRAY_SIZE(trace_buf), "%sa%u c%u x", trace_prefix, start_address, data_count);
 
         trace_buf_used += hexdump(buffer, data_count, &trace_buf[trace_buf_used], ARRAY_SIZE(trace_buf) - trace_buf_used, HexdumpCase::Lower);
         trace_buf[trace_buf_used] = '\n';
