@@ -28,6 +28,7 @@
 #include "tools/hexdump.h"
 #include "modules/network_lib/generic_tcp_client_pool_connector.h"
 #include "modules/modbus_tcp_client/generated/modbus_function_code.enum.h"
+#include "modules/modbus_tcp_client/modbus_tcp_tools.h"
 
 #include "gcc_warnings.h"
 
@@ -113,7 +114,7 @@ static void report_transfer(uint32_t cookie, TFGenericTCPClientTransferDirection
 
 void ModbusTCPDebug::register_urls()
 {
-    api.addCommand("modbus_tcp_debug/transact", &transact_config, {}, [this](Language /*language*/, String &errmsg) {
+    api.addCommand("modbus_tcp_debug/transact", &transact_config, {}, [this](Language language, String &errmsg) {
         uint32_t cookie = transact_config.get("cookie")->asUint();
 
         if (shared_client != nullptr) {
@@ -142,6 +143,11 @@ void ModbusTCPDebug::register_urls()
             transact_config.get("host"      )->clearString();
             transact_config.get("write_data")->clearString();
         };
+
+        if (!modbus_is_known_function_code(config_function_code)) {
+            errmsg = language == Language::English ? "Unknown function code" : "Funktionscode unbekannt";
+            return;
+        }
 
         switch (config_function_code) {
         case ModbusFunctionCode::ReadCoils:
