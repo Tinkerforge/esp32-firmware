@@ -29,9 +29,7 @@
 #include "modules/modbus_tcp_client/generic_modbus_tcp_client.h"
 #include "modules/modbus_tcp_client/generated/modbus_register_type.enum.h"
 #include "modules/modbus_tcp_client/generated/modbus_value_type.enum.h"
-#include "generated/meter_modbus_tcp_table_id.enum.h"
 #include "generated/meter_modbus_tcp_variant_id.enum.h"
-#include "generated/meter_modbus_tcp_virtual_meter_enums.h"
 #include "generated/shelly_pro_3em_device_profile.enum.h"
 #include "generated/shelly_em_monophase_channel.enum.h"
 #include "generated/shelly_em_monophase_mapping.enum.h"
@@ -180,8 +178,7 @@ private:
     size_t spec_index = 0;
     size_t block_index = 0;
     uint16_t register_buffer[METER_MODBUS_TCP_REGISTER_BUFFER_SIZE];
-    MeterModbusTCPTableID table_id;
-#include "generated/meter_modbus_tcp_virtual_meter_union.inc"
+
     bool read_allowed = false;
     bool reset_table_on_connect = false;
 

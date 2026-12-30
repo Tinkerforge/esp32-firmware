@@ -28,6 +28,8 @@
 #include "event_log_prefix.h"
 #include "generated/module_dependencies.h"
 #include "generated/meter_modbus_tcp_specs.h"
+#include "generated/meter_modbus_tcp_table_id.enum.h"
+#include "generated/meter_modbus_tcp_virtual_meter_enums.h"
 #include "tools/float.h"
 #include "tools/sun_spec.h"
 #include "tools/hexdump.h"
@@ -111,11 +113,12 @@ MeterClassID MeterModbusTCP::get_class() const
 
 void MeterModbusTCP::setup(Config *ephemeral_config)
 {
-    host      = ephemeral_config->get("host")->asString();
-    port      = ephemeral_config->get("port")->asUint16();
-    table_id  = ephemeral_config->get("table")->getTag<MeterModbusTCPTableID>();
+    host = ephemeral_config->get("host")->asString();
+    port = ephemeral_config->get("port")->asUint16();
 
-    auto ephemeral_table_config = ephemeral_config->get("table")->get();
+    MeterModbusTCPTableID table_id = ephemeral_config->get("table")->getTag<MeterModbusTCPTableID>();
+    auto ephemeral_table_config    = ephemeral_config->get("table")->get();
+#include "generated/meter_modbus_tcp_virtual_meter_union.inc"
 
     switch (table_id) {
     case MeterModbusTCPTableID::None:
