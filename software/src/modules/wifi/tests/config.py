@@ -6,7 +6,6 @@ from urllib.error import HTTPError
 import tinkerforge_util as tfutil
 tfutil.create_parent_module(__file__, 'software')
 from software.test_runner.test_context import run_testsuite, TestContext
-from software.src.modules.ethernet.generated.ethernet_state_enum import EthernetState
 from software.src.modules.wifi.generated.wifi_state_enum import WifiState
 
 
@@ -28,6 +27,7 @@ PEAP_TTLS_EAP = TLS_EAP | {'username': '', 'password': ''}
 
 def suite_setup(tc: TestContext) -> None:
     tc.require_modules('wifi', 'ethernet')
+    from software.src.modules.ethernet.generated.ethernet_state_enum import EthernetState
     if tc.api('ethernet/state/connection_state') != EthernetState.CONNECTED:
         tc.skip('WiFi tests require a device that is reachable via Ethernet')
     ap_config = tc.api(AP_CONFIG_PATH)
