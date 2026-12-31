@@ -60,6 +60,7 @@ from software.src.modules.modbus_tcp.tests.modbus_constants import (
     NO_CURRENT_LIMIT_MA,
     ONE_WH_IN_KWH,
     PHASE_CONTROL_READY,
+    PHASE_CONTROL_SWITCHING,
     PHASE_SWITCH_TIMEOUT_S,
     SINGLE_PHASE,
     STATE_C_REENTRY_TIMEOUT_S,
@@ -943,12 +944,22 @@ def verify_warp_phases(tc, client, phases):
     )
 
 
+def check_warp_phase_switch_started(tc, client, phases):
+    response = client.read_input_registers(WARP_PHASE_COUNT_INPUT_REGISTER, count=4)
+    if response.isError():
+        tc.fail(f'Modbus read failed: {response}')
+    _, current_phases, _, state = response.registers
+    if state != PHASE_CONTROL_SWITCHING:
+        tc.assert_eq((phases, PHASE_CONTROL_READY), (current_phases, state))
+
+
 def switch_warp_phases(tc, client, phases, *, verify_switching=False):
     # Holding register 3100 requests 1 or 3 phases; the matching input register reports the result.
     write_u32(tc, client, WARP_PHASE_REQUEST_HOLDING_REGISTER, phases)
     if verify_switching:
         # Input register 3102 reports state 3 (Switching) as soon as the request is accepted.
-        tc.wait_for(lambda: check_registers(tc, client.read_input_registers(3102, count=2), [0, 3]))
+        # Without a car, the switch can be done before the state is read.
+        tc.wait_for(partial(check_warp_phase_switch_started, tc, client, phases))
     tc.wait_for(partial(
         check_registers_at, tc, client.read_holding_registers, WARP_PHASE_REQUEST_HOLDING_REGISTER, [0, phases],
     ))
